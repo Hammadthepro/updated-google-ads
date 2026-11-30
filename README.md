@@ -48,7 +48,7 @@ API docs: open port **8000** and go to `/api/docs`.
 docker version && docker compose version      # Docker CLI, daemon and Compose v2 are present
 docker compose ps                             # 6 services: postgres, redis, backend, worker, beat, frontend
 curl -s localhost:8000/readyz                 # {"status":"ready","checks":{"database":"ok","redis":"ok"}}
-docker compose exec backend alembic current   # 0003 (head)
+docker compose exec backend python -m app.cli db-status   # database (password masked), migrations at head (0023), RLS on every table
 ```
 
 ### Troubleshooting

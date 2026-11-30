@@ -1,7 +1,7 @@
 # Project Handoff — Google Ads AI Agent V1
 
-Prepared 2026-11-18 for continuing this project in a new Claude Code session (company Claude account).
-Repository: `github.com/Hammadthepro/google-ads-ai-agent-v1` · branch `main` · latest commit `321d5b8`.
+Prepared 2026-11-18 for continuing this project in a new Claude Code session (company Claude account). Updated 2026-11-30 after the move to this repository (§0.0).
+Repository: `github.com/Hammadthepro/updated-google-ads` (continued from `Hammadthepro/google-ads-ai-agent-v1`) · branch `main`.
 
 Every statement below is marked when it could **not** be verified from this session. "Verified" means checked against the
 repository, GitHub, the Supabase project or a test run on 2026-11-17/18. No secret values appear in this document.
@@ -31,6 +31,47 @@ repository, GitHub, the Supabase project or a test run on 2026-11-17/18. No secr
    the Google Cloud project has only **Explorer** Google Ads API access, so Keyword Planner is refused. Until both are fixed, keyword
    volume, CPC and bids are honestly reported as "not measured". **Do not claim DataForSEO metrics work until tested with a verified
    account.**
+
+---
+
+## 0.0 Repository migration and database verification (2026-11-30, `Hammadthepro/updated-google-ads`)
+
+Development moved from `Hammadthepro/google-ads-ai-agent-v1` to this repository. The code arrived complete (single commit `16bdcd2`
+"updated", migrations through 0022, all sections 0.1–0.11 below present). The previous conversations were **not** available to this
+session; everything here comes from this file and the repository.
+
+**Database: already PostgreSQL + SQLAlchemy 2 + Alembic, verified working from empty.** Nothing was rebuilt. Findings and changes:
+
+| Finding (verified) | Change |
+|---|---|
+| A fresh, empty PostgreSQL 16 database migrates 0001 → 0022 in ~2 s (65 tables + `alembic_version`) | none needed |
+| Six tables had **no row-level security**: `ai_role_configs` (encrypted AI keys), `ai_token_ledger`, `challenger_resolutions`, `measurement_audits`, `onboarding_sessions`, `retired_tracking_overrides`. On Supabase such a table is reachable through the Data API when the anon/authenticated roles hold grants. | Migration **0023**: enables RLS on them and repeats 0002's revoke (security only; no data or column change; reversible) |
+| Models and migrations disagreed (`alembic check` failed): four indexes existed only in migrations, and the retained audit objects of 0010 were unmapped. `alembic revision --autogenerate` would have **dropped** `retired_tracking_overrides`, its audit data and live indexes. | Indexes declared in the models (no schema change); `app/db/status.include_object` excludes the retained objects from autogenerate; `alembic check` is clean |
+| `/readyz` answered "ready" for an unmigrated or outdated schema; its Redis check only looked at the limiter object | `/readyz` adds `schema` (`ok (0023)` / `behind: … N pending` / `not initialised`; not ready unless at head) and a real Redis ping (Redis still never blocks ready) |
+| No read-only way to see which database is configured and its migration state | `python -m app.cli db-status [--json]`, `make db-status`, `make db-status-docker`, `make db-init` |
+| `scripts/create-env.sh` generated only `APP_SECRET_KEY`, so credentials were encrypted with a key derived from it (rotating the session secret would make every stored credential unreadable) | A **new** `.env` also gets a random Fernet `TOKEN_ENCRYPTION_KEY`; an existing `.env` is never touched |
+| `test_weekly_intelligence` scheduled-report test failed in full runs from 30 Nov: it assumed no other scheduled report for the client, but other tests run the daily cycle with the real clock (now the week 23–29 Nov) | Test asserts the real invariant: one scheduled report per client **and week** (reproduced, then fixed) |
+
+**Verified live on a scratch database:** API `/readyz` ok (schema 0023, Redis ok); a Celery worker ran `gaa.approvals_sweep` and
+stored its `job_runs` row; dev sign-in; an integration credential saved through the API is encrypted at rest (plaintext absent from the
+row, the API response and the log) and decrypts. Saving credentials is refused until `TOKEN_ENCRYPTION_KEY` (or a strong
+`APP_SECRET_KEY`) is set — correct.
+
+**Not verified:** Supabase production. The Supabase connector in this session is refused (`You do not have permission`), so its
+revision and RLS state are unknown; earlier notes say 0016. Simulated locally: a database at 0016 is missing 0017–0023 and five of the
+six tables above lack RLS. `db-status` against it reports exactly that. Apply only with the owner's approval.
+
+New tests: `tests/integration/test_database_schema.py` (models = migrations, retained objects kept, RLS on every table, fresh install
+at head, `/readyz` schema check, behind-state detection, `db-status` output without the password).
+
+**Docker fresh install (verified):** `scripts/create-env.sh` → `docker compose up -d postgres redis backend worker beat` on an empty
+`pgdata` volume. The backend applied 0001–0023 on start; `/readyz` ready (schema 0023, Redis ok); `make db-status-docker` at head with
+RLS on every table; the worker (connected to Redis) ran a dispatched job and stored it in the containerised Postgres; a restart applied
+no migration and kept the data. In this sandbox the images could not download packages through its TLS-intercepting proxy: the
+backend image was built with `make wheelhouse` (the documented offline path), and the frontend image's `npm ci` failed for the same
+reason, so the frontend container was not started here (the frontend build itself passes on the host).
+
+**Checks on the final tree:** ruff clean · pytest **801 passed, 1 skipped, 0 failed** · tsc clean · vitest 190 passed · vite build OK.
 
 ---
 

@@ -1,6 +1,47 @@
 # Database Schema — Entity Plan
 
-Status: **Implemented** — `backend/app/models/*.py`, migrations `backend/migrations/versions/0001_initial_schema.py` and `0002_row_level_security.py`. 50 application tables + `alembic_version`; RLS enabled on all (Supabase Data API denied). Applied to Supabase project `google-ads-ai-agent-v1`.
+Status: **Implemented** — `backend/app/models/*.py`, migrations `backend/migrations/versions/0001`–`0023`. A fresh database migrates to
+**0023** with 65 application tables + `alembic_version`, row-level security on every table (Supabase Data API denied). The sections
+below are the original entity plan; the migration list is the current state.
+
+## Current state (verified 2026-11-30 on an empty PostgreSQL 16 database)
+
+| Check | How | Result on a fresh install |
+|---|---|---|
+| Install from empty | `make db-init` (= `alembic upgrade head`; the backend container also runs it on start) | 0001 → 0023 in about 2 s |
+| Status (read-only) | `make db-status` / `python -m app.cli db-status [--json]` | database (password masked), revision vs code head, pending migrations, tables without RLS; exit 1 unless at head |
+| Readiness | `GET /readyz` | `database`, `schema` (`ok (0023)`, or `behind: … N pending`), `redis`; not ready unless the schema is at head |
+| Models = migrations | `alembic check`; `tests/integration/test_database_schema.py` | no difference |
+
+Supabase project `google-ads-ai-agent-v1` was last verified at **0012** (2026-11-18); later handoff notes say production is at 0016.
+It needs 0017–0023, all additive or security-only. Apply only with the owner's approval and check first with `db-status` against it.
+
+| Migration | Change |
+|---|---|
+| 0001 | initial schema |
+| 0002 | row-level security on every application table; Supabase anon / authenticated grants revoked |
+| 0003 | keyword external resource name |
+| 0004 | integrations, client targets, plan versions, budget decisions |
+| 0005 | client profile fields, client code, audit reports; legacy integration_connections dropped |
+| 0006 | workspaces, Google Ads account hierarchy, user account selections |
+| 0007 | integration_configs scoped to a workspace (credentials never cross workspaces) |
+| 0008 | ten-module intelligence runs |
+| 0009 | agent conversations, messages, resumable runs |
+| 0010 | measurement audits replace the tracking-status gate (old overrides kept as `retired_tracking_overrides`) |
+| 0011 | research events, provider response cache, provider usage ledger |
+| 0012 | research events per standalone audit run |
+| 0013 | AI run diagnostics (finish reason, provider status, error kind, stage, prompt estimate) |
+| 0014 | Main AI / Challenger AI role configuration; role, request id and cost on AI runs |
+| 0015 | manual token caps per AI role and an atomic token ledger |
+| 0016 | Challenger resolutions and per-version plan evidence |
+| 0017 | website-first onboarding sessions and per-field provenance |
+| 0018 | weekly reporting preferences; one scheduled report per client and week; recommendation decisions |
+| 0019 | per-account monitoring status and GA4 property association |
+| 0020 | Keyword Planner research advertiser per business |
+| 0021 | conversion value on performance snapshots |
+| 0022 | performance snapshots unique per Google Ads account |
+| 0023 | row-level security on six tables later migrations missed (incl. `ai_role_configs`, which holds encrypted AI keys) |
+
 
 Differences from the plan: the simulated Google Ads entities are stored in one generic `mock_gads_resources` table; `job_runs` and `alerts` record background jobs and notifications; `user_client_assignments` handles row-level client scoping.
 

@@ -47,12 +47,12 @@ Project: **google-ads-ai-agent-v1** (ref `extfrctastbodivhiiei`, us-east-1). Sch
    ```
 3. Verify connectivity and migration state from your machine:
    ```bash
-   cd backend && .venv/bin/alembic current        # expect: 0003 (head)
+   cd backend && .venv/bin/python -m app.cli db-status   # expect: Migrations: ok (database 0023, code 0023); RLS: every table
    .venv/bin/alembic check                        # expect: No new upgrade operations detected.
    curl -s localhost:8000/readyz                  # after starting the API: database ok
    ```
 4. Seed demo data into Supabase only if you want it there: `python -m app.cli seed`. Do **not** run `reset-mock` against a database holding real data, because it truncates the application tables.
-5. Future schema changes: `alembic revision --autogenerate -m "..."`, review it, then `alembic upgrade head`. Migrations never drop existing objects unless a reviewed migration says so.
+5. Future schema changes: `alembic revision --autogenerate -m "..."`, review it, then `alembic upgrade head`. Migrations never drop existing objects unless a reviewed migration says so. Autogenerate ignores the retained audit objects (`retired_tracking_overrides`, `measurement_audits.legacy_*`; see `app/db/status.py`), and `tests/integration/test_database_schema.py` fails if the models and migrations disagree or a table lacks row-level security, so a new table must enable RLS in its migration.
 
 Security model on Supabase: RLS is enabled on every table with no policies, and the `anon`/`authenticated` roles have no grants. The public Data API cannot read anything. The backend connects as the table owner and enforces authorization itself.
 
