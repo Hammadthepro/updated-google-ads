@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, IdMixin, JSONType, TimestampMixin, utcnow
@@ -98,6 +98,7 @@ class FixTrackerItem(TimestampMixin, Base):
 
 class AIRun(TimestampMixin, Base):
     __tablename__ = "ai_runs"
+    __table_args__ = (Index("ix_ai_runs_created_role", "created_at", "role"),)  # created by migration 0014 (usage by role and period)
     task_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     client_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     purpose: Mapped[str] = mapped_column(String(40))

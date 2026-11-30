@@ -13,10 +13,13 @@ if config.config_file_name is not None:
 url = get_settings().DATABASE_URL
 target_metadata = Base.metadata
 
+# Retained legacy objects (an audit record kept by migration 0010) are never proposed for dropping by autogenerate.
+from app.db.status import include_object  # noqa: E402
+
 
 def run_migrations_offline() -> None:
     context.configure(url=url, target_metadata=target_metadata, literal_binds=True, dialect_opts={"paramstyle": "named"},
-                      compare_type=True)
+                      compare_type=True, include_object=include_object)
     with context.begin_transaction():
         context.run_migrations()
 
@@ -26,7 +29,7 @@ def run_migrations_online() -> None:
     section["sqlalchemy.url"] = url.replace("%", "%%")
     connectable = engine_from_config(section, prefix="sqlalchemy.", poolclass=pool.NullPool)
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
+        context.configure(connection=connection, target_metadata=target_metadata, compare_type=True, include_object=include_object)
         with context.begin_transaction():
             context.run_migrations()
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Float, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -19,6 +19,9 @@ from app.models.base import Base, IdMixin, utcnow
 
 class ResearchEvent(IdMixin, Base):
     __tablename__ = "research_events"
+    # created by migrations 0011 / 0012: event order is unique within a report and within a run
+    __table_args__ = (Index("ix_research_events_report_seq", "audit_report_id", "seq", unique=True),
+                      Index("ix_research_events_run_seq", "run_id", "seq", unique=True))
     audit_report_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     run_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)     # one research run (= report id for report runs)
     audit_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)   # the individual audit the event came from

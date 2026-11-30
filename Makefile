@@ -1,5 +1,5 @@
 # Google Ads AI Agent V1 — common commands
-.PHONY: lock wheelhouse up down migrate purge-demo-data dev-backend dev-worker dev-beat dev-frontend test test-backend test-frontend e2e lint live-tests
+.PHONY: lock wheelhouse up down migrate db-init db-status db-status-docker purge-demo-data dev-backend dev-worker dev-beat dev-frontend test test-backend test-frontend e2e lint live-tests
 
 # CPU architecture of the Docker image (override with WHEEL_ARCH=aarch64 or x86_64 if your Docker runs a different one than this computer).
 WHEEL_ARCH ?= $(shell uname -m | sed -e 's/arm64/aarch64/' -e 's/amd64/x86_64/')
@@ -16,8 +16,13 @@ wheelhouse:    ## download every locked wheel into backend/wheelhouse with THIS 
 	python3 -m pip download --prefer-binary --require-hashes --no-deps --python-version 3.12 --implementation cp --abi cp312 --abi abi3 --abi none \
 		$(foreach p,manylinux_2_34 manylinux_2_28 manylinux_2_27 manylinux_2_26 manylinux_2_24 manylinux_2_17 manylinux_2_12 manylinux_2_5 manylinux2014 manylinux2010 manylinux1,--platform $(p)_$(WHEEL_ARCH)) \
 		--timeout 30 --retries 3 -r backend/requirements.lock -d backend/wheelhouse
-migrate:
+migrate:       ## apply pending migrations to DATABASE_URL (additive; never drops or resets data)
 	cd backend && .venv/bin/alembic upgrade head
+db-init: migrate ## create every table on a fresh, empty database (same as migrate; safe to run again)
+db-status:     ## read-only: configured database (password masked), reachability, revision vs code head, pending migrations, RLS
+	cd backend && .venv/bin/python -m app.cli db-status
+db-status-docker: ## the same check inside the running backend container (the database the containers use)
+	docker compose exec -T backend python -m app.cli db-status
 purge-demo-data: ## list leftover demo data from older versions (add ARGS=--apply to delete it)
 	cd backend && .venv/bin/python -m app.cli purge-demo-data $(ARGS)
 dev-backend:

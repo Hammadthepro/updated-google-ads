@@ -129,15 +129,26 @@ def create_app() -> FastAPI:
 
     @app.get("/readyz")
     def readyz():
-        checks = {}
+        from app.db.status import schema_status
+        checks, schema_ok = {}, False
         try:
             with session_scope() as db:
                 db.execute(text("select 1"))
-            checks["database"] = "ok"
-        except Exception as exc:  # noqa: BLE001
-            checks["database"] = f"error: {type(exc).__name__}"
-        checks["redis"] = "ok" if limiter.redis is not None else "unavailable (in-memory rate limiting)"
-        ok = checks["database"] == "ok"
+                checks["database"] = "ok"
+                st = schema_status(db)
+            schema_ok = st["state"] == "ok"
+            checks["schema"] = (f"ok ({st['current']})" if schema_ok else
+                                "not initialised: run `alembic upgrade head`" if st["state"] == "not_initialised" else
+                                f"{st['state']}: database at {st['current']}, code at {st['head']}"
+                                + (f" ({len(st['pending'])} pending migration(s); run `alembic upgrade head`)" if st["pending"] else ""))
+        except Exception as exc:  # noqa: BLE001 - the class only: a driver message can contain the connection string
+            checks.setdefault("database", f"error: {type(exc).__name__}")
+            checks.setdefault("schema", "unknown")
+        try:  # Redis is the Celery broker; the API itself keeps working without it (in-memory rate limiting), so it never blocks ready
+            checks["redis"] = "ok" if limiter.redis is not None and limiter.redis.ping() else "unavailable (in-memory rate limiting)"
+        except Exception:  # noqa: BLE001
+            checks["redis"] = "unavailable (in-memory rate limiting)"
+        ok = checks["database"] == "ok" and schema_ok
         return JSONResponse({"status": "ready" if ok else "not_ready", "checks": checks}, status_code=200 if ok else 503)
 
     from app.api.routers import agent, ai_config, auth_users, core, integrations, mcc, onboarding, ops, profiles, workflow

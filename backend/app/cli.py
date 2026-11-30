@@ -20,6 +20,9 @@
   kp-probe             CUSTOMER_ID "seed keyword" [--location geoTargetConstants/ID]: ONE read-only Keyword Planner request with
                        include_average_cpc; prints, per idea, whether Google returned average_cpc_micros (field presence), the bids and
                        the volume, then how many ideas carried an average CPC. Nothing is stored.
+  db-status            [--json]: read-only database check: the configured database (password masked), whether it answers, the
+                       migration revision against the code's head, pending migrations and tables without row-level security.
+                       Exit 1 unless the database is reachable and at head. Changes nothing; `alembic upgrade head` migrates.
   sync-trace           CUSTOMER_ID [--json] [--twice]: run the read-only monitoring sync for ONE advertiser and print every step
                        (operation, rows read / stored / duplicates merged) and, for a failed step, Google's error code, message,
                        field path, request ID, resource and the GAQL query. --twice runs it again to prove it is repeatable.
@@ -47,6 +50,28 @@ def main(argv: list[str]) -> int:
         res = env_audit.populate(path, dry_run="--dry-run" in argv)
         print(env_audit.render_populate(res, path) + ("\n(dry run: nothing was written)" if "--dry-run" in argv else ""))
         return 0
+    if cmd == "db-status":
+        from app.core.config import get_settings
+        from app.db import status
+        from app.db.session import session_scope
+        try:
+            with session_scope() as db:
+                rep = status.report(db, get_settings().DATABASE_URL)
+        except Exception as exc:  # noqa: BLE001 - the class only, never the connection string
+            rep = {"database": status.masked_url(get_settings().DATABASE_URL), "reachable": False, "error": type(exc).__name__}
+        if "--json" in argv:
+            print(json.dumps(rep, indent=2, default=str))
+        else:
+            sch = rep.get("schema") or {}
+            print(f"Database:   {rep['database']}")
+            print(f"Reachable:  {'yes (PostgreSQL ' + str(rep.get('server_version')) + ')' if rep['reachable'] else 'NO (' + rep.get('error', '?') + ')'}")
+            if rep["reachable"]:
+                print(f"Migrations: {sch.get('state')} (database {sch.get('current') or 'none'}, code {sch.get('head')})")
+                if sch.get("pending"):
+                    print(f"Pending:    {', '.join(sch['pending'])}  → run `alembic upgrade head` (additive; review first on a production database)")
+                print(f"Tables:     {rep.get('tables')}")
+                print(f"RLS:        {'every table' if not rep.get('rls_missing') else 'MISSING on ' + ', '.join(rep['rls_missing'])}")
+        return 0 if rep["reachable"] and (rep.get("schema") or {}).get("state") == "ok" else 1
     if cmd == "check-env":  # no database or logging needed
         from app.core import env_audit
         path = argv[argv.index("--env-file") + 1] if "--env-file" in argv else None

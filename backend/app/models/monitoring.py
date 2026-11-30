@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, IdMixin, JSONType, TimestampMixin, utcnow
@@ -144,6 +144,8 @@ class Recommendation(TimestampMixin, Base):
 
 class WeeklyReport(TimestampMixin, Base):
     __tablename__ = "weekly_reports"
+    # migration 0018: one scheduled report per client and week (a unique index; NULL for on-demand reports)
+    __table_args__ = (Index("ix_weekly_reports_schedule_key", "schedule_key", unique=True),)
     client_id: Mapped[str] = mapped_column(String(32), index=True)
     week_start: Mapped[date] = mapped_column(Date)
     week_end: Mapped[date] = mapped_column(Date)
@@ -153,7 +155,7 @@ class WeeklyReport(TimestampMixin, Base):
     ai_summary: Mapped[str] = mapped_column(Text, default="")
     ai_run_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     source_type: Mapped[str] = mapped_column(String(8), default="NONE")
-    schedule_key: Mapped[str | None] = mapped_column(String(80), nullable=True, unique=True)  # "<client>:<week_end>" for scheduled reports
+    schedule_key: Mapped[str | None] = mapped_column(String(80), nullable=True)  # "<client>:<week_end>" for scheduled reports
 
 
 class Experiment(TimestampMixin, Base):
