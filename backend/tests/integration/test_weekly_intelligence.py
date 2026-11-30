@@ -139,7 +139,10 @@ def test_the_scheduled_job_creates_one_report_per_client_and_week_and_keeps_exis
     assert first["Northside Home Services"] not in ("exists", "waiting for data")
     assert second["Northside Home Services"] == "exists" and third["Northside Home Services"] == "exists"
     with session_scope() as db:
-        rows = db.query(WeeklyReport).filter(WeeklyReport.client_id == cid, WeeklyReport.schedule_key.isnot(None)).all()
+        # one scheduled report for this client and THIS week (the daily cycle other tests run with the real clock may have created the
+        # report of a later week, with its own key: that is correct, not a duplicate)
+        rows = db.query(WeeklyReport).filter(WeeklyReport.client_id == cid, WeeklyReport.schedule_key.isnot(None),
+                                             WeeklyReport.week_end == date(2026, 11, 22)).all()
         assert len(rows) == 1 and rows[0].week_start == date(2026, 11, 16) and rows[0].week_end == date(2026, 11, 22)
         assert rows[0].schedule_key == f"{cid}:2026-11-22"
         assert db.query(WeeklyReport).filter(WeeklyReport.client_id == cid, WeeklyReport.schedule_key.is_(None)).count() == manual_before
