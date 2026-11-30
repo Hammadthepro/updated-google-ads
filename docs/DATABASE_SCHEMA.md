@@ -13,8 +13,10 @@ below are the original entity plan; the migration list is the current state.
 | Readiness | `GET /readyz` | `database`, `schema` (`ok (0023)`, or `behind: … N pending`), `redis`; not ready unless the schema is at head |
 | Models = migrations | `alembic check`; `tests/integration/test_database_schema.py` | no difference |
 
-Supabase project `google-ads-ai-agent-v1` was last verified at **0012** (2026-11-18); later handoff notes say production is at 0016.
-It needs 0017–0023, all additive or security-only. Apply only with the owner's approval and check first with `db-status` against it.
+**Supabase production (2026-11-30):** new project `updated-google-ads` (ref `azzomnijlzvqaeogmoto`, Mumbai `ap-south-1`, PostgreSQL 17)
+initialised from empty to **0023**. Its catalog fingerprint (66 tables, 919 columns, 138 constraints, 195 indexes, RLS flags) is
+identical to a local `alembic upgrade head`; 0 tables are reachable by the `anon` / `authenticated` roles. The old project
+`google-ads-ai-agent-v1` (last seen at 0012) is not accessible from the current Supabase account and is no longer used.
 
 | Migration | Change |
 |---|---|

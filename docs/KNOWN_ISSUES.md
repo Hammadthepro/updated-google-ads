@@ -15,6 +15,7 @@ Honest list of what is NOT done, NOT verified, or deliberately limited in V1. No
 | Live website crawling | Implemented with SSRF protection; tests use mock transports. Playwright rendering is optional (`pip install ".[browser]"`) and not included in the Docker image. |
 
 ## Supabase
+- **2026-11-30:** production moved to a new project `updated-google-ads` (ref `azzomnijlzvqaeogmoto`, ap-south-1), initialised to 0023 and verified identical to Alembic's schema. The old project below is no longer accessible or used; its notes are history.
 - The schema (migrations 0001–0003, RLS on all 51 tables) was applied to project `google-ads-ai-agent-v1` through the Supabase connector and verified there.
 - The application's **runtime connection** to Supabase could **not** be tested from the build environment: the sandbox only allows outbound HTTPS, and the pooler host does not resolve there. Verify from your machine/server (see DEPLOYMENT_GUIDE.md §3).
 - The database password was shared in chat. **Reset it in Supabase** (Project Settings → Database) and update your local `.env` / server secret.

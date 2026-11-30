@@ -23,8 +23,9 @@ HEAD = """# Google Ads AI Agent — example configuration.
 """
 NOTES = {
     "Safety": "# Real Google Ads writes stay OFF. Key 1 of 2 is GOOGLE_ADS_WRITES_ENABLED; key 2 is a Super Admin authorisation in the app.",
-    "Infrastructure": ("# Local / Docker Compose Postgres is the default. For Supabase use the Session Pooler URL with SSL, e.g.\n"
-                       "#   postgresql+psycopg://postgres.<project-ref>:<url-encoded-password>@aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=require\n"
+    "Infrastructure": ("# Local / Docker Compose Postgres is the default. For Supabase use the Session Pooler URL (port 5432) with SSL, e.g.\n"
+                       "#   postgresql+psycopg://postgres.<project-ref>:<url-encoded-password>@<pooler-host>:5432/postgres?sslmode=require\n"
+                       "# Copy <pooler-host> from Supabase: Connect > Session pooler (it depends on the project's region, e.g. aws-0-ap-south-1...).\n"
                        "# Percent-encode special characters in the password (@ -> %40). COMPOSE_DATABASE_URL does the same for the Docker containers."),
     "Security": ("# APP_SECRET_KEY:       python -c \"import secrets; print(secrets.token_urlsafe(48))\"\n"
                  "# TOKEN_ENCRYPTION_KEY: python -c \"from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())\"\n"
