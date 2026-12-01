@@ -272,6 +272,8 @@ class RealGoogleAdsAdapter(GoogleAdsAdapter):
 
     def _map_error(self, exc: Exception) -> AdapterError:
         err = self._map_error_inner(exc)
+        if not isinstance(err, InvalidInput):  # every non-fallback mapping is a fixed, curated sentence: safe to show to the user
+            err.details.setdefault("safe_message", True)
         g = failure_details(exc)
         first = (g["errors"] or [{}])[0]
         err.details.setdefault("code", first.get("code", "").split(".")[-1] or error_code(str(exc)))
@@ -287,6 +289,12 @@ class RealGoogleAdsAdapter(GoogleAdsAdapter):
         if "AUTHENTICATION" in text or "invalid_grant" in text or "UNAUTHENTICATED" in text:
             self._flag_integration("AUTHORIZATION_EXPIRED", "Google rejected the saved authorization. Reconnect Google Ads on the Integrations page.")
             return AuthError("Google Ads rejected the saved authorization. Reconnect Google Ads on the Integrations page.", adapter=self.name)
+        if "invalid_client" in text or "unauthorized_client" in text:
+            # the OAuth client itself is wrong (client ID / secret mistyped, client deleted, or the refresh token belongs to another client)
+            return AuthError("Google rejected the OAuth client (" + ("unauthorized_client" if "unauthorized_client" in text else "invalid_client")
+                             + "): the Client ID or Client Secret on the Google Ads card is wrong, the OAuth client was deleted, or the refresh "
+                             "token was issued for a different client. Check them in Google Cloud console > Credentials, save, and reconnect.",
+                             adapter=self.name, details={"reason": "invalid_client", "error_kind": "invalid_credentials"})
         if "CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION" in text:
             return PermissionDenied("Your Google Cloud project has Test access to the Google Ads API, which only works with test accounts, and this account is not a test "
                                     "account. Use a test account ID, or apply for a higher API access level to read real accounts.", adapter=self.name,

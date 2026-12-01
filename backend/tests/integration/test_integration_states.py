@@ -36,7 +36,7 @@ def test_a_rejected_key_is_reported_as_contacted_but_not_authenticated(monkeypat
             assert s["credentials_present"] and s["contacted"] and s["requests"] == 1 and s["authenticated"] is False
             assert s["capability_available"] is False and "auth_failure" in s["failure_reason"]
             card = svc.serialize(db, "tavily")
-            assert card["display"]["label"] == "Connection failed" and card["test"]["contacted"] and card["last_success_at"] is None
+            assert card["display"]["label"] == "Invalid credentials" and card["test"]["contacted"] and card["last_success_at"] is None  # the cause, named
             db.delete(db.scalar(select(IntegrationConfig).where(IntegrationConfig.provider == "tavily")))
     finally:
         monkeypatch.delenv("TAVILY_API_KEY")
@@ -52,7 +52,7 @@ def test_geoapify_is_a_registered_provider_that_is_simply_not_configured():
 
 def test_openstreetmap_needs_no_credentials_and_is_only_connected_after_a_real_test():
     c = _card("openstreetmap")
-    assert c["display"]["config"] == "No credentials needed" and c["display"]["label"] in ("Configured, not tested", "Connected", "Connection failed")
+    assert c["display"]["config"] == "No credentials needed" and c["display"]["label"] in ("Configured, not tested", "Connected", "Partly connected", "Provider unavailable", "Connection failed")
     assert c["provider"] != "geoapify" and _card("geoapify")["display"]["config"] == "Not configured"  # separate providers, separate states
 
 

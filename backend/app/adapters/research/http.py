@@ -4,6 +4,8 @@ from __future__ import annotations
 import threading
 import time
 
+import re
+
 import httpx
 
 from app.adapters.base import (AdapterError, AdapterTimeout, AuthError, InvalidInput, InvalidResponse, NotFoundError, PermissionDenied,
@@ -34,6 +36,12 @@ def classify(resp: httpx.Response, adapter: str, *, quota_statuses: tuple[int, .
     if 200 <= code < 300:
         return
     detail = {"status": code}
+    said = provider_error(resp)
+    if said:
+        detail["provider_error"] = said
+    if code in (400, 422) and re.search(r"token[_ ]?invalid|invalid[_ ](api[_ ])?key|api key not valid|authentication|unauthori[sz]ed", said, re.I):
+        # some providers answer a bad key with 400/422 instead of 401 (Brave: 422 SUBSCRIPTION_TOKEN_INVALID)
+        raise AuthError(f"{adapter}: the API key was rejected (HTTP {code}: {said})", adapter=adapter, details=detail)
     if code in quota_statuses:
         raise QuotaExceeded(f"{adapter}: plan or credit limit reached (HTTP {code})", adapter=adapter, details=detail)
     if code == 401:
@@ -46,7 +54,39 @@ def classify(resp: httpx.Response, adapter: str, *, quota_statuses: tuple[int, .
         raise RateLimited(f"{adapter}: rate limited (HTTP 429)", adapter=adapter, details=detail)
     if code >= 500:
         raise ServiceUnavailable(f"{adapter}: provider error (HTTP {code})", adapter=adapter, details=detail)
-    raise InvalidInput(f"{adapter}: request rejected (HTTP {code})", adapter=adapter, details=detail)
+    raise InvalidInput(f"{adapter}: request rejected (HTTP {code}{': ' + said if said else ''})", adapter=adapter, details=detail)
+
+
+def provider_error(resp: httpx.Response) -> str:
+    """The provider's own error code and message from an error body (JSON `error`/`message`/`detail` fields), short and without
+    anything credential-like. Empty when the body says nothing useful."""
+    from app.services.integration_errors import scrub
+    try:
+        body = resp.json()
+    except Exception:  # noqa: BLE001 - not JSON
+        return ""
+    if not isinstance(body, dict):
+        return ""
+    err = body.get("error", body)
+    parts: list[str] = []
+    if isinstance(err, dict):
+        for k in ("code", "status", "type"):
+            v = err.get(k)
+            if isinstance(v, str) and v and v not in parts:
+                parts.append(v)
+                break
+        for k in ("detail", "message", "error_description", "description"):
+            v = err.get(k)
+            if isinstance(v, str) and v:
+                parts.append(v)
+                break
+    elif isinstance(err, str):
+        parts.append(err)
+    for k in ("message", "detail"):
+        v = body.get(k)
+        if not parts and isinstance(v, str):
+            parts.append(v)
+    return scrub(" ".join(parts))[:200]
 
 
 def request(client: httpx.Client, method: str, url: str, adapter: str, **kw) -> httpx.Response:

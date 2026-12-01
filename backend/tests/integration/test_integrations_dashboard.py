@@ -35,7 +35,8 @@ def test_every_implemented_integration_is_listed_with_the_six_statuses():
                                                "smtp", "database", "redis", "google_login"}
     assert not {"groq", "claude"} & {i["provider"] for i in items}  # superseded by the Main AI / Challenger AI roles
     allowed = {"Not configured", "Connected", "Connection failed", "Rate limited", "Configured, not tested", "Blocked by dependency", "Requires approval", "Disabled",
-               "Verified by signing in", "Not verified — sign in with Google to verify"}
+               "Verified by signing in", "Not verified — sign in with Google to verify", "Partly connected",
+               *(label for label, _ in __import__("app.services.integration_errors", fromlist=["CATEGORIES"]).CATEGORIES.values())}
     for i in items:
         assert i["display"]["config"] in {"Configured", "Not configured", "No credentials needed"} and i["display"]["label"] in allowed, i["provider"]
     assert by(items, "google_ads")["display"]["label"] == "Not configured"

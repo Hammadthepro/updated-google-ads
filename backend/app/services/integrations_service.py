@@ -9,6 +9,7 @@ Rules
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 from contextlib import contextmanager
@@ -33,6 +34,8 @@ GOOGLE_SCOPES = {
     "ga4": ["https://www.googleapis.com/auth/analytics.readonly"],
 }
 ADS_API_VERSION = "v26"  # matches the installed google-ads library default
+
+log = logging.getLogger("gaa.integrations")
 
 PROVIDERS: dict[str, dict] = {
     "google_ads": {
@@ -1015,7 +1018,7 @@ def _test_smtp(vals: dict, http, steps: Steps, row, target: str = "all") -> dict
         steps.fail("Connect, secure and log in", "The server rejected the username or password", hint="Check the credentials (many providers need an app password).")
         return {}
     except (OSError, smtplib.SMTPException) as exc:
-        steps.fail("Connect, secure and log in", f"{type(exc).__name__}: {str(exc)[:120]}", hint="Check host, port and security (587 = starttls, 465 = ssl) and that the server allows connections from here.")
+        steps.fail("Connect, secure and log in", _smtp_reason(exc, vals), hint="Check host, port and security (587 = starttls, 465 = ssl) and that the server allows connections from here.")
         return {}
     try:
         steps.ok("Connect, secure and log in", f"Connected to {vals['host']} with {(vals.get('security') or 'starttls')}" + (" and authenticated" if vals.get("username") else ""))
@@ -1025,6 +1028,24 @@ def _test_smtp(vals: dict, http, steps: Steps, row, target: str = "all") -> dict
         except Exception:  # noqa: BLE001
             pass
     return {}
+
+
+def _smtp_reason(exc: Exception, vals: dict) -> str:
+    """A readable reason for an SMTP connection failure (the raw class and text stay at the end for support)."""
+    import socket
+    import ssl
+    host, port = vals.get("host"), vals.get("port") or 587
+    if isinstance(exc, socket.gaierror):
+        why = f"mail server host {host!r} not found (DNS lookup failed) — network error"
+    elif isinstance(exc, (socket.timeout, TimeoutError)):
+        why = f"no answer from {host}:{port} in time — timeout"
+    elif isinstance(exc, ConnectionRefusedError):
+        why = f"{host}:{port} refused the connection — network error (wrong port, or the server is down)"
+    elif isinstance(exc, ssl.SSLError):
+        why = f"TLS negotiation with {host}:{port} failed — check the security setting (587 = starttls, 465 = ssl)"
+    else:
+        why = "could not connect, secure or log in"
+    return f"{why} ({type(exc).__name__}: {str(exc)[:100]})"
 
 
 def send_test_email(db: Session, to: str) -> dict:
@@ -1466,6 +1487,17 @@ def test_connection(db: Session, provider: str, *, http: httpx.Client | None = N
     if target != "all" and target not in spec.get("targets", {}):
         raise ValidationFailed(f"Unknown test target '{target}' for {provider}")
     miss = _missing_for_test(db, provider)
+    stored = _row(db, provider)
+    if miss and spec.get("secrets") and secrets_unreadable(stored):
+        from app.services import integration_errors as ie
+        f = ie.describe("credentials_unreadable")
+        log.warning("integration test %s: saved credentials cannot be decrypted (TOKEN_ENCRYPTION_KEY differs from the one they were saved with)",
+                    provider)
+        return {"provider": provider, "target": target, "ok": False, "connected": False, "attempted": False, "status": serialize(db, provider)["status"],
+                "steps": [{"name": "Credentials readable", "status": "FAILED", "detail": "Saved credentials cannot be decrypted with the current "
+                           "TOKEN_ENCRYPTION_KEY.", "hint": f["action"]}],
+                "failure": f, "summary": {"credentials_present": True, "contacted": False, "authenticated": None, "capability_available": None,
+                                          "failure_reason": "Credentials unreadable: TOKEN_ENCRYPTION_KEY changed"}, "tested_at": None}
     if miss:  # nothing to test: do not contact the provider and do not record a test, so no timestamp suggests one happened
         return {"provider": provider, "target": target, "ok": False, "connected": False, "attempted": False, "status": serialize(db, provider)["status"],
                 "steps": [{"name": "Credentials present", "status": "SKIPPED", "detail": f"Not configured — missing: {', '.join(miss)}",
@@ -1509,7 +1541,11 @@ def test_connection(db: Session, provider: str, *, http: httpx.Client | None = N
         subs, connected = {}, (not steps.failed)
     row.last_test_ok = connected
     row.discovered = {**(row.discovered or {}), "test_summary": {**_summarize(steps, connected), "at": started.isoformat()}}
-    if steps.failed:
+    if steps.failed and connected:
+        failed = next(s for s in steps.items if s["status"] == "FAILED")
+        row.last_error = f"{failed['name']}: {failed['detail']}"  # an optional part failed; every required part passed
+        row.last_success_at, row.status = started, "CONNECTED"
+    elif steps.failed:
         failed = next(s for s in steps.items if s["status"] == "FAILED")
         row.last_error = f"{failed['name']}: {failed['detail']}"
         row.status = "AUTHORIZATION_EXPIRED" if steps.auth_expired else (
@@ -1528,8 +1564,14 @@ def test_connection(db: Session, provider: str, *, http: httpx.Client | None = N
         row.status = "SYNCHRONIZATION_REQUIRED"  # this part passed, but the integration is not fully verified yet
     db.flush()
     invalidate()
+    if steps.failed:
+        failed = next(s for s in steps.items if s["status"] == "FAILED")
+        # the real cause, for the backend log (step details never contain credential values; scrubbed anyway)
+        from app.services import integration_errors as ie
+        log.warning("integration test %s target=%s failed at %r: %s", provider, target, failed["name"], ie.scrub(failed.get("detail", ""))[:500])
     return {"provider": provider, "target": target, "ok": not steps.failed, "connected": bool(connected), "status": row.status, "steps": steps.items,
-            "subtests": subs, "tested_at": started.isoformat(), "attempted": True, "summary": row.discovered["test_summary"]}
+            "subtests": subs, "tested_at": started.isoformat(), "attempted": True, "summary": row.discovered["test_summary"],
+            "failure": _display(provider, row, [], None).get("failure")}
 
 
 _AUTH_FAIL = re.compile(r"auth_failure|permission_denied|\b401\b|\b403\b|invalid[_ ]api[_ ]?key|unauthori[sz]ed|invalid_grant|expired|revoked|rejected", re.I)
@@ -1678,9 +1720,18 @@ def oauth_callback(db: Session, state: str, code: str, user_id: str, *, http: ht
     own = http is None
     client = http or httpx.Client(timeout=20)
     try:
+        verifier = decrypt_token(row.verifier_ciphertext)
+    except Exception:  # noqa: BLE001 - TOKEN_ENCRYPTION_KEY changed between "Connect with Google" and the callback
+        raise ValidationFailed("This authorization request can no longer be read (the encryption key changed since it started) — "
+                               "start the connection again") from None
+    try:
         r = client.post("https://oauth2.googleapis.com/token", data={
             "code": code, "client_id": ads.get("client_id", ""), "client_secret": ads.get("client_secret", ""),
-            "redirect_uri": row.redirect_uri, "grant_type": "authorization_code", "code_verifier": decrypt_token(row.verifier_ciphertext)})
+            "redirect_uri": row.redirect_uri, "grant_type": "authorization_code", "code_verifier": verifier})
+    except httpx.HTTPError as exc:  # network / DNS / timeout: say so instead of a bare server error on the redirect page
+        log.warning("oauth callback: token endpoint unreachable: %s", type(exc).__name__)
+        raise ValidationFailed(f"Could not reach Google's token endpoint ({type(exc).__name__}) — check the server's network access and "
+                               "start the connection again") from None
     finally:
         if own:
             client.close()
@@ -1749,7 +1800,14 @@ def _display(provider: str, row: IntegrationConfig | None, miss: list[str], bloc
     if spec.get("testable") is False:  # e.g. Google sign-in: only a real sign-in proves it, and that is not a health check of anything else
         label = "Not configured" if miss else ("Verified by signing in" if _signed_in_with(provider) else "Not verified — sign in with Google to verify")
         return {"config": config, "connection": label, "label": label, "testable": False}
-    if row and row.status == "DISABLED":
+    from app.services import integration_errors as ie
+    failure = None
+    failed_step = next((i for i in (row.last_test_steps or []) if i.get("status") == "FAILED"), None) if row else None
+    if (row and spec.get("secrets") and secrets_unreadable(row)) or (provider == "keyword_planner" and _google_ads_unreadable()):
+        # credentials ARE saved but cannot be decrypted: never shown as "Not configured" (that hides the real cause)
+        label = "Credentials unreadable"
+        failure = ie.describe("credentials_unreadable", "Saved credentials cannot be decrypted with the current TOKEN_ENCRYPTION_KEY.")
+    elif row and row.status == "DISABLED":
         label = "Disabled"
     elif miss:
         label = "Not configured"
@@ -1760,15 +1818,28 @@ def _display(provider: str, row: IntegrationConfig | None, miss: list[str], bloc
     elif provider == "dataforseo" and row and _research_block(row):
         label = {"account_verification_required": "Account verification required", "insufficient_funds": "Insufficient balance",
                  "auth_failure": "Connection failed"}.get(_research_block(row)["kind"], "Research blocked")
+    elif row and row.last_test_ok is True and failed_step:
+        # every REQUIRED part passed, an optional part failed: say so instead of a plain "Connected"
+        label = "Partly connected"
+        failure = ie.describe(ie.classify(failed_step.get("detail", "")), f"{failed_step.get('name')}: {failed_step.get('detail', '')}")
     elif row and row.last_test_ok is True:
         label = "Connected"
-    elif row and row.last_test_ok is False and ((row.discovered or {}).get("test_summary") or {}).get("rate_limited"):
-        label = "Rate limited"
     elif row and row.last_test_ok is False:
-        label = "Connection failed"
+        detail = f"{failed_step.get('name')}: {failed_step.get('detail', '')}" if failed_step else (row.last_error or "")
+        failure = ie.describe(ie.classify(failed_step.get("detail", "") if failed_step else row.last_error or ""), detail)
+        label = failure["label"]
     else:
         label = "Configured, not tested"  # credentials or settings exist, but no real request has succeeded or failed yet
-    return {"config": config, "connection": label, "label": label, "testable": True}
+    out = {"config": config, "connection": label, "label": label, "testable": True}
+    if failure:
+        out["failure"] = failure
+    return out
+
+
+def _google_ads_unreadable() -> bool:
+    """Keyword Planner runs on the Google Ads connection's OAuth credentials, so their decryption state is its state too."""
+    with session_scope() as db:
+        return secrets_unreadable(_row(db, "google_ads"))
 
 
 BLOCKING_RESEARCH_KINDS = ("account_verification_required", "insufficient_funds", "auth_failure", "quota_exceeded")

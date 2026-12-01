@@ -207,6 +207,20 @@ def reviews(kind: str) -> bool:
 
 
 # --------------------------------------------------------------------------------------------- API helpers
+def _failure(row: AIRoleConfig | None) -> dict | None:
+    """Why this role cannot be used, in the shared integration vocabulary (None when it works or was never tested)."""
+    from app.services import integration_errors as ie
+    if row is None:
+        return None
+    if _key_unreadable(row):
+        return ie.describe("credentials_unreadable", "The saved API key cannot be decrypted with the current TOKEN_ENCRYPTION_KEY.")
+    if row.last_test_ok is False:
+        detail = row.last_error or ""
+        code = ie.KIND_CATEGORY.get(row.last_error_kind or "") or ie.classify(detail)
+        return ie.describe(code, detail)
+    return None
+
+
 def serialize(db: Session, row: AIRoleConfig | None, role: str) -> dict:
     spec = P.SPECS.get(row.provider) if row and row.provider else None
     key_source = ("saved" if row and row.secrets_ciphertext else
@@ -223,6 +237,7 @@ def serialize(db: Session, row: AIRoleConfig | None, role: str) -> dict:
         "last_test": {"at": row.last_test_at.isoformat() if row and row.last_test_at else None, "ok": row.last_test_ok if row else None,
                       "steps": (row.last_test_steps if row else []) or [], "error": row.last_error if row else "",
                       "error_kind": row.last_error_kind if row else ""},
+        "failure": _failure(row),
         "pricing": (row.pricing if row else {}) or {},
         "caps": (row.caps if row else {}) or {}, "cap_fields": token_caps.FIELDS,
         # what the provider itself enforces, reported next to the app's own caps (never confused with them)
@@ -348,6 +363,9 @@ def _candidate(db: Session, role: str, body: dict) -> tuple[AIRoleConfig, str, s
         raise ValidationFailed("Choose a provider first")
     typed = (body.get("api_key") or "").strip()
     key = typed or (_key(row) if provider == row.provider else "")
+    if not key and not typed and provider == row.provider and _key_unreadable(row):
+        raise ValidationFailed(f"The saved {P.SPECS[provider].label} API key cannot be decrypted: TOKEN_ENCRYPTION_KEY is not the key it was "
+                               "saved with. Restore the previous key in .env and restart, or enter the API key again.")
     if not key:
         raise ValidationFailed(f"Enter the {P.SPECS[provider].label} API key first")
     model = (body.get("model") if "model" in body else row.model) or ""

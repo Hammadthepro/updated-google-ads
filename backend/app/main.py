@@ -1,6 +1,7 @@
 """FastAPI application factory."""
 from __future__ import annotations
 
+import json
 import logging
 import time
 import uuid
@@ -106,9 +107,17 @@ def create_app() -> FastAPI:
     @app.exception_handler(AdapterError)
     async def adapter_error(_: Request, exc: AdapterError):
         """Safe message for users; the technical detail stays in the backend log. Previously retrieved data is preserved in the database."""
-        log.warning("adapter error: %s", exc.to_dict())
-        status, code, message = _ADAPTER_HTTP.get(exc.kind, (502, "upstream_error", "The external service returned an error. Please retry; if it persists check the Integrations page."))
-        return JSONResponse({"error": {"code": code, "message": message, "details": {"adapter": exc.adapter, "kind": exc.kind, "retryable": exc.retryable}}},
+        from app.services import integration_errors as ie
+        log.warning("adapter error: %s", ie.scrub(json.dumps(exc.to_dict(), default=str))[:2000])
+        status, code, generic = _ADAPTER_HTTP.get(exc.kind, (502, "upstream_error", "The external service returned an error. Please retry; if it persists check the Integrations page."))
+        # An adapter message written for people (details.safe_message) says what actually went wrong; before, every failure of a kind got the
+        # same generic sentence, which hid the real cause (e.g. "the OAuth client was not found"). Other adapter messages can carry raw vendor
+        # text, so they stay in the log and the generic sentence is shown; the category and action below are always safe (fixed vocabulary).
+        message = (ie.scrub(exc.message or "") if exc.details.get("safe_message") else "") or generic
+        category = ie.describe(ie.for_adapter_error(exc.kind, exc.message or "", exc.details))
+        return JSONResponse({"error": {"code": code, "message": message, "details": {"adapter": exc.adapter, "kind": exc.kind, "retryable": exc.retryable,
+                                                                                    "category": category["code"], "category_label": category["label"],
+                                                                                    "action": category["action"]}}},
                             status_code=status)
 
     @app.exception_handler(RequestValidationError)
@@ -116,6 +125,37 @@ def create_app() -> FastAPI:
         return JSONResponse({"error": {"code": "invalid_request", "message": "Invalid request",
                                        "details": {"errors": [{"loc": e["loc"], "msg": e["msg"]} for e in exc.errors()][:20]}}},
                             status_code=422)
+
+    from sqlalchemy.exc import InterfaceError as _DBInterfaceError
+    from sqlalchemy.exc import OperationalError as _DBOperationalError
+    from sqlalchemy.exc import ProgrammingError as _DBProgrammingError
+
+    @app.exception_handler(_DBOperationalError)
+    @app.exception_handler(_DBInterfaceError)
+    async def database_unavailable(_: Request, exc: Exception):
+        """The database cannot be reached or refused the login (wrong DATABASE_URL / password, server down, network). Before, this was a
+        bare "Internal error"; the driver message can contain the host and user, so it goes to the log only (password-free)."""
+        from app.services.integration_errors import scrub
+        log.error("database unavailable: %s", scrub(str(getattr(exc, "orig", exc)))[:500])
+        return JSONResponse({"error": {"code": "database_unavailable",
+                                       "message": "The application database cannot be reached or refused the connection. Check DATABASE_URL "
+                                                  "(COMPOSE_DATABASE_URL in Docker), the database password and that the database server is running; "
+                                                  "GET /readyz shows the database check.",
+                                       "request_id": request_id_var.get()}}, status_code=503)
+
+    @app.exception_handler(_DBProgrammingError)
+    async def database_schema(_: Request, exc: _DBProgrammingError):
+        """A missing table or column means the database is behind the code (migrations not applied)."""
+        orig = type(getattr(exc, "orig", None)).__name__
+        if orig in ("UndefinedTable", "UndefinedColumn"):
+            log.error("database schema behind the code: %s", str(getattr(exc, "orig", exc)).splitlines()[0][:300])
+            return JSONResponse({"error": {"code": "database_schema_outdated",
+                                           "message": "The database schema is older than this version of the application (a table or column is "
+                                                      "missing). Run `alembic upgrade head` (the backend container does it on start); "
+                                                      "`python -m app.cli db-status` shows the pending migrations.",
+                                           "request_id": request_id_var.get()}}, status_code=503)
+        log.exception("Unhandled database error")
+        return JSONResponse({"error": {"code": "internal_error", "message": "Internal error", "request_id": request_id_var.get()}}, status_code=500)
 
     @app.exception_handler(Exception)
     async def unhandled(_: Request, exc: Exception):

@@ -171,7 +171,7 @@ def test_no_enabled_manager_means_not_connected_with_a_clear_reason():
             res = svc.test_connection(db, "google_ads", http=_client(_google_handler(**kw)))
             assert not res["connected"] and res["subtests"]["manager"]["status"] == "FAILED"
             assert "enabled manager" in res["subtests"]["manager"]["detail"] and "ENABLED manager" in res["subtests"]["manager"]["hint"]
-            assert svc.serialize(db, "google_ads")["display"]["label"] == "Connection failed"
+            assert svc.serialize(db, "google_ads")["display"]["label"] == "Connection test failed"  # failed, with Google's detail; never Connected
 
 
 def test_a_test_only_project_is_reported_per_account_without_blocking_manager_discovery():

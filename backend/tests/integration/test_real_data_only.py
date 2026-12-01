@@ -143,7 +143,7 @@ def test_expired_authorization_is_reported_on_the_integrations_page():
         assert "Reconnect Google Ads" in exc.value.message and "invalid_grant" not in exc.value.message
         with session_scope() as db:
             card = svc.serialize(db, "google_ads")
-            assert card["status"] == "AUTHORIZATION_EXPIRED" and card["display"]["label"] == "Connection failed"
+            assert card["status"] == "AUTHORIZATION_EXPIRED" and card["display"]["label"] == "Authentication failed"
     finally:
         with session_scope() as db:
             svc.disconnect(db, "google_ads", None)

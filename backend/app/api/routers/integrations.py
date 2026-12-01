@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.deps import require
+from app.adapters.base import AdapterError
 from app.core.errors import NotFound, ValidationFailed
 from app.db.session import get_db
 from app.models import User
@@ -110,6 +111,9 @@ def google_callback(state: str = "", code: str = "", error: str = "", user: User
         out = svc.oauth_callback(db, state, code, user.id)
     except ValidationFailed as exc:  # show the Integrations page with a reason, not a bare JSON error; the code/state are never logged
         db.commit()  # keeps the single-use mark on the state
+        return RedirectResponse("/integrations?oauth=failed&reason=" + quote(str(exc.message)[:160]))
+    except AdapterError as exc:  # same for a provider error: this is a browser redirect, never answer it with a JSON body
+        db.commit()
         return RedirectResponse("/integrations?oauth=failed&reason=" + quote(str(exc.message)[:160]))
     activity.log(db, "integrations.oauth_connected", actor=user, entity="integration", entity_id=",".join(out["saved"]),
                  details={"scopes": out["granted_scopes"]})
