@@ -34,6 +34,42 @@ repository, GitHub, the Supabase project or a test run on 2026-11-17/18. No secr
 
 ---
 
+## 0.000 Integration errors: diagnosis and fixes (2026-12-01)
+
+**How it was reproduced:** the real API ran locally on a freshly migrated database, and a probe drove every integration endpoint the way
+the dashboard does (save, Test Connection, Test all, options, OAuth start/callback, all 8 AI providers for both roles, MCC/GA4/Keyword
+Planner routes). It used deliberately invalid credentials against the **real** provider APIs, plus three failure scenarios: a changed
+TOKEN_ENCRYPTION_KEY, an unreachable database and a database behind the code. The owner's own environment and logs were **not**
+reachable from the sandbox; the new Supabase project has 0 users and 0 integration rows, so the running app has not used it yet.
+
+| # | Root cause (reproduced) | Fix |
+|---|---|---|
+| 1 | API adapter errors replaced the cause with one generic sentence ("The external service returned an error. Please retry…"), e.g. Google's "The OAuth client was not found" was lost | `main.py` handler returns the adapter's message when the adapter marks it written for people (`details.safe_message`), plus a failure category, label and action from a fixed vocabulary; raw vendor text still stays in the log only |
+| 2 | Google `invalid_client` / `unauthorized_client` fell through to "rejected the request (RefreshError…)" as invalid input | `google_ads/real.py`: mapped to AuthError naming the Client ID / Secret; curated mappings marked `safe_message` |
+| 3 | Every failed test showed "Connection failed" whatever the cause | new `services/integration_errors.py`: Invalid credentials, Authentication failed, Permission denied, API access not enabled, Rate limited, Provider unavailable, Connection test failed, Credentials unreadable (Missing configuration stays "Not configured"); `display.failure = {code,label,detail,action}` |
+| 4 | Brave answers a bad key with HTTP 422 `SUBSCRIPTION_TOKEN_INVALID`: shown as "request rejected" | `research/http.py` reads the provider's own error code/message; auth-type 400/422 become AuthError; other rejections quote the provider |
+| 5 | SMTP showed `gaierror: [Errno -2] Name or service not known` | readable reason (host not found / timeout / refused / TLS) |
+| 6 | Credentials saved under another TOKEN_ENCRYPTION_KEY were reported as "Not configured — missing: api_key" and AI roles as "Enter the API key first" | test and cards report **Credentials unreadable** with the action (restore the key or re-enter); Keyword Planner inherits the Google Ads state |
+| 7 | A partly working integration (required part OK, optional part failed) was both "Connected" and CONNECTION_FAILED, and was disabled | status stays CONNECTED and enabled; label **Partly connected** with the failing part |
+| 8 | Unreachable database / wrong password: sign-in returned bare 500 "Internal error" | 503 `database_unavailable` naming DATABASE_URL / COMPOSE_DATABASE_URL / password; driver text (host, user) only in the log |
+| 9 | Database behind the code (missing table/column): 500 "Internal error" and the keep-alive connection dropped | 503 `database_schema_outdated` with `alembic upgrade head` / `db-status` |
+| 10 | OAuth callback (a browser redirect): a network error or an undecryptable PKCE verifier gave a JSON / 500 page | always redirects to the Integrations page with the reason |
+
+Backend logs now record each failed connection test (provider, step and scrubbed provider detail) and adapter errors scrubbed of
+credential-looking values. No secret was found in any log during the probes.
+
+**Verified against real providers with invalid credentials** (correct category, never Connected): Google Ads OAuth (`invalid_client`),
+GA4, PageSpeed, Places, Tavily, Brave, SerpApi, DataForSEO, Geoapify, SMTP (DNS), and the AI providers Groq, Anthropic, OpenAI, Gemini,
+DeepSeek, Mistral, xAI, OpenRouter (all `auth_failure`). Working without credentials: search suggestions, web fetch, crawler, Nominatim;
+Overpass unreachable from the sandbox (Partly connected). **No integration was verified as working with real credentials** — none
+were available.
+
+**Tests:** `tests/integration/test_integration_diagnostics.py` (28 tests); five existing tests updated from "Connection failed" to the
+specific state (they now assert the cause). Full checks: ruff clean · pytest **829 passed, 1 skipped** · tsc clean · vitest 190 passed
+· vite build OK · `alembic check` clean · `/readyz` ready (schema 0023, Redis ok) · Celery worker ran a dispatched job.
+
+---
+
 ## 0.00 New Supabase production database (2026-11-30)
 
 The old Supabase project `google-ads-ai-agent-v1` is **not accessible** from the Supabase account now connected (it lists no such

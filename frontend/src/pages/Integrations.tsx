@@ -19,7 +19,25 @@ const LABEL_TONE: Record<string, string> = {
   Connected: "green", "Connection failed": "red", "Rate limited": "amber", "Configured, not tested": "blue", "Not tested": "blue", "Not configured": "slate", Disabled: "slate",
   Configured: "blue", "Blocked by dependency": "amber", "Requires approval": "amber", Testing: "violet",
   "Verified by signing in": "green", "Not verified — sign in with Google to verify": "slate",
+  // why a test failed (backend integration_errors categories); never green
+  "Invalid credentials": "red", "Authentication failed": "red", "Permission denied": "red", "API access not enabled": "amber",
+  "Provider unavailable": "amber", "Connection test failed": "red", "Credentials unreadable": "red", "Partly connected": "amber",
 };
+/** Labels that mean the last real test failed (all counted under "Connection failed" in the health strip, except Rate limited). */
+export const FAILURE_LABELS = ["Connection failed", "Invalid credentials", "Authentication failed", "Permission denied", "API access not enabled",
+  "Provider unavailable", "Connection test failed", "Credentials unreadable"];
+const bucket = (label: string) => (FAILURE_LABELS.includes(label) ? "Connection failed" : label);
+
+/** Why the integration is not working: the category, what the provider said and what to do. */
+export function FailureNotice({ failure }: { failure?: { code: string; label: string; detail?: string; action?: string } | null }) {
+  if (!failure) return null;
+  return (
+    <div className="mt-3" role="alert"><Notice tone={failure.code === "rate_limited" || failure.code === "provider_unavailable" || failure.code === "api_not_enabled" ? "amber" : "red"}>
+      <b>{failure.label}.</b> {failure.detail}
+      {failure.action && <div className="mt-1 text-xs">{failure.action}</div>}
+    </Notice></div>
+  );
+}
 const SOURCE_TONE: Record<string, string> = { saved: "green", environment: "blue", default: "slate", missing: "red" };
 const SOURCE_LABEL: Record<string, string> = { saved: "saved here", environment: "from deployment (.env)", default: "default", missing: "missing" };
 const SUB_TONE: Record<string, string> = { PASSED: "green", FAILED: "red", SKIPPED: "slate", NOT_TESTED: "amber" };
@@ -350,7 +368,8 @@ function IntegrationCard({ item, canManage, resultOf, open, onToggle, quickTest 
       <div className="min-h-0 overflow-hidden"><div className="border-t border-slate-100 px-4 pb-5 pt-3 sm:px-5 sm:pl-[52px]">
       <p className="text-[13px] leading-5 text-slate-600">{item.description}</p>
       <TestFacts item={item} />
-      {item.last_error && d.label === "Connection failed" && <div className="mt-3"><Notice tone="red"><b>Last error:</b> {item.last_error}</Notice></div>}
+      {d.failure && d.failure.code !== "credentials_unreadable" ? <FailureNotice failure={d.failure} />
+        : item.last_error && d.label === "Connection failed" && <div className="mt-3"><Notice tone="red"><b>Last error:</b> {item.last_error}</Notice></div>}
       {item.credentials_unreadable && <div className="mt-3"><Notice tone="red"><b>Saved credentials cannot be decrypted.</b> TOKEN_ENCRYPTION_KEY has changed since they were saved, so they are treated as missing. Re-enter them (or restore the previous key).</Notice></div>}
       {item.deployment_managed && (
         <div className="mt-3"><Notice tone="blue"><b>Deployment-managed.</b> This is infrastructure configuration set by whoever deploys the app; it is not editable here and its values are never shown.
@@ -479,12 +498,12 @@ export default function Integrations() {
   const all: any[] = q.data.integrations;
   const items = all.filter((i) => i.provider !== "keyword_planner");  // a capability of Google Ads, shown inside its card
   const roleList: any[] = ai.data?.roles ? [ai.data.roles.main, ai.data.roles.challenger] : [];
-  const counts = [...items.map((i) => i.display.label), ...roleList.map((r) => ROLE_LABEL[r.status] ?? "Not configured")]
+  const counts = [...items.map((i) => bucket(i.display.label)), ...roleList.map((r) => ROLE_LABEL[r.status] ?? "Not configured")]
     .reduce((a: any, l: string) => ({ ...a, [l]: (a[l] ?? 0) + 1 }), {});
   const canManage = can("integrations.manage");
   const googleOk = !!items.find((i) => i.provider === "google_ads")?.last_test_ok;
   const results: Record<string, any> = Object.fromEntries((testAll.data?.results ?? []).map((r: any) => [r.provider, r]));
-  const needsAttention = (i: any) => ["Connection failed", "Blocked by dependency", "Requires approval"].includes(i.display.label);
+  const needsAttention = (i: any) => [...FAILURE_LABELS, "Blocked by dependency", "Requires approval", "Partly connected"].includes(i.display.label);
   return (
     <div className="space-y-6">
       <PageHeader title="Integrations" subtitle="Credentials come from .env or are saved here (encrypted, write-only). Connected appears only after a real request succeeds."
@@ -494,7 +513,7 @@ export default function Integrations() {
       <ErrorBox error={testAll.error} />
       <IntegrationsOverview items={all} canManage={canManage} reveal={reveal} />
       <div aria-label="Integration health">
-        <MetricStrip items={["Connected", "Connection failed", "Rate limited", "Configured, not tested", "Blocked by dependency", "Requires approval", "Not configured"].map((s) => ({ label: s,
+        <MetricStrip items={["Connected", "Partly connected", "Connection failed", "Rate limited", "Configured, not tested", "Blocked by dependency", "Requires approval", "Not configured"].map((s) => ({ label: s,
           value: <span className={(counts[s] ?? 0) && s === "Connected" ? "text-emerald-700" : (counts[s] ?? 0) && s === "Connection failed" ? "text-rose-700" : ""}>{counts[s] ?? 0}</span> }))} />
       </div>
       {canManage && (String(q.data.redirect_uri).includes("/api/v1/integrations/google/callback")
