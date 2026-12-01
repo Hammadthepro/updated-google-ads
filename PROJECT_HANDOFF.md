@@ -34,6 +34,36 @@ repository, GitHub, the Supabase project or a test run on 2026-11-17/18. No secr
 
 ---
 
+## 0.0000 Backend failure "Fernet key must be 32 url-safe base64-encoded bytes" and an empty .env (2026-12-01)
+
+**Root cause.** `TOKEN_ENCRYPTION_KEY` was set to a value that is not a Fernet key (a hex string such as `openssl rand -hex 32`, or the
+`APP_SECRET_KEY` recipe `secrets.token_urlsafe(48)`). `cryptography.Fernet()` rejects it, and every credential save (Integrations
+page, AI roles, the Google OAuth start) died with a raw `ValueError` and a 500. Separately, `scripts/create-env.sh` (run by the
+devcontainer and `scripts/start.sh`) never touched an EXISTING `.env`, so a `.env` holding only comments stayed empty forever: no
+`APP_SECRET_KEY`, no `TOKEN_ENCRYPTION_KEY`.
+
+**Fixes.**
+- `app/adapters/ads_oauth`: `encryption_key_problem()` names an unusable key (never echoing it); `_fernet()` raises
+  `EncryptionKeyError` instead of `ValueError` and never falls back to another key when one is set.
+- Saving credentials (`_require_safe_encryption_key`, used by integrations and AI roles) answers 422 with the reason and the command
+  that generates a valid key; any other encryption path answers 503 `encryption_key_invalid`. The backend logs the problem at start.
+- `/readyz` gains `checks.encryption_key` (`ok` / `derived from APP_SECRET_KEY` / `invalid: ...`). It is reported, not blocking.
+- `scripts/ensure_env.py` (called by `scripts/create-env.sh`, so by `scripts/start.sh` and the devcontainer): creates `.env`, or
+  repairs an existing one. It fills in variables missing from `.env` (template values), generates `APP_SECRET_KEY` when blank or a
+  development default, and sets `TOKEN_ENCRYPTION_KEY` when blank or invalid. When `APP_SECRET_KEY` is strong it uses the key the
+  application was already deriving from it, so credentials saved before stay readable. It never changes valid values (a database URL
+  included), backs up the previous file to `.env.backup-<timestamp>` (mode 600, git-ignored) and prints names only.
+- Tests: `tests/integration/test_encryption_key_config.py` (7).
+
+**Verified with Docker Compose.** Started from a comments-only `.env` with a hex `TOKEN_ENCRYPTION_KEY`; `bash scripts/start.sh`
+repaired it, built and started all six services, and ran migrations to 0023. Results:
+- `/healthz` returned 200; the backend went to `healthy`; `/readyz` showed database, schema 0023, Redis and the encryption key all ok.
+- Through the frontend (port 5173, nginx proxy to `backend:8000`): login, `/auth/me`, the integrations list, a credential save
+  (200), a connection test and disconnect all worked.
+- `celery inspect ping` answered; beat started; `alembic check` showed no drift.
+
+A backend shown as `health: starting` during its first ~40 s is normal: that is the image's start period.
+
 ## 0.000 Integration errors: diagnosis and fixes (2026-12-01)
 
 **How it was reproduced:** the real API ran locally on a freshly migrated database, and a probe drove every integration endpoint the way

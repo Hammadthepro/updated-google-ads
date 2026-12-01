@@ -15,6 +15,7 @@ from sqlalchemy import text
 
 from app.core.config import get_settings
 from app.adapters.base import AdapterError
+from app.adapters.ads_oauth import EncryptionKeyError, encryption_key_problem
 from app.core.errors import AppError
 from app.core.logging import configure_logging
 from app.db.session import session_scope
@@ -60,6 +61,8 @@ class RateLimiter:
 def create_app() -> FastAPI:
     s = get_settings()
     configure_logging(s.LOG_LEVEL)
+    if (key_problem := encryption_key_problem()):
+        log.error("CONFIGURATION: %s", key_problem)
     app = FastAPI(title="Google Ads AI Agent V1", version="1.0.0",
                   docs_url="/api/docs" if s.APP_ENV != "production" else None, openapi_url="/api/openapi.json")
     app.add_middleware(CORSMiddleware, allow_origins=s.cors_origins, allow_credentials=True,
@@ -157,6 +160,13 @@ def create_app() -> FastAPI:
         log.exception("Unhandled database error")
         return JSONResponse({"error": {"code": "internal_error", "message": "Internal error", "request_id": request_id_var.get()}}, status_code=500)
 
+    @app.exception_handler(EncryptionKeyError)
+    async def encryption_key(_: Request, exc: EncryptionKeyError):
+        """TOKEN_ENCRYPTION_KEY is unusable (e.g. not a Fernet key): a configuration problem, never a bare 500."""
+        log.error("credential encryption unavailable: %s", exc)
+        return JSONResponse({"error": {"code": "encryption_key_invalid", "message": str(exc), "request_id": request_id_var.get()}},
+                            status_code=503)
+
     @app.exception_handler(Exception)
     async def unhandled(_: Request, exc: Exception):
         log.exception("Unhandled error")
@@ -188,6 +198,10 @@ def create_app() -> FastAPI:
             checks["redis"] = "ok" if limiter.redis is not None and limiter.redis.ping() else "unavailable (in-memory rate limiting)"
         except Exception:  # noqa: BLE001
             checks["redis"] = "unavailable (in-memory rate limiting)"
+        # Reported, not blocking: the app runs, but saving credentials is refused until the key is fixed
+        problem = encryption_key_problem()
+        checks["encryption_key"] = ("ok" if get_settings().TOKEN_ENCRYPTION_KEY else "derived from APP_SECRET_KEY") if not problem else \
+            "invalid: TOKEN_ENCRYPTION_KEY is not a valid Fernet key (saving credentials is refused; run check-env)"
         ok = checks["database"] == "ok" and schema_ok
         return JSONResponse({"status": "ready" if ok else "not_ready", "checks": checks}, status_code=200 if ok else 503)
 

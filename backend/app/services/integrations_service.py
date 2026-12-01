@@ -349,6 +349,10 @@ def save(db: Session, provider: str, *, settings: dict | None, secrets: dict | N
 def _require_safe_encryption_key() -> None:
     """Credentials are encrypted with TOKEN_ENCRYPTION_KEY, or a key derived from APP_SECRET_KEY. The built-in development
     APP_SECRET_KEY is public, so storing real credentials under it would be encryption in name only."""
+    from app.adapters.ads_oauth import encryption_key_problem
+    problem = encryption_key_problem()
+    if problem:
+        raise ValidationFailed(problem)
     s = get_settings()
     if not s.TOKEN_ENCRYPTION_KEY and (s.APP_SECRET_KEY.startswith("dev-") or len(s.APP_SECRET_KEY) < 32):
         raise ValidationFailed("Set TOKEN_ENCRYPTION_KEY (or a random APP_SECRET_KEY of 32+ characters) in .env and restart "

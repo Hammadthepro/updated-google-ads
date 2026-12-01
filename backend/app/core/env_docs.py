@@ -12,7 +12,8 @@ from app.core.config import REPO_ROOT
 from app.core.env_audit import EXTERNAL, REGISTRY, RETIRED
 
 HEAD = """# Google Ads AI Agent — example configuration.
-# Copy to .env (scripts/create-env.sh does this and generates APP_SECRET_KEY). NEVER commit .env.
+# Copy to .env, or run: bash scripts/create-env.sh (creates or repairs .env: fills missing variables, generates APP_SECRET_KEY and a
+# valid TOKEN_ENCRYPTION_KEY, never changes valid values, backs up the old file first). NEVER commit .env.
 # The app starts with every credential below left blank; features that need an integration say so until you configure it.
 # Check your file any time (prints no values):   bash scripts/check-env.sh
 # Fill blank values from your environment variables / Codespaces secrets: cd backend && python -m app.cli populate-env
@@ -29,6 +30,7 @@ NOTES = {
                        "# Percent-encode special characters in the password (@ -> %40). COMPOSE_DATABASE_URL does the same for the Docker containers."),
     "Security": ("# APP_SECRET_KEY:       python -c \"import secrets; print(secrets.token_urlsafe(48))\"\n"
                  "# TOKEN_ENCRYPTION_KEY: python -c \"from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())\"\n"
+                 "#   (a Fernet key: 44 characters ending in '='. A hex string or the APP_SECRET_KEY recipe above is NOT valid.)\n"
                  "# Required (32+ random chars / a Fernet key) in production, and before saving credentials on the Integrations page."),
     "App login (Google)": ("# Google SIGN-IN uses the Identity Services ID-token flow: only GOOGLE_CLIENT_ID is needed (no client secret, no redirect URI).\n"
                            "# Create an OAuth *Web* client in Google Cloud, add your app origin under 'Authorised JavaScript origins', then set AUTH_PROVIDER=google (dev = email login for existing users, local only).\n"
