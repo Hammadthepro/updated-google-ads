@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
-import { GoogleConnections } from "../../components/saas/GoogleConnections";
+import { GoogleConnections, useGoogleStatus } from "../../components/saas/GoogleConnections";
 import { limitText } from "../../components/saas/PlanCards";
 import { Badge, Button, Card, ErrorBox, MetricStrip, Notice, PageHeader, Skeleton, cx, dt } from "../../components/ui";
 import { useAuth } from "../../lib/auth";
@@ -129,6 +129,8 @@ export function GetStarted() {
   const [params] = useSearchParams();
   const [step, setStep] = useState(params.get("oauth") ? 1 : 0);
   const [error, setError] = useState<unknown>(null);
+  const google = useGoogleStatus();
+  const allReady = !!google.data?.products.length && google.data.products.every((x) => x.connected && x.selected);
   const finish = async (skip: boolean) => {
     try { await api.post("/account/onboarding", skip ? { skip: true } : { complete: true }); await refresh(); nav("/", { replace: true }); } catch (e) { setError(e); }
   };
@@ -156,10 +158,10 @@ export function GetStarted() {
             <div className="mt-4 flex gap-2"><Button variant="primary" onClick={() => setStep(1)}>Get started</Button><Button variant="ghost" onClick={() => finish(true)}>Skip setup</Button></div>
           </Card>)}
         {step === 1 && (
-          <Card title="Connect Google (optional)" description="Signing in did not give us access to any Google product. Connect only what you want the agent to use.">
+          <Card title="Connect Google (optional)" description={allReady ? "Everything from your Google sign-in is connected and selected." : "Connect Google once for Google Ads, Analytics and Search Console, or only the products you want the agent to use."}>
             {params.get("oauth") === "failed" && <div className="mb-3"><Notice tone="brake">The Google connection did not complete: {params.get("reason")}</Notice></div>}
             <GoogleConnections canManage={can("google.connect")} />
-            <div className="mt-4 flex gap-2"><Button variant="primary" onClick={() => setStep(2)}>Continue</Button><Button variant="ghost" onClick={() => setStep(2)}>Do this later</Button></div>
+            <div className="mt-4 flex gap-2"><Button variant="primary" onClick={() => setStep(2)}>Continue</Button>{!allReady && <Button variant="ghost" onClick={() => setStep(2)}>Do this later</Button>}</div>
           </Card>)}
         {step === 2 && (
           <Card title="Choose your AI model">

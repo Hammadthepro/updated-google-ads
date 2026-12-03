@@ -11,12 +11,12 @@ Generated from `backend/app/core/env_audit.py` by `python -m app.cli docs-env` (
 3. Blank values mean “use the default”. Quotes and surrounding spaces are trimmed. `GAA_ENV_FILE=<path>` loads only that file; `GAA_ENV_FILE=none` loads none (tests).
 4. Credentials entered on the **Integrations** page are stored encrypted in the database and win over these variables. The page refuses to save credentials until `TOKEN_ENCRYPTION_KEY` (or a random 32+ character `APP_SECRET_KEY`) is set.
 
-## Google sign-in is not Google Ads OAuth
-| | App login (Sign in with Google) | Google Ads / GA4 / Search Console |
+## One Google OAuth client for sign-in and the Google connections
+| | App login (Continue with Google) | Google Ads / GA4 / Search Console connect buttons |
 |---|---|---|
-| Variables | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | the company OAuth client on the platform Integrations page (`GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET`) |
-| Flow | Better Auth OAuth (openid, email, profile); redirect URI `<APP_URL>/api/auth/callback/google` | Authorization-code flow with PKCE per product; redirect URI `<app origin>/api/v1/integrations/google/callback` |
-| Grants | Access to this app only. Never grants Google Ads access. | Each workspace connects its own Google Ads, GA4 and Search Console separately (read-only unless writes are separately enabled). |
+| Client | the company OAuth client saved once on the platform Integrations page; `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (or `GOOGLE_ADS_CLIENT_ID` / `GOOGLE_ADS_CLIENT_SECRET`) are only the fallback | the same client |
+| Flow | Better Auth OAuth; redirect URI `<APP_URL>/api/auth/callback/google` | Authorization-code flow with PKCE; redirect URI `<app origin>/api/v1/integrations/google/callback` |
+| Grants | One consent: identity + Google Ads + Analytics (read-only) + Search Console (read-only). After sign-in the workspace's connections are set up from that grant. | Same scopes, requested all at once ("Connect Google") or per product. Read/API access only: writes stay behind approvals, off-by-default keys and kill switches. |
 
 ## Google Ads: no developer token
 Google **sunset developer tokens on 2026-09-09** ([official guide](https://developers.google.com/google-ads/api/docs/api-policy/developer-token)). Sending one is optional and ignored, so the app neither requires nor sends `GOOGLE_ADS_DEVELOPER_TOKEN`. What matters now is the **API access level of the Google Cloud project that owns your OAuth client** (Test, Explorer, Basic or Standard), shown on the Google Ads API Overview page in Cloud Console:
@@ -69,6 +69,7 @@ Groq is used as soon as `GROQ_API_KEY` and `GROQ_MODEL` are set — here or on t
 | `BETTER_AUTH_SECRET` 🔒 | when: production | — | Signs Better Auth session cookies (32+ random chars). Blank = APP_SECRET_KEY. | auth/src/config.ts, services/auth_bridge.py |
 | `SESSION_TTL_HOURS` | optional | `168` | Login session lifetime. | auth/src/auth.ts |
 | `RATE_LIMIT_PER_MINUTE` | optional | `300` | API requests per minute per client. | main.py |
+| `AUTH_INTERNAL_URL` | optional | `http://auth:3001` | Internal address of the auth service (used to import the Google sign-in grant). Never publish it. | services/saas/google_signin_import.py |
 | `AUTH_RATE_LIMIT_PER_MINUTE` | optional | `30` | Login attempts per minute per client. | main.py |
 
 ### Sign-in
@@ -77,8 +78,8 @@ Groq is used as soon as `GROQ_API_KEY` and `GROQ_MODEL` are set — here or on t
 |---|---|---|---|---|
 | `BOOTSTRAP_ADMIN_EMAIL` | optional | — | This account becomes the platform Super Admin at its first sign-in (while none exists). | services/saas/provisioning.py |
 | `ALLOWED_LOGIN_DOMAINS` | optional | — | Comma-separated email domains allowed to use the app (blank = anyone can sign up). | services/saas/provisioning.py |
-| `GOOGLE_CLIENT_ID` | optional | — | OAuth Web client ID for 'Sign in with Google' (openid/email/profile only; grants no Ads/GA4/Search Console access). | auth/src/auth.ts |
-| `GOOGLE_CLIENT_SECRET` 🔒 | optional | — | Client secret of the Google sign-in client above. | auth/src/auth.ts |
+| `GOOGLE_CLIENT_ID` | optional | — | Fallback OAuth Web client ID, used when no Google client is saved on the admin Integrations page. One client powers 'Continue with Google' AND the Ads/GA4/Search Console connections. | auth/src/auth.ts |
+| `GOOGLE_CLIENT_SECRET` 🔒 | optional | — | Client secret of the fallback Google client above. | auth/src/auth.ts |
 | `MAIL_DEV_HOST` | optional | — | Development only: host:port of a local mail catcher (the bundled Mailpit) used by the auth service when SMTP_HOST is blank. | auth/src/config.ts |
 
 ### Payments

@@ -1,8 +1,10 @@
-"""A customer workspace connects ITS OWN Google Ads, GA4 and Search Console (each optional, each its own consent and scope).
+"""A customer workspace connects ITS OWN Google Ads, GA4 and Search Console (each optional, each stored on the workspace's own row).
 
-Separate from signing in with Google: sign-in asks only for openid/email/profile (Better Auth). Here each product is a separate
-OAuth consent through the company's OAuth client; the refresh token is stored encrypted on the workspace's own integration row.
-The callback URL is the existing /api/v1/integrations/google/callback; `oauth_states.provider` marks these flows with "ws:".
+One Google OAuth client (the company's, saved once by the admin) serves everything. "Continue with Google" already carries the
+product grant (identity + Ads + Analytics + Search Console, offline): `status()` imports it once through `google_signin_import`.
+Email/password users (or anyone who unticked a permission) connect here: `start("all")` asks for every product in one consent, or one
+product at a time. The refresh token is stored encrypted on the workspace's integration row. The callback URL is the existing
+/api/v1/integrations/google/callback; `oauth_states.provider` marks these flows with "ws:" (provider value a product, or "all").
 """
 from __future__ import annotations
 
@@ -26,11 +28,12 @@ PRODUCTS = {
     "search_console": {"label": "Google Search Console", "select": "site", "help": "Choose the verified Search Console site."},
 }
 STATE_PREFIX = "ws:"
+ALL = "all"  # the one-consent flow: every product's scope together
 RETURN_PATH = "/integrations/google"
 
 
-def _product(name: str) -> str:
-    if name not in PRODUCTS:
+def _product(name: str, allow_all: bool = False) -> str:
+    if name not in PRODUCTS and not (allow_all and name == ALL):
         raise NotFound("Unknown Google product")
     return name
 
@@ -42,9 +45,22 @@ def _selection(db: Session, provider: str) -> str:
     return str(vals.get("property_id" if provider == "ga4" else "site_url") or "")
 
 
+def platform_client() -> dict:
+    """The one Google OAuth client (admin Integrations page, else GOOGLE_CLIENT_ID/SECRET) or {} when it is incomplete.
+    It powers Google sign-in (the auth service reads it over /internal/google-client) and every workspace's Google connections."""
+    client = svc._platform_google_client()
+    return client if client.get("client_id") and client.get("client_secret") else {}
+
+
+def sign_in_enabled() -> bool:
+    return bool(platform_client())
+
+
 def status(db: Session, user: User) -> dict:
     """Per product: connected (refresh token stored), selection, last test result and its error (if any)."""
     auth_service.require(user, "google.connect")
+    from app.services.saas import google_signin_import
+    imported = google_signin_import.import_grant(db, user)
     client_ready = bool(svc._platform_google_client().get("client_id"))
     out = []
     for name, spec in PRODUCTS.items():
@@ -58,16 +74,17 @@ def status(db: Session, user: User) -> dict:
                     "reauthorize": bool(row and row.status == "AUTHORIZATION_EXPIRED"),
                     "last_checked_at": row.last_test_at.isoformat() if row and row.last_test_at else None,
                     "scopes": svc.GOOGLE_SCOPES[name]})
-    return {"oauth_client_configured": client_ready, "products": out}
+    return {"oauth_client_configured": client_ready, "products": out, "sign_in_import": imported}
 
 
 def start(db: Session, user: User, provider: str, origin: str = "") -> dict:
     auth_service.require(user, "google.connect")
-    _product(provider)
+    _product(provider, allow_all=True)
     client = svc._platform_google_client()
     if not client.get("client_id") or not client.get("client_secret"):
         raise ValidationFailed("Google connections are not available yet: the platform's Google OAuth client is not configured. Contact support.")
-    scopes = sorted(set(svc.GOOGLE_SCOPES[provider]) | {"openid", "email"})
+    wanted = list(PRODUCTS) if provider == ALL else [provider]
+    scopes = sorted({sc for p in wanted for sc in svc.GOOGLE_SCOPES[p]} | {"openid", "email"})
     redirect_uri, _ = svc.oauth_redirect_uri(origin)
     verifier, challenge = new_pkce()
     state = secrets.token_urlsafe(32)
@@ -91,20 +108,33 @@ def callback(db: Session, user: User, state: str, code: str) -> str:
     auth_service.require(user, "google.connect")
     row = db.scalar(select(OAuthState).where(OAuthState.state_hash == hashlib.sha256(state.encode()).hexdigest()))
     provider = row.provider[len(STATE_PREFIX):] if row and row.provider.startswith(STATE_PREFIX) else ""
-    _product(provider)
-    row.provider = provider  # the shared exchange (state checks, PKCE, granted-scope check, encrypted save) runs unchanged
-    out = svc.oauth_callback(db, state, code, user.id)
-    if provider not in out["saved"]:
+    _product(provider, allow_all=True)
+    wanted = list(PRODUCTS) if provider == ALL else [provider]
+    row.provider = ",".join(wanted)  # the shared exchange (state checks, PKCE, granted-scope check, encrypted save) runs unchanged
+    out = svc.oauth_callback(db, state, code, user.id)  # raises when none of the requested products was granted
+    if provider != ALL and provider not in out["saved"]:
         raise ValidationFailed(f"The {PRODUCTS[provider]['label']} permission was not granted")
-    svc.set_enabled(db, provider, True, user.id)
-    activity.log(db, "google.connected", actor=user, entity="integration", entity_id=provider, details={"scopes": out["granted_scopes"]})
-    _mark_onboarding(db, provider, "done")
+    for p in out["saved"]:  # "all": every product Google granted (granular consent may drop some)
+        activate(db, user, p, out["granted_scopes"])
     db.commit()
     svc.invalidate()
     return provider
 
 
-def options(db: Session, user: User, provider: str) -> dict:
+def activate(db: Session, user: User, provider: str, scopes: list[str], http=None) -> bool:
+    """A product whose refresh token was just stored: test it, enable it when the test passes, record it. Returns whether it is enabled.
+    A failed test leaves the token stored (the status shows the error and the Connect button retries)."""
+    svc.test_connection(db, provider, user_id=user.id, http=http)
+    row = svc._row(db, provider)
+    ok = bool(row and row.last_test_ok)
+    if ok:
+        svc.set_enabled(db, provider, True, user.id)
+        _mark_onboarding(db, provider, "done")
+    activity.log(db, "google.connected", actor=user, entity="integration", entity_id=provider, details={"scopes": scopes, "tested_ok": ok})
+    return ok
+
+
+def options(db: Session, user: User, provider: str, http=None) -> dict:
     """What can be selected, read live from Google with the workspace's token."""
     auth_service.require(user, "google.connect")
     _product(provider)
@@ -114,7 +144,7 @@ def options(db: Session, user: User, provider: str) -> dict:
             {"value": i["customer_id"], "label": f"{i.get('descriptive_name') or 'Account'} ({i['customer_id_display']})",
              "kind": "manager" if i.get("is_manager") else "advertiser", "selectable": i["status"] == "ENABLED" and not i["error"],
              "note": i["note"]} for i in items]}
-    found = svc.options(db, provider)
+    found = svc.options(db, provider, http=http)
     if provider == "ga4":
         items = [{"value": p["property"], "label": f"{p['name']} ({p['property']})", "kind": p.get("account", ""), "selectable": True}
                  for p in found["properties"]]
@@ -129,6 +159,12 @@ def choose(db: Session, user: User, provider: str, value: str) -> dict:
     value = (value or "").strip()
     if not value or not any(i["value"] == value and i["selectable"] for i in options(db, user, provider)["items"]):
         raise ValidationFailed("Choose one of the listed items (it must be accessible to the connected Google user)")
+    apply_selection(db, user, provider, value)
+    return status(db, user)
+
+
+def apply_selection(db: Session, user: User, provider: str, value: str, http=None) -> None:
+    """Store the chosen account / property / site, then test the connection with it. Shared by the picker and the sign-in import."""
     if provider == "google_ads":
         ws = mcc_service.default_workspace(db)
         info = next(i for i in mcc_service.manager_candidates(db)["candidates"] if i["customer_id"] == value)
@@ -139,11 +175,10 @@ def choose(db: Session, user: User, provider: str, value: str) -> dict:
         mcc_service.discover(db, None)  # the accounts under it (or just this advertiser account) become this workspace's accounts
     else:
         svc.save(db, provider, settings={"property_id" if provider == "ga4" else "site_url": value}, secrets=None, user_id=user.id)
-    svc.test_connection(db, provider, user_id=user.id)
+    svc.test_connection(db, provider, user_id=user.id, http=http)
     activity.log(db, "google.selected", actor=user, entity="integration", entity_id=provider, details={"value": value})
     db.commit()
     svc.invalidate()
-    return status(db, user)
 
 
 def disconnect(db: Session, user: User, provider: str) -> dict:

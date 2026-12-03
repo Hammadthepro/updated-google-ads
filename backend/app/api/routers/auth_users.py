@@ -10,6 +10,7 @@ from app.core.config import get_settings
 from app.db.session import get_db
 from app.models import User
 from app.services import auth_service
+from app.services.saas import google_connect
 
 router = APIRouter(tags=["auth & users"])
 
@@ -18,7 +19,7 @@ router = APIRouter(tags=["auth & users"])
 def auth_config():
     """Public: which sign-in methods the auth service offers (sign-in itself is Better Auth's, under /api/auth/*)."""
     s = get_settings()
-    return {"email_password": True, "google": bool(s.GOOGLE_CLIENT_ID and s.GOOGLE_CLIENT_SECRET), "app_env": s.APP_ENV,
+    return {"email_password": True, "google": google_connect.sign_in_enabled(), "app_env": s.APP_ENV,
             "signup_domains": s.allowed_login_domains}
 
 

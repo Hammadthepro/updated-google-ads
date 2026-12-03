@@ -24,7 +24,7 @@ export function AuthShell({ title, subtitle, children, footer }: { title: string
               <div key={t} className="border-l border-ink-line pl-4"><dt className="font-medium text-ink-fg">{t}</dt><dd className="mt-0.5 text-ink-muted">{d}</dd></div>))}
           </dl>
         </div>
-        <p className="meta !text-ink-muted">Signing in never grants access to your Google Ads, Analytics or Search Console — those are connected separately.</p>
+        <p className="meta !text-ink-muted">Continue with Google asks once for your Google Ads, Analytics (read-only) and Search Console (read-only), so your workspace is set up right away. You can untick any of them. Nothing changes in Google Ads without your countersignature.</p>
       </aside>
       <div className="flex items-center justify-center px-4 py-12">
         <div className="w-full max-w-[400px]">

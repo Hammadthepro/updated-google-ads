@@ -19,3 +19,15 @@ describe("checkAuthorizationUrl", () => {
     expect(checkAuthorizationUrl(undefined).ok).toBe(false);
   });
 });
+
+import { authClient, GOOGLE_PRODUCT_SCOPES } from "../lib/authClient";
+describe("Google sign-in request", () => {
+  it("sends the three product scopes", async () => {
+    let body: any = null;
+    globalThis.fetch = vi.fn(async (_u: any, init?: any) => { body = JSON.parse(init.body); return new Response("{}", { status: 200 }); }) as any;
+    await authClient.signInWithGoogle("/");
+    expect(body.provider).toBe("google");
+    expect(body.scopes).toEqual(GOOGLE_PRODUCT_SCOPES);
+    expect(body.scopes).toHaveLength(3);
+  });
+});

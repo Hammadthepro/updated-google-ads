@@ -6,7 +6,7 @@ import { Button, ErrorBox, Notice, Select, Skeleton, Stamp, type StampKind } fro
 
 type Product = { provider: string; label: string; selects: string; help: string; state: string; connected: boolean; selected: string;
   error: string; reauthorize: boolean; last_checked_at: string | null; scopes: string[] };
-type Status = { oauth_client_configured: boolean; products: Product[] };
+type Status = { oauth_client_configured: boolean; products: Product[]; sign_in_import?: { imported: string[]; auto_selected: string[] } };
 type Option = { value: string; label: string; kind: string; selectable: boolean; note?: string };
 
 const STATE: Record<string, [string, StampKind]> = {
@@ -16,7 +16,7 @@ const STATE: Record<string, [string, StampKind]> = {
 export const useGoogleStatus = () => useQuery<Status>({ queryKey: ["google-connect"], queryFn: () => api.get("/connect/google") });
 
 async function startConnect(provider: string) {
-  const out = await api.post<{ authorization_url: string }>(`/connect/google/${provider}/connect/start`);
+  const out = await api.post<{ authorization_url: string }>(provider === "all" ? "/connect/google/all/start" : `/connect/google/${provider}/connect/start`);
   const ok = checkAuthorizationUrl(out.authorization_url);
   if (!ok.ok) throw new Error(ok.reason);
   window.location.assign(ok.url);
@@ -68,7 +68,7 @@ function ProductRow({ p, canManage, refresh }: { p: Product; canManage: boolean;
         </div>
         {canManage && (
           <div className="flex gap-2">
-            {!p.connected && <Button variant="primary" disabled={!!busy} onClick={() => act("connect", () => startConnect(p.provider))}>Connect</Button>}
+            {!p.connected && <Button variant="secondary" disabled={!!busy} onClick={() => act("connect", () => startConnect(p.provider))}>Connect</Button>}
             {p.connected && <Button disabled={!!busy} onClick={() => setPicking(!picking)}>{p.selected ? "Change" : "Choose"}</Button>}
             {p.connected && <Button disabled={!!busy} onClick={() => act("connect", () => startConnect(p.provider))}>Reconnect</Button>}
             {p.connected && <Button variant="ghost" disabled={!!busy} onClick={() => act("disconnect", () => api.post(`/connect/google/${p.provider}/disconnect`))}>Disconnect</Button>}
@@ -82,7 +82,24 @@ function ProductRow({ p, canManage, refresh }: { p: Product; canManage: boolean;
   );
 }
 
-/** Google Ads, GA4 and Search Console for this workspace: each optional, each its own Google consent and read-only scope. */
+function ConnectAll({ refresh }: { refresh: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const go = async () => {
+    setBusy(true);
+    setError(null);
+    try { await startConnect("all"); refresh(); } catch (e) { setError(e); setBusy(false); }
+  };
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-panel border border-rule bg-subtle p-4">
+      <p className="min-w-[14rem] flex-1 text-[13px] text-fg">Connect Google once for Google Ads, Analytics (read-only) and Search Console (read-only). You can untick any of them on Google's screen.</p>
+      <Button variant="primary" disabled={busy} onClick={go}>Connect Google</Button>
+      {error ? <div className="w-full"><ErrorBox error={error} /></div> : null}
+    </div>
+  );
+}
+
+/** Google Ads, GA4 and Search Console for this workspace: one Google consent for all three, or connect each on its own. */
 export function GoogleConnections({ canManage }: { canManage: boolean }) {
   const qc = useQueryClient();
   const q = useGoogleStatus();
@@ -90,11 +107,17 @@ export function GoogleConnections({ canManage }: { canManage: boolean }) {
   if (q.isLoading) return <Skeleton lines={4} />;
   if (q.error) return <ErrorBox error={q.error} />;
   const data = q.data!;
+  const imp = data.sign_in_import;
+  const names = (ids: string[]) => data.products.filter((p) => ids.includes(p.provider)).map((p) => p.label).join(", ");
+  const nothing = data.products.every((p) => !p.connected);
   return (
     <div>
+      {imp?.imported?.length ? <div className="mb-3"><Notice tone="signed">Connected from your Google sign-in: {names(imp.imported)}.
+        {imp.auto_selected?.length ? ` Selected automatically: ${names(imp.auto_selected)}.` : ""}</Notice></div> : null}
+      {data.oauth_client_configured && canManage && nothing && <ConnectAll refresh={refresh} />}
       {!data.oauth_client_configured && <div className="mb-3"><Notice tone="hold">Google connections are not available yet: the platform's Google OAuth client is not configured. Contact support.</Notice></div>}
       <ul className="divide-y divide-rule">{data.products.map((p) => <ProductRow key={p.provider} p={p} canManage={canManage && data.oauth_client_configured} refresh={refresh} />)}</ul>
-      <p className="meta mt-3">Each connection asks Google only for its own permission (Google Ads API, Analytics read-only, Search Console read-only).
+      <p className="meta mt-3">Connect Google asks for the Google Ads API, Analytics (read-only) and Search Console (read-only); each product can also be connected on its own.
         Disconnecting forgets the token here; you can also remove access at myaccount.google.com/permissions.</p>
     </div>
   );

@@ -17,6 +17,7 @@ from app.core.errors import NotFound, ValidationFailed
 from app.models import (ActivityLog, BillingEvent, Client, CreditPack, IntegrationConfig, Payment, Plan, PlanModelAccess, Role, Subscription,
                         UsageCounter, User, Workspace)
 from app.services import activity, auth_bridge
+from app.services.saas import google_connect
 from app.services.saas import ai_catalog, billing, creem, entitlements, plans, usage
 
 GOOGLE_PRODUCTS = ("google_ads", "ga4", "search_console")
@@ -330,4 +331,4 @@ def system_config() -> dict:
     """Non-secret deployment facts for the admin dashboard."""
     s = get_settings()
     return {"app_env": s.APP_ENV, "app_url": s.APP_URL, **s.public_summary(), "payments": payments_status(),
-            "google_sign_in": bool(s.GOOGLE_CLIENT_ID and s.GOOGLE_CLIENT_SECRET)}
+            "google_sign_in": google_connect.sign_in_enabled()}

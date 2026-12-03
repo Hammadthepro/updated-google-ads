@@ -418,11 +418,15 @@ _ENV = {
 
 
 def _platform_google_client() -> dict:
-    """The company's Google OAuth client (id + secret) for tenant connections: platform Google Ads card, else environment."""
+    """The company's one Google OAuth client (sign-in AND tenant connections): platform Google Ads card, else GOOGLE_ADS_CLIENT_*,
+    else the sign-in fallback GOOGLE_CLIENT_ID/SECRET (the same pair the auth service falls back to)."""
     with session_scope() as db, tenancy.unscoped():
         row = db.scalar(select(IntegrationConfig).where(IntegrationConfig.provider == "google_ads",
                                                         IntegrationConfig.workspace_id == tenancy.platform_workspace_id(db)))
         vals = effective("google_ads", row, platform=True)
+    s = get_settings()
+    if not (vals.get("client_id") and vals.get("client_secret")) and s.GOOGLE_CLIENT_ID and s.GOOGLE_CLIENT_SECRET:
+        vals = {"client_id": s.GOOGLE_CLIENT_ID, "client_secret": s.GOOGLE_CLIENT_SECRET}
     return {k: vals[k] for k in GOOGLE_CLIENT_KEYS if vals.get(k)}
 
 

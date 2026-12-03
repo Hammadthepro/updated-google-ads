@@ -19,6 +19,12 @@ def status(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return gc.status(db, user)
 
 
+@router.post("/all/start")
+def start_all(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """One Google consent for Ads + GA4 + Search Console together."""
+    return gc.start(db, user, gc.ALL, _origin(request))
+
+
 @router.post("/{provider}/connect/start")
 def start(provider: str, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     return gc.start(db, user, provider, _origin(request))

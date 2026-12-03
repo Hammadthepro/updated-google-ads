@@ -33,8 +33,9 @@ NOTES = {
                  "#   (a Fernet key: 44 characters ending in '='. A hex string or the APP_SECRET_KEY recipe above is NOT valid.)\n"
                  "# Required (32+ random chars / a Fernet key) in production, and before saving credentials on the Integrations page."),
     "Sign-in": ("# Sign-in is Better Auth (the `auth` service): email + password with email verification and password reset, optional Google.\n"
-                "# 'Sign in with Google' needs GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET (an OAuth *Web* client; redirect URI <APP_URL>/api/auth/callback/google).\n"
-                "# It asks for openid/email/profile only and grants NO Google Ads / GA4 / Search Console access (those are connected separately)."),
+                "# One Google OAuth *Web* client powers 'Continue with Google' AND the Google Ads / GA4 / Search Console connections. The admin enters it once\n"
+                "# on the Integrations page (Google Ads card); GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET are only the fallback. Redirect URIs: <APP_URL>/api/auth/callback/google\n"
+                "# and <APP_URL>/api/v1/integrations/google/callback. Sign-in asks once for identity + Ads + Analytics + Search Console (read/API access only)."),
     "Payments": ("# Creem (creem.io). creem_test_ keys use the sandbox API. Webhook URL: <APP_URL>/api/v1/billing/webhooks/creem\n"
                  "# Plans are bought only after an administrator pastes each plan's Creem product ids on the admin dashboard."),
     "Google Ads": ("# Google Ads API. NO developer token: Google sunset them on 2026-09-09. API access levels (Test / Explorer / Basic / Standard)\n"
@@ -89,11 +90,11 @@ def render_docs() -> str:
          "2. Real environment variables (Docker Compose `env_file`, Codespaces/cloud secrets, your shell) override the files. If a variable is set in both, the environment wins — change it where it is set.",
          "3. Blank values mean “use the default”. Quotes and surrounding spaces are trimmed. `GAA_ENV_FILE=<path>` loads only that file; `GAA_ENV_FILE=none` loads none (tests).",
          "4. Credentials entered on the **Integrations** page are stored encrypted in the database and win over these variables. The page refuses to save credentials until `TOKEN_ENCRYPTION_KEY` (or a random 32+ character `APP_SECRET_KEY`) is set.", "",
-         "## Google sign-in is not Google Ads OAuth",
-         "| | App login (Sign in with Google) | Google Ads / GA4 / Search Console |", "|---|---|---|",
-         "| Variables | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | the company OAuth client on the platform Integrations page (`GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET`) |",
-         "| Flow | Better Auth OAuth (openid, email, profile); redirect URI `<APP_URL>/api/auth/callback/google` | Authorization-code flow with PKCE per product; redirect URI `<app origin>/api/v1/integrations/google/callback` |",
-         "| Grants | Access to this app only. Never grants Google Ads access. | Each workspace connects its own Google Ads, GA4 and Search Console separately (read-only unless writes are separately enabled). |", "",
+         "## One Google OAuth client for sign-in and the Google connections",
+         "| | App login (Continue with Google) | Google Ads / GA4 / Search Console connect buttons |", "|---|---|---|",
+         "| Client | the company OAuth client saved once on the platform Integrations page; `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (or `GOOGLE_ADS_CLIENT_ID` / `GOOGLE_ADS_CLIENT_SECRET`) are only the fallback | the same client |",
+         "| Flow | Better Auth OAuth; redirect URI `<APP_URL>/api/auth/callback/google` | Authorization-code flow with PKCE; redirect URI `<app origin>/api/v1/integrations/google/callback` |",
+         "| Grants | One consent: identity + Google Ads + Analytics (read-only) + Search Console (read-only). After sign-in the workspace's connections are set up from that grant. | Same scopes, requested all at once (\"Connect Google\") or per product. Read/API access only: writes stay behind approvals, off-by-default keys and kill switches. |", "",
          "## Google Ads: no developer token",
          "Google **sunset developer tokens on 2026-09-09** ([official guide](https://developers.google.com/google-ads/api/docs/api-policy/developer-token)). Sending one is optional and ignored, so the app neither requires nor sends `GOOGLE_ADS_DEVELOPER_TOKEN`. "
          "What matters now is the **API access level of the Google Cloud project that owns your OAuth client** (Test, Explorer, Basic or Standard), shown on the Google Ads API Overview page in Cloud Console:",

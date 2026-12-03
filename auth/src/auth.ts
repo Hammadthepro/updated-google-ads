@@ -9,6 +9,7 @@ import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import type { Pool } from "pg";
 import type { AuthConfig } from "./config.js";
+import type { GoogleClient } from "./internal.js";
 import { Mailer, resetMail, verificationMail } from "./mailer.js";
 
 /** camelCase Better Auth field -> snake_case column, for every field we map. */
@@ -33,7 +34,7 @@ async function assertActive(pool: Pool, userId: string): Promise<void> {
   }
 }
 
-export function createAuth(config: AuthConfig, pool: Pool, mailer: Mailer) {
+export function createAuth(config: AuthConfig, pool: Pool, mailer: Mailer, google: GoogleClient | null) {
   return betterAuth({
     appName: "Countersign",
     baseURL: config.appUrl,
@@ -96,9 +97,11 @@ export function createAuth(config: AuthConfig, pool: Pool, mailer: Mailer) {
       expiresIn: 24 * 3600,
       sendVerificationEmail: async ({ user, url }) => mailer.send(verificationMail(user.email, url)),
     },
-    // Google SIGN-IN only (openid, email, profile). Google Ads / GA4 / Search Console access is a separate, explicit connection.
-    socialProviders: config.google
-      ? { google: { clientId: config.google.clientId, clientSecret: config.google.clientSecret, prompt: "select_account" } }
+    // Google sign-in. Base scopes are the default identity ones (openid, email, profile); the frontend adds the Google Ads / GA4 /
+    // Search Console scopes per request (body.scopes), so one consent screen covers sign-in and the product connections. Offline
+    // access yields the refresh token the backend imports through /internal/google-grant.
+    socialProviders: google
+      ? { google: { clientId: google.clientId, clientSecret: google.clientSecret, accessType: "offline", prompt: "select_account" } }
       : {},
 
     databaseHooks: {

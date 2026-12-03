@@ -49,12 +49,13 @@ REGISTRY: list[dict] = [
     _v("BETTER_AUTH_SECRET", "Security", "conditional", "Signs Better Auth session cookies (32+ random chars). Blank = APP_SECRET_KEY.", "auth/src/config.ts, services/auth_bridge.py", secret=True, when="production"),
     _v("SESSION_TTL_HOURS", "Security", "optional", "Login session lifetime.", "auth/src/auth.ts", default="168"),
     _v("RATE_LIMIT_PER_MINUTE", "Security", "optional", "API requests per minute per client.", "main.py", default="300"),
+    _v("AUTH_INTERNAL_URL", "Security", "optional", "Internal address of the auth service (used to import the Google sign-in grant). Never publish it.", "services/saas/google_signin_import.py", default="http://auth:3001"),
     _v("AUTH_RATE_LIMIT_PER_MINUTE", "Security", "optional", "Login attempts per minute per client.", "main.py", default="30"),
     # ---- sign-in (Better Auth)
     _v("BOOTSTRAP_ADMIN_EMAIL", "Sign-in", "optional", "This account becomes the platform Super Admin at its first sign-in (while none exists).", "services/saas/provisioning.py"),
     _v("ALLOWED_LOGIN_DOMAINS", "Sign-in", "optional", "Comma-separated email domains allowed to use the app (blank = anyone can sign up).", "services/saas/provisioning.py"),
-    _v("GOOGLE_CLIENT_ID", "Sign-in", "optional", "OAuth Web client ID for 'Sign in with Google' (openid/email/profile only; grants no Ads/GA4/Search Console access).", "auth/src/auth.ts"),
-    _v("GOOGLE_CLIENT_SECRET", "Sign-in", "optional", "Client secret of the Google sign-in client above.", "auth/src/auth.ts", secret=True),
+    _v("GOOGLE_CLIENT_ID", "Sign-in", "optional", "Fallback OAuth Web client ID, used when no Google client is saved on the admin Integrations page. One client powers 'Continue with Google' AND the Ads/GA4/Search Console connections.", "auth/src/auth.ts"),
+    _v("GOOGLE_CLIENT_SECRET", "Sign-in", "optional", "Client secret of the fallback Google client above.", "auth/src/auth.ts", secret=True),
     _v("MAIL_DEV_HOST", "Sign-in", "optional", "Development only: host:port of a local mail catcher (the bundled Mailpit) used by the auth service when SMTP_HOST is blank.", "auth/src/config.ts"),
     # ---- payments (Creem)
     _v("CREEM_API_KEY", "Payments", "conditional", "Creem API key (creem_test_... = sandbox). Without it plans cannot be bought.", "services/saas/creem.py", secret=True, when="paid plans"),

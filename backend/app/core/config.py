@@ -57,13 +57,15 @@ class Settings(BaseSettings):
     SESSION_TTL_HOURS: int = 168
     # Better Auth signs its session cookie with this secret; the backend verifies the same signature. Blank = APP_SECRET_KEY.
     BETTER_AUTH_SECRET: str = ""
+    # Where the backend reaches the auth service for its internal API (the Google sign-in grant). Never exposed publicly.
+    AUTH_INTERNAL_URL: str = "http://auth:3001"
     RATE_LIMIT_PER_MINUTE: int = 300
     AUTH_RATE_LIMIT_PER_MINUTE: int = 30
 
     # Login (Better Auth). BOOTSTRAP_ADMIN_EMAIL: the first account with this email becomes the platform Super Admin.
     BOOTSTRAP_ADMIN_EMAIL: str = ""
     ALLOWED_LOGIN_DOMAINS: str = ""
-    # Optional "Continue with Google" SIGN-IN (Better Auth; scopes openid/email/profile only). NOT the Google integrations client.
+    # Fallback for the platform Google OAuth client (normally saved on the admin Integrations page); it powers sign-in AND the connections.
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
 

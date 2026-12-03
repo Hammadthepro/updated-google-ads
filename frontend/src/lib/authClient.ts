@@ -37,14 +37,22 @@ function friendly(code: string, fallback: string): string {
 
 const origin = () => window.location.origin;
 
+/** The three product scopes "Continue with Google" asks for on top of identity: Google Ads, Analytics (read-only), Search Console (read-only). */
+export const GOOGLE_PRODUCT_SCOPES = [
+  "https://www.googleapis.com/auth/adwords",
+  "https://www.googleapis.com/auth/analytics.readonly",
+  "https://www.googleapis.com/auth/webmasters.readonly",
+];
+
 export const authClient = {
   signUp: (name: string, email: string, password: string) =>
     call("/sign-up/email", { name, email, password, callbackURL: `${origin()}/get-started` }),
   signIn: (email: string, password: string, rememberMe = true) =>
     call("/sign-in/email", { email, password, rememberMe, callbackURL: `${origin()}/` }),
-  /** Google sign-in (identity only: openid, email, profile). Navigates away to Google. */
+  /** Google sign-in: identity (openid, email, profile) plus GOOGLE_PRODUCT_SCOPES in one consent screen, so the workspace's Google
+   *  connections can be set up right away. Google may let the user untick any of them. Navigates away to Google. */
   signInWithGoogle: async (next = "/") => {
-    const out = await call<{ url?: string }>("/sign-in/social", { provider: "google", callbackURL: `${origin()}${next}`,
+    const out = await call<{ url?: string }>("/sign-in/social", { provider: "google", scopes: GOOGLE_PRODUCT_SCOPES, callbackURL: `${origin()}${next}`,
       newUserCallbackURL: `${origin()}/get-started`, errorCallbackURL: `${origin()}/login` });
     if (out?.url) window.location.assign(out.url);
   },

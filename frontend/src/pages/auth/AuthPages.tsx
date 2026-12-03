@@ -124,7 +124,7 @@ export function SignUp() {
         <Button type="submit" variant="primary" disabled={s.busy}>{s.busy ? "Creating account…" : "Create account"}</Button>
       </form>
       {s.error ? <div className="mt-4"><ErrorBox error={s.error} /></div> : null}
-      <p className="mt-4 text-2xs text-muted">By creating an account you agree to the terms of service. Google sign-in only shares your name and email; Google Ads, Analytics and Search Console are connected separately, later, if you choose.</p>
+      <p className="mt-4 text-2xs text-muted">By creating an account you agree to the terms of service. Continue with Google asks once for your Google Ads, Analytics (read-only) and Search Console (read-only); you can untick any of them. With email sign-up you connect Google later, in one step.</p>
     </AuthShell>
   );
 }

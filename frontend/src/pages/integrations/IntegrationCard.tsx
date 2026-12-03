@@ -46,9 +46,9 @@ function ManagerPicker({ canManage }: { canManage: boolean }) {
 }
 
 const DEPLOY_HELP: Record<string, string[]> = {
-  google_login: ["Create an OAuth 2.0 Web client in Google Cloud (APIs & Services > Credentials) and add this app's origin under “Authorised JavaScript origins”.",
-                 "Set GOOGLE_CLIENT_ID=<that client ID> and AUTH_PROVIDER=google in the deployment environment (.env), then restart the backend.",
-                 "This is the sign-in client only. It is not the Google Ads OAuth client and needs no client secret.", "Verified by signing in: no connection test can prove it."],
+  google_login: ["Google sign-in uses the same Web OAuth client as the Google connections: enter its client ID and secret once, in the Google Ads card.",
+                 "Add <app URL>/api/auth/callback/google to that client's authorized redirect URIs (see the setup checklist at the top of this page).",
+                 "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET in the environment are only a fallback when no client is saved here.", "Verified by signing in: no connection test can prove it."],
   database: ["Set DATABASE_URL in the deployment environment (for Supabase use the Session Pooler URL with ?sslmode=require).",
              "The URL and password are never shown. Test Connection checks the database this process is really connected to."],
   redis: ["Set REDIS_URL in the deployment environment. Start the worker and beat services so scheduled and background jobs run.",

@@ -9,6 +9,7 @@ import { useAuth } from "../lib/auth";
 import { useAction } from "../lib/hooks";
 import { Button, cx, ErrorBox, MetricStrip, Notice, PageHeader, Spinner } from "../components/ui";
 import { IntegrationCard } from "./integrations/IntegrationCard";
+import { GoogleSetupChecklist } from "./integrations/GoogleSetupChecklist";
 import { ModePanel } from "./integrations/ModePanel";
 import { bucket, DOT_TONE, FAILURE_LABELS, LABEL_TONE } from "./integrations/shared";
 
@@ -56,6 +57,7 @@ export default function Integrations() {
       {canManage && (String(q.data.redirect_uri).includes("/api/v1/integrations/google/callback")
         ? <Notice tone="run">Google OAuth redirect URI sent to Google (source: {q.data.redirect_uri_source}) — it must be listed under “Authorised redirect URIs” of your OAuth client, character for character: <code className="break-all font-mono text-xs">{q.data.redirect_uri}</code></Notice>
         : <Notice tone="hold">GOOGLE_ADS_REDIRECT_URI points outside this app (<code className="break-all font-mono text-xs">{q.data.redirect_uri}</code>, e.g. the OAuth Playground). A refresh token obtained there works, so you do not need “Connect with Google”. To use that button, register <code>&lt;app origin&gt;/api/v1/integrations/google/callback</code> and set it as the redirect URI.</Notice>)}
+      {canManage && <GoogleSetupChecklist integrationsRedirectUri={String(q.data.redirect_uri)} />}
       <div className="grid gap-8 xl:grid-cols-[208px_minmax(0,1fr)]">
         <nav aria-label="Providers" className="hidden xl:block">
           <div className="sticky top-[76px] space-y-5 text-[13px]">

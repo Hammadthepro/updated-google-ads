@@ -48,7 +48,7 @@ function Trail() {
   if (!hit) return null;
   const [, label, parent] = hit;
   const group0 = groupOf(parent ?? pathname);
-  const platformPath = /^\/(admin|integrations|settings)/.test(pathname);
+  const platformPath = /^\/(admin|settings|integrations(?!\/google))/.test(pathname);  // /integrations/google is a workspace's own page
   const group = platformPath ? "Platform" : group0 && group0 !== (parent ? PARENT_LABEL[parent] : label) ? group0 : undefined;
   return (
     <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[13px]">

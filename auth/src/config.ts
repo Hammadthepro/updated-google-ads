@@ -11,7 +11,9 @@ export type AuthConfig = {
   secret: string;
   sessionTtlSeconds: number;
   secureCookies: boolean;
+  /** Env fallback only: the live client comes from the backend (see runtime.ts). */
   google: { clientId: string; clientSecret: string } | null;
+  backendInternalUrl: string;
   mail: MailConfig;
   port: number;
 };
@@ -61,6 +63,7 @@ export function loadConfig(): AuthConfig {
     sessionTtlSeconds: Math.max(1, Number(env("SESSION_TTL_HOURS", "168"))) * 3600,
     secureCookies: env("SESSION_COOKIE_SECURE", production ? "true" : "false") === "true",
     google: clientId && clientSecret ? { clientId, clientSecret } : null,
+    backendInternalUrl: env("BACKEND_INTERNAL_URL", "http://backend:8000").replace(/\/$/, ""),
     mail: mailConfig(production),
     port: Number(env("AUTH_PORT", "3001")),
   };

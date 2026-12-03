@@ -205,11 +205,12 @@ def create_app() -> FastAPI:
         ok = checks["database"] == "ok" and schema_ok
         return JSONResponse({"status": "ready" if ok else "not_ready", "checks": checks}, status_code=200 if ok else 503)
 
-    from app.api.routers import (account, admin, agent, ai_config, auth_users, billing, core, google_connect, integrations, mcc, onboarding,
+    from app.api.routers import (account, admin, agent, ai_config, auth_users, billing, core, google_connect, integrations, internal, mcc, onboarding,
                                  ops, profiles, workflow)
     for r in (auth_users.router, account.router, billing.router, google_connect.router, admin.router, core.router, workflow.router,
               ops.router, integrations.router, profiles.router, mcc.router, agent.router, ai_config.router, onboarding.router):
         app.include_router(r, prefix="/api/v1")
+    app.include_router(internal.router)  # service-to-service only: not under /api (nginx never routes it), hidden from the docs
     return app
 
 

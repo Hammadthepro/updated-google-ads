@@ -1,12 +1,28 @@
 // HTTP entry point. nginx forwards /api/auth/* here; everything else goes to the FastAPI backend.
 import { createServer } from "node:http";
 import { toNodeHandler } from "better-auth/node";
-import { createRuntime, schemaProblems } from "./runtime.js";
+import { handleGoogleGrant } from "./internal.js";
+import { createRuntime, refreshGoogleClient, schemaProblems } from "./runtime.js";
 
 const rt = createRuntime();
-const handle = toNodeHandler(rt.auth);
+let handle = toNodeHandler(rt.auth);
+
+const GOOGLE_POLL_MS = 60_000;
+
+/** Picks up the backend's Google OAuth client; the node handler is rebuilt together with the Better Auth instance. */
+async function refreshGoogle(): Promise<void> {
+  try {
+    if (await refreshGoogleClient(rt)) {
+      handle = toNodeHandler(rt.auth);
+      console.log(`auth: Google client changed, sign-in ${rt.google ? "enabled" : "disabled"}`);
+    }
+  } catch (err) {
+    console.error(`auth: Google client refresh failed (${(err as Error).message})`);
+  }
+}
 
 async function main(): Promise<void> {
+  await refreshGoogle(); // backend may not be up yet: the env fallback stays in place and the poll below keeps trying
   // The API never starts against a schema Better Auth cannot use (same rule as the backend's "alembic upgrade head" first).
   for (let attempt = 1; ; attempt++) {
     try {
@@ -25,7 +41,11 @@ async function main(): Promise<void> {
   createServer((req, res) => {
     if (req.url === "/healthz") {
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ status: "ok", email: rt.mailer.configured,
-        google: !!rt.config.google }));
+        google: !!rt.google }));
+      return;
+    }
+    if (req.url?.split("?")[0] === "/internal/google-grant") {
+      void handleGoogleGrant(req, res, { pool: rt.pool, secret: rt.config.secret, getKey: async () => (await rt.auth.$context).secretConfig });
       return;
     }
     if (!req.url?.startsWith("/api/auth")) {
@@ -38,8 +58,9 @@ async function main(): Promise<void> {
     });
   }).listen(rt.config.port, () => {
     console.log(`auth: listening on :${rt.config.port} (email ${rt.mailer.configured ? "configured" : "NOT configured"}, ` +
-      `Google sign-in ${rt.config.google ? "enabled" : "disabled"})`);
+      `Google sign-in ${rt.google ? "enabled" : "disabled"})`);
   });
+  setInterval(() => void refreshGoogle(), GOOGLE_POLL_MS).unref();
 }
 
 main();
