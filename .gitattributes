@@ -1,0 +1,25 @@
+# Check out every text file with LF line endings on every OS, regardless of core.autocrlf.
+# Shell scripts, Dockerfiles and nginx.conf run inside Linux containers: with Windows (CRLF) endings, `sh` fails with
+# "set: Illegal option -" during `docker compose up --build`.
+* text=auto eol=lf
+
+# Must stay LF even if a tool misdetects them.
+*.sh       text eol=lf
+Dockerfile text eol=lf
+Makefile   text eol=lf
+*.conf     text eol=lf
+
+# Binary files (none tracked today): never convert.
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.webp  binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+*.pdf   binary
+*.whl   binary
+*.zip   binary
+*.gz    binary
