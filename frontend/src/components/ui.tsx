@@ -358,16 +358,16 @@ export function Tabs({ tabs }: { tabs: { key: string; label: string; content: Re
   const [active, setActive] = useState(tabs[0]?.key);
   return (
     <div>
-      <div className="pane-scroll mb-5 flex gap-1 overflow-x-auto border-b border-rule">
+      <div role="tablist" className="pane-scroll mb-5 flex gap-1 overflow-x-auto border-b border-rule">
         {tabs.map((t) => (
-          <button key={t.key} type="button" onClick={() => setActive(t.key)} aria-pressed={active === t.key}
+          <button key={t.key} type="button" role="tab" onClick={() => setActive(t.key)} aria-selected={active === t.key}
             className={cx("-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-[13px] font-medium transition-colors",
               active === t.key ? "border-fg text-fg" : "border-transparent text-muted hover:rounded-t-ctrl hover:bg-subtle hover:text-fg")}>
             {t.label}
           </button>
         ))}
       </div>
-      {tabs.find((t) => t.key === active)?.content}
+      <div role="tabpanel">{tabs.find((t) => t.key === active)?.content}</div>
     </div>
   );
 }

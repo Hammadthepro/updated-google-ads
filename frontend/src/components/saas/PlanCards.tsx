@@ -12,7 +12,12 @@ export type Interval = "month" | "year";
 export const cents = (v: number | null | undefined, currency = "USD") =>
   v === null || v === undefined ? "—" : (v / 100).toLocaleString(undefined, { style: "currency", currency, minimumFractionDigits: v % 100 ? 2 : 0 });
 
-export const limitText = (v: number | null | undefined, unit: string) => (v === null || v === undefined ? `Unlimited ${unit}` : `${v.toLocaleString()} ${unit}`);
+/** `unit` is plural; a limit of exactly 1 drops the trailing "s". */
+export const limitText = (v: number | null | undefined, unit: string) =>
+  v === null || v === undefined ? `Unlimited ${unit}` : `${v.toLocaleString()} ${v === 1 ? unit.replace(/s$/, "") : unit}`;
+
+// Highlights that repeat a limit or feature line already shown on the card.
+const DUPLICATE_HIGHLIGHT = /campaign builds?|ai runs?|models|reporting|monitoring|optimization|priority/i;
 
 const FEATURE_LABEL: Record<string, string> = {
   basic_reporting: "Weekly reports", advanced_reporting: "Advanced reporting", advanced_monitoring: "Advanced monitoring",
@@ -59,7 +64,7 @@ export function PlanCards({ plans, interval, currentPlanId, action }: {
               <li>{limitText(p.limits.ai_runs, "AI runs")} / {p.usage_period}</li>
               {categories.length > 0 && <li>Models: {categories.join(", ")}</li>}
               {Object.entries(p.features).filter(([, on]) => on).map(([k]) => <li key={k}>{FEATURE_LABEL[k] ?? k}</li>)}
-              {p.highlights.filter((h) => !/campaign builds|models|reporting|monitoring|optimization/i.test(h)).map((h) => <li key={h}>{h}</li>)}
+              {p.highlights.filter((h) => !DUPLICATE_HIGHLIGHT.test(h)).map((h) => <li key={h}>{h}</li>)}
             </ul>
             <div className="mt-5">{action(p)}</div>
           </div>);

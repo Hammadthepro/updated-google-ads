@@ -7,6 +7,9 @@ export type Mail = { to: string; subject: string; text: string; html: string };
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+/** The logo mark as a PNG (mail clients block SVG), served by the frontend at the same origin as the action link. */
+const markUrl = (actionUrl: string) => `${new URL(actionUrl).origin}/brand/countersign-mark.png`;
+
 /** One layout for every email: a heading, a sentence, a button and the plain link. */
 export function render(opts: { heading: string; body: string; action: string; url: string; footer: string }): Pick<Mail, "text" | "html"> {
   const text = `${opts.heading}\n\n${opts.body}\n\n${opts.action}: ${opts.url}\n\n${opts.footer}\n`;
@@ -15,7 +18,7 @@ export function render(opts: { heading: string; body: string; action: string; ur
   const html = `<!doctype html><html><body style="margin:0;font-family:'IBM Plex Sans',Arial,sans-serif;background:#f5f7f9;padding:32px 16px;color:#131b28">
 <div style="max-width:520px;margin:auto">
 <p style="margin:0 0 16px;font-family:'Bricolage Grotesque',Arial,sans-serif;font-weight:700;font-size:20px;letter-spacing:-0.03em;color:#0e1624">
-<span style="display:inline-block;width:22px;height:22px;border-radius:6px;background:#0e1624;vertical-align:-4px;margin-right:8px"></span>countersign</p>
+<img src="${escape(markUrl(opts.url))}" width="24" height="24" alt="" style="display:inline-block;border:0;border-radius:6px;vertical-align:-5px;margin-right:8px">countersign</p>
 <div style="background:#fcfdff;border:1px solid #dbdee3;border-radius:12px;padding:28px">
 <h1 style="font-family:'Bricolage Grotesque',Arial,sans-serif;font-size:24px;letter-spacing:-0.02em;margin:0 0 12px;color:#131b28">${escape(opts.heading)}</h1>
 <p style="font-size:14px;line-height:1.55;margin:0 0 20px">${escape(opts.body)}</p>

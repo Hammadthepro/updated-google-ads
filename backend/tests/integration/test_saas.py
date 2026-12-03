@@ -167,3 +167,20 @@ def test_campaign_builds_stop_at_the_plan_limit():
             assert entitlements.consume_campaign(db, None)
         with pytest.raises(entitlements.LimitReached):
             entitlements.consume_campaign(db, None)
+
+
+def test_revenue_report_groups_payments_by_month_on_postgres():
+    """Regression: the month expression must be identical in SELECT and GROUP BY, or Postgres rejects the report (500)."""
+    from datetime import datetime, timezone
+
+    from app.models.saas import Payment
+    _, wid = _customer()
+    now = datetime.now(timezone.utc)
+    with session_scope() as db, tenancy.unscoped():
+        for cents, refunded in ((4900, 0), (14900, 900)):
+            db.add(Payment(workspace_id=wid, creem_transaction_id=f"tx_{uuid.uuid4().hex[:12]}", amount_cents=cents,
+                           refunded_cents=refunded, currency="USD", paid_at=now))
+    r = Api(SUPER).get("/admin/reports/revenue")
+    assert r.status_code == 200, r.text
+    month = next(m for m in r.json()["months"] if m["month"] == now.strftime("%Y-%m") and m["currency"] == "USD")
+    assert month["payments"] >= 2 and month["gross_cents"] >= 19800 and month["net_cents"] == month["gross_cents"] - month["refunded_cents"]

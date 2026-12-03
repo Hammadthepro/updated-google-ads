@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, literal_column, select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -78,10 +78,11 @@ def usage_report(db: Session, period_key: str = "") -> dict:
 def revenue_report(db: Session, months: int = 12) -> dict:
     with tenancy.unscoped():
         since = datetime.now(timezone.utc) - timedelta(days=31 * max(1, min(months, 36)))
-        rows = db.execute(select(func.to_char(Payment.paid_at, "YYYY-MM"), Payment.currency, func.count(),
-                                 func.sum(Payment.amount_cents), func.sum(Payment.refunded_cents))
-                          .where(Payment.paid_at >= since).group_by(func.to_char(Payment.paid_at, "YYYY-MM"), Payment.currency)
-                          .order_by(func.to_char(Payment.paid_at, "YYYY-MM"))).all()
+        # The format is a literal, not a bound parameter: Postgres only matches the SELECT expression to the GROUP BY one
+        # when both are textually identical, and three separate bind parameters are not.
+        month = func.to_char(Payment.paid_at, literal_column("'YYYY-MM'"))
+        rows = db.execute(select(month, Payment.currency, func.count(), func.sum(Payment.amount_cents), func.sum(Payment.refunded_cents))
+                          .where(Payment.paid_at >= since).group_by(month, Payment.currency).order_by(month)).all()
     return {"months": [{"month": m, "currency": c, "payments": int(n), "gross_cents": int(g or 0), "refunded_cents": int(r or 0),
                         "net_cents": int((g or 0) - (r or 0))} for m, c, n, g, r in rows]}
 

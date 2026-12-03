@@ -92,7 +92,7 @@ export function GoogleConnections({ canManage }: { canManage: boolean }) {
   const data = q.data!;
   return (
     <div>
-      {!data.oauth_client_configured && <Notice tone="hold">Google connections are not available yet: the platform's Google OAuth client is not configured. Contact support.</Notice>}
+      {!data.oauth_client_configured && <div className="mb-3"><Notice tone="hold">Google connections are not available yet: the platform's Google OAuth client is not configured. Contact support.</Notice></div>}
       <ul className="divide-y divide-rule">{data.products.map((p) => <ProductRow key={p.provider} p={p} canManage={canManage && data.oauth_client_configured} refresh={refresh} />)}</ul>
       <p className="meta mt-3">Each connection asks Google only for its own permission (Google Ads API, Analytics read-only, Search Console read-only).
         Disconnecting forgets the token here; you can also remove access at myaccount.google.com/permissions.</p>

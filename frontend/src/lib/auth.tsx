@@ -14,9 +14,10 @@ export type Me = {
   is_platform_admin: boolean;
 };
 type Ctx = { me: Me | null; user: User | null; loading: boolean; can: (p: string) => boolean; has: (feature: string) => boolean;
-  refresh: () => void; logout: () => Promise<void> };
+  /** Refetches the session; resolves once the new profile is in the cache. */
+  refresh: () => Promise<void>; logout: () => Promise<void> };
 
-const AuthCtx = createContext<Ctx>({ me: null, user: null, loading: true, can: () => false, has: () => false, refresh: () => {}, logout: async () => {} });
+const AuthCtx = createContext<Ctx>({ me: null, user: null, loading: true, can: () => false, has: () => false, refresh: async () => {}, logout: async () => {} });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();

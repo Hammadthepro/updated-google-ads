@@ -6,6 +6,7 @@ import { GoogleConnections } from "../../components/saas/GoogleConnections";
 import { limitText } from "../../components/saas/PlanCards";
 import { Badge, Button, Card, ErrorBox, MetricStrip, Notice, PageHeader, Skeleton, cx, dt } from "../../components/ui";
 import { useAuth } from "../../lib/auth";
+import { BRAND, Lockup } from "../../components/brand/Brand";
 
 // ------------------------------------------------------------------------------------------------ model picker
 type ModelRow = { id: string; name: string; category: string; category_label: string; model_name: string | null; description: string;
@@ -129,35 +130,44 @@ export function GetStarted() {
   const [step, setStep] = useState(params.get("oauth") ? 1 : 0);
   const [error, setError] = useState<unknown>(null);
   const finish = async (skip: boolean) => {
-    try { await api.post("/account/onboarding", skip ? { skip: true } : { complete: true }); refresh(); nav("/", { replace: true }); } catch (e) { setError(e); }
+    try { await api.post("/account/onboarding", skip ? { skip: true } : { complete: true }); await refresh(); nav("/", { replace: true }); } catch (e) { setError(e); }
   };
   const steps = ["Welcome", "Connect Google", "Choose your AI model"];
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div>
-        <h1 className="font-display text-h1 font-bold tracking-[-0.03em] text-fg">Set up your workspace</h1>
-        <ol className="mt-3 flex flex-wrap gap-4 text-xs">{steps.map((s, i) => (
-          <li key={s} className={cx("flex items-center gap-1.5", i === step ? "font-medium text-fg" : "text-muted")}>
-            <span className={cx("flex h-5 w-5 items-center justify-center rounded-stamp font-mono text-2xs", i <= step ? "bg-ink text-ink-fg" : "bg-subtle-2 text-muted")}>{i + 1}</span>{s}</li>))}</ol>
+    <div className="min-h-screen bg-paper">
+      <header className="border-b border-rule bg-sheet">
+        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-6">
+          <Lockup size="sm" />
+          <span className="meta hidden sm:inline">{BRAND.tagline}</span>
+        </div>
+      </header>
+      <div className="mx-auto max-w-3xl space-y-6 px-6 py-10">
+        <div>
+          <span className="eyebrow">Onboarding</span>
+          <h1 className="mt-2 font-display text-h1 font-bold tracking-[-0.03em] text-fg">Set up your workspace</h1>
+          <ol className="mt-3 flex flex-wrap gap-4 text-xs">{steps.map((s, i) => (
+            <li key={s} className={cx("flex items-center gap-1.5", i === step ? "font-medium text-fg" : "text-muted")}>
+              <span className={cx("flex h-5 w-5 items-center justify-center rounded-stamp font-mono text-2xs", i <= step ? "bg-ink text-ink-fg" : "bg-subtle-2 text-muted")}>{i + 1}</span>{s}</li>))}</ol>
+        </div>
+        {step === 0 && (
+          <Card title={`Welcome${me?.user.name ? `, ${me.user.name.split(" ")[0]}` : ""}`}>
+            <p className="text-[13px] text-fg">Your workspace <b>{me?.workspace.name}</b> is on the <b>{me?.plan?.name ?? "free"}</b> plan. In two short steps you can connect
+              your Google products and pick the AI model. Both are optional; you can do them later from the sidebar.</p>
+            <div className="mt-4 flex gap-2"><Button variant="primary" onClick={() => setStep(1)}>Get started</Button><Button variant="ghost" onClick={() => finish(true)}>Skip setup</Button></div>
+          </Card>)}
+        {step === 1 && (
+          <Card title="Connect Google (optional)" description="Signing in did not give us access to any Google product. Connect only what you want the agent to use.">
+            {params.get("oauth") === "failed" && <div className="mb-3"><Notice tone="brake">The Google connection did not complete: {params.get("reason")}</Notice></div>}
+            <GoogleConnections canManage={can("google.connect")} />
+            <div className="mt-4 flex gap-2"><Button variant="primary" onClick={() => setStep(2)}>Continue</Button><Button variant="ghost" onClick={() => setStep(2)}>Do this later</Button></div>
+          </Card>)}
+        {step === 2 && (
+          <Card title="Choose your AI model">
+            <ModelPicker compact />
+            <div className="mt-4 flex gap-2"><Button variant="primary" onClick={() => finish(false)}>Finish</Button><Button variant="ghost" onClick={() => setStep(1)}>Back</Button></div>
+          </Card>)}
+        {error ? <ErrorBox error={error} /> : null}
       </div>
-      {step === 0 && (
-        <Card title={`Welcome${me?.user.name ? `, ${me.user.name.split(" ")[0]}` : ""}`}>
-          <p className="text-[13px] text-fg">Your workspace <b>{me?.workspace.name}</b> is on the <b>{me?.plan?.name ?? "free"}</b> plan. In two short steps you can connect
-            your Google products and pick the AI model. Both are optional; you can do them later from the sidebar.</p>
-          <div className="mt-4 flex gap-2"><Button variant="primary" onClick={() => setStep(1)}>Get started</Button><Button variant="ghost" onClick={() => finish(true)}>Skip setup</Button></div>
-        </Card>)}
-      {step === 1 && (
-        <Card title="Connect Google (optional)" description="Signing in did not give us access to any Google product. Connect only what you want the agent to use.">
-          {params.get("oauth") === "failed" && <div className="mb-3"><Notice tone="brake">The Google connection did not complete: {params.get("reason")}</Notice></div>}
-          <GoogleConnections canManage={can("google.connect")} />
-          <div className="mt-4 flex gap-2"><Button variant="primary" onClick={() => setStep(2)}>Continue</Button><Button variant="ghost" onClick={() => setStep(2)}>Do this later</Button></div>
-        </Card>)}
-      {step === 2 && (
-        <Card title="Choose your AI model">
-          <ModelPicker compact />
-          <div className="mt-4 flex gap-2"><Button variant="primary" onClick={() => finish(false)}>Finish</Button><Button variant="ghost" onClick={() => setStep(1)}>Back</Button></div>
-        </Card>)}
-      {error ? <ErrorBox error={error} /> : null}
     </div>
   );
 }
