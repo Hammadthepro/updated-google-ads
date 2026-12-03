@@ -200,6 +200,8 @@ def serialize(a: Approval, db: Session | None = None, with_events: bool = False)
         users = {u.id: u.email for u in db.scalars(select(User).where(User.id.in_([x for x in (a.requested_by_id, a.decided_by_id) if x])))}
         data["requested_by_email"] = users.get(a.requested_by_id, "system")
         data["decided_by_email"] = users.get(a.decided_by_id)
+        # the same rule decide() enforces, so the UI can explain a blocked self-approval instead of guessing it
+        data["requires_other_approver"] = a.approval_type in NO_SELF_APPROVAL and not settings_service.get_value("approvals.allow_self_approval", False, db)
     if with_events and db is not None:
         data["events"] = [{"event": e.event, "actor": e.actor_email, "at": e.created_at.isoformat(), "reason": e.reason,
                            "payload_hash": e.payload_hash, "version": e.payload_version}

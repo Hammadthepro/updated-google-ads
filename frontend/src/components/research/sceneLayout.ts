@@ -14,10 +14,10 @@ export type SceneGraph = { kind: SceneKind; nodes: SceneNode[]; edges: SceneEdge
 
 /** Series colours for providers in the keyword scene (index into SCENE_PALETTE.series). Stable by first appearance. */
 export const SCENE_PALETTE = {
-  bg: "#0e1720", grid: "#1b2834", gridStrong: "#243442", edge: "#3b5466", edgeFaint: "#22313d",
-  hub: "#f2f3f1", page: "#a9d2d8", working: "#3fb5c4", failed: "#ef6461", blocked: "#d9a441",
-  competitor: "#d9a441", business: "#f2f3f1", listing: "#c7a25a", host: "#6f8797",
-  series: ["#75b4be", "#d9a441", "#b48cc8", "#9fbf9a", "#e08a6a", "#8fa7d6"],
+  bg: "#0e1624", grid: "#1a2332", gridStrong: "#263243", edge: "#3f4c5f", edgeFaint: "#232d3c",
+  hub: "#f5f7f9", page: "#9db3d0", working: "#6f9bd8", failed: "#e8685a", blocked: "#e0a43a",
+  competitor: "#e0a43a", business: "#f5f7f9", listing: "#b99a62", host: "#7a8799",
+  series: ["#9db3d0", "#5aa3d6", "#e0a43a", "#c58bc0", "#8fa7d6", "#7ab8a6"],
 };
 
 const TAU = Math.PI * 2;

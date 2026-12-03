@@ -33,18 +33,18 @@ export function ChallengerFindings({ taskId, audit = false }: { taskId: string; 
   const act = (f: any, action: string, extra: any = {}) => resolve.mutate({ key: f.key, action, ...extra }, { onSettled: refresh });
   const openCount = d.findings.filter((f: any) => f.status === "open").length;
   return (
-    <section aria-label="Challenger findings" className="rounded-lg border border-slate-200 bg-white">
-      <p className="border-b border-sky-100 bg-sky-50/70 px-5 py-2 text-xs text-sky-900" role="note">
+    <section aria-label="Challenger findings" className="rounded-lg border border-rule bg-sheet">
+      <p className="border-b border-run/20 bg-run-soft px-5 py-2 text-xs text-run" role="note">
         <b>Advisory AI recommendations.</b> {d.advisory_note ?? "Accepting, rejecting or deferring is recorded in the audit history; none of them blocks approval. Only technical validation blockers prevent approval and publishing."}
       </p>
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-rule px-5 py-3.5">
         <div className="min-w-0">
-          <h2 className="flex flex-wrap items-center gap-2 text-[13px] font-semibold text-slate-900">
+          <h2 className="flex flex-wrap items-center gap-2 text-[13px] font-semibold text-fg">
             Challenger review (advisory) {d.verdict && <Badge tone={d.verdict === "APPROVE" ? "green" : d.verdict === "REJECT" ? "red" : "amber"}>{d.verdict}</Badge>}
             {d.reviewed_plan_version && <Badge>reviewed v{d.reviewed_plan_version}{d.reviewed_plan_version !== d.plan_version ? ` · current v${d.plan_version}` : ""}</Badge>}
             {openCount > 0 && <Badge tone="amber">{openCount} open</Badge>}
           </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
+          <p className="mt-0.5 text-xs text-muted">
             {d.performed ? `${d.reviewer?.provider ?? "Challenger AI"}${d.reviewer?.model ? ` · ${d.reviewer.model}` : ""}. Advisory only: it never approves, publishes or overrides the validation rules.`
               : `Independent review not performed: ${d.reason || "no review recorded for this version"}`}
           </p>
@@ -53,33 +53,33 @@ export function ChallengerFindings({ taskId, audit = false }: { taskId: string; 
           {review.isPending ? "Reviewing…" : "Re-run Challenger review"}</Button>}
       </header>
       <ErrorBox error={resolve.error || review.error} />
-      {d.findings.length === 0 ? <p className="px-5 py-5 text-[13px] text-slate-500">{d.performed ? "No concerns were raised." : "No findings."}</p> : (
-        <ol className="divide-y divide-slate-100">
+      {d.findings.length === 0 ? <p className="px-5 py-5 text-[13px] text-muted">{d.performed ? "No concerns were raised." : "No findings."}</p> : (
+        <ol className="divide-y divide-rule">
           {d.findings.map((f: any) => {
             const [label, tone] = STATUS[f.status] ?? STATUS.open;
             return (
-              <li key={f.key} aria-label={`Concern: ${f.message}`} className={cx("px-5 py-4", f.status !== "open" && "bg-slate-50/60")}>
+              <li key={f.key} aria-label={`Concern: ${f.message}`} className={cx("px-5 py-4", f.status !== "open" && "bg-subtle/60")}>
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone={SEV[f.severity] ?? "slate"}>{f.severity}</Badge>
-                  <span className="text-2xs uppercase tracking-wide text-slate-500">{String(f.category).replace(/_/g, " ")}</span>
-                  <span className="text-2xs text-slate-500">· {f.component}</span>
+                  <span className="text-2xs uppercase tracking-wide text-muted">{String(f.category).replace(/_/g, " ")}</span>
+                  <span className="text-2xs text-muted">· {f.component}</span>
                   <span className="ml-auto"><Badge tone={tone}>{label}</Badge></span>
                 </div>
-                <p className="mt-1.5 text-[13px] font-medium text-slate-900"><span className="sr-only">Issue: </span>{f.issue ?? f.message}</p>
-                {f.reason && f.reason !== f.evidence && <p className="mt-1 text-xs text-slate-600"><span className="text-slate-400">Reason: </span>{f.reason}</p>}
-                {f.evidence && <p className="mt-1 text-xs text-slate-600"><span className="text-slate-400">Evidence: </span>{f.evidence}</p>}
-                {f.screen && <p className="mt-1 text-xs text-slate-700"><span className="text-slate-400">{f.screen.verdict === "redundant" ? "Already in the plan: " : f.screen.verdict === "conflicts_with_plan" ? "Conflicts with the plan: " : "Not applied — Google Ads behaviour: "}</span>{f.screen.reason}</p>}
-                {(f.suggested_action ?? f.suggestion) && <p className="mt-1 text-xs text-slate-700"><span className="text-slate-400">Suggested action: </span>{f.suggested_action ?? f.suggestion}</p>}
+                <p className="mt-1.5 text-[13px] font-medium text-fg"><span className="sr-only">Issue: </span>{f.issue ?? f.message}</p>
+                {f.reason && f.reason !== f.evidence && <p className="mt-1 text-xs text-muted"><span className="text-muted">Reason: </span>{f.reason}</p>}
+                {f.evidence && <p className="mt-1 text-xs text-muted"><span className="text-muted">Evidence: </span>{f.evidence}</p>}
+                {f.screen && <p className="mt-1 text-xs text-fg"><span className="text-muted">{f.screen.verdict === "redundant" ? "Already in the plan: " : f.screen.verdict === "conflicts_with_plan" ? "Conflicts with the plan: " : "Not applied — Google Ads behaviour: "}</span>{f.screen.reason}</p>}
+                {(f.suggested_action ?? f.suggestion) && <p className="mt-1 text-xs text-fg"><span className="text-muted">Suggested action: </span>{f.suggested_action ?? f.suggestion}</p>}
                 {f.changes.length > 0 && (
                   <table aria-label="Proposed change" className="mt-2 w-full max-w-2xl text-left text-xs">
-                    <thead className="text-slate-400"><tr><th className="py-1 pr-3 font-medium">Component</th><th className="py-1 pr-3 font-medium">Current</th><th className="py-1 font-medium">Proposed</th></tr></thead>
+                    <thead className="text-muted"><tr><th className="py-1 pr-3 font-medium">Component</th><th className="py-1 pr-3 font-medium">Current</th><th className="py-1 font-medium">Proposed</th></tr></thead>
                     <tbody>{f.changes.map((c: any, i: number) => (
-                      <tr key={i} className="align-top"><td className="py-0.5 pr-3 text-slate-600">{c.component}</td>
-                        <td className="py-0.5 pr-3"><del className="text-rose-700">{c.original}</del></td><td className="py-0.5 text-emerald-700">{c.replacement}</td></tr>))}</tbody>
+                      <tr key={i} className="align-top"><td className="py-0.5 pr-3 text-muted">{c.component}</td>
+                        <td className="py-0.5 pr-3"><del className="text-brake">{c.original}</del></td><td className="py-0.5 text-signed">{c.replacement}</td></tr>))}</tbody>
                   </table>)}
-                {f.changes.length > 0 && <p className="mt-1 text-2xs text-slate-400">{f.fix_source === "challenger" ? "Change stated by the Challenger, checked against the draft." : "Change read from the suggestion by rules; it matches keywords present in the draft."}</p>}
+                {f.changes.length > 0 && <p className="mt-1 text-2xs text-muted">{f.fix_source === "challenger" ? "Change stated by the Challenger, checked against the draft." : "Change read from the suggestion by rules; it matches keywords present in the draft."}</p>}
                 {f.resolution && f.status !== "open" && (
-                  <p className="mt-1.5 text-2xs text-slate-500">{label} {dt(f.resolution.at)}{f.resolution.reason ? ` — “${f.resolution.reason}”` : ""}</p>)}
+                  <p className="mt-1.5 text-2xs text-muted">{label} {dt(f.resolution.at)}{f.resolution.reason ? ` — “${f.resolution.reason}”` : ""}</p>)}
                 {!audit && f.status === "open" && can("approvals.submit") && (
                   <div className="mt-2.5 flex flex-wrap gap-2">
                     <Button size="sm" variant="primary" disabled={resolve.isPending}
@@ -93,10 +93,10 @@ export function ChallengerFindings({ taskId, audit = false }: { taskId: string; 
           })}
         </ol>)}
       {d.history.length > 0 && (
-        <details className="border-t border-slate-100 px-5 py-3 text-xs">
-          <summary className="cursor-pointer text-slate-500">Resolution history ({d.history.length})</summary>
+        <details className="border-t border-rule px-5 py-3 text-xs">
+          <summary className="cursor-pointer text-muted">Resolution history ({d.history.length})</summary>
           <ul className="mt-2 space-y-1">{d.history.map((h: any, i: number) => (
-            <li key={i}><span className="text-slate-400">{dt(h.at)}</span> · <b>{h.action.replace(/_/g, " ")}</b> · {h.objection}{h.reason ? ` — “${h.reason}”` : ""}</li>))}</ul>
+            <li key={i}><span className="text-muted">{dt(h.at)}</span> · <b>{h.action.replace(/_/g, " ")}</b> · {h.objection}{h.reason ? ` — “${h.reason}”` : ""}</li>))}</ul>
         </details>)}
       <ConfirmDialog open={!!decide} title={decide?.action === "reject" ? "Reject this recommendation?" : "Defer this recommendation?"}
         confirmLabel={decide?.action === "reject" ? "Reject" : "Defer"}

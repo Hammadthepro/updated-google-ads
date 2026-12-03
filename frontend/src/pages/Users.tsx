@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { ROLE_LABEL, useAuth } from "../lib/auth";
 import { useAction, useClients } from "../lib/hooks";
-import { Badge, Button, Card, dt, ErrorBox, Field, Input, Notice, PageHeader, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, dt, ErrorBox, Field, Input, Notice, PageHeader, Select, Spinner, Stamp, Table, cx } from "../components/ui";
+import { TypedConfirmDialog } from "./admin/adminUi";
 
 const MATRIX: [string, string[]][] = [
   ["Manage users / roles", ["SUPER_ADMIN", "ADMIN"]], ["Integrations, system settings, global kill switch", ["SUPER_ADMIN"]],
@@ -19,6 +20,7 @@ export default function Users() {
   const clients = useClients();
   const [f, setF] = useState({ email: "", name: "", role: "ANALYST" });
   const create = useAction((b) => api.post("/users", b), [["users"]]);
+  const [suspend, setSuspend] = useState<any | null>(null);
   const patch = useAction(({ id, ...b }) => api.patch(`/users/${id}`, b), [["users"]]);
   if (!can("users.manage")) return <div className="space-y-6"><PageHeader title="Users & roles" /><Notice>Only Admins and Super Admins can manage users.</Notice><Card title="Role permissions"><Matrix /></Card></div>;
   return (
@@ -35,20 +37,22 @@ export default function Users() {
       </Card>
       <Card title="Users">
         {q.isLoading ? <Spinner /> : <Table rows={q.data ?? []} columns={[
-          { key: "email", label: "User", render: (u) => <div><div className="font-medium">{u.name || u.email}</div><div className="text-xs text-slate-500">{u.email}</div></div> },
+          { key: "email", label: "User", render: (u) => <div><div className="font-semibold">{u.name || u.email}</div><div className="meta">{u.email}</div></div> },
           { key: "role", label: "Role", render: (u) => <Select value={u.role} disabled={u.id === me?.id} onChange={(e) => patch.mutate({ id: u.id, role: e.target.value })} options={ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))} /> },
           { key: "client_ids", label: "Assigned clients", render: (u) => ["SUPER_ADMIN", "ADMIN"].includes(u.role) ? <Badge>all clients</Badge> : (
             <div className="flex flex-wrap gap-1">{(clients.data ?? []).map((c: any) => {
               const on = u.client_ids.includes(c.id);
-              return <button key={c.id} onClick={() => patch.mutate({ id: u.id, client_ids: on ? u.client_ids.filter((x: string) => x !== c.id) : [...u.client_ids, c.id] })}>
-                <Badge tone={on ? "blue" : "slate"}>{on ? "✓ " : ""}{c.name}</Badge></button>;
+              return <button key={c.id} type="button" aria-pressed={on} onClick={() => patch.mutate({ id: u.id, client_ids: on ? u.client_ids.filter((x: string) => x !== c.id) : [...u.client_ids, c.id] })}
+                className={cx("inline-flex h-7 items-center rounded-full px-3 text-xs font-medium transition-colors", on ? "bg-ink text-ink-fg" : "bg-subtle text-fg hover:bg-subtle-2")}>{on ? "✓ " : ""}{c.name}</button>;
             })}</div>) },
-          { key: "is_active", label: "Status", render: (u) => <Badge tone={u.is_active ? "green" : "red"}>{u.is_active ? "active" : "deactivated"}</Badge> },
+          { key: "is_active", label: "Status", render: (u) => <Stamp kind={u.is_active ? "signed" : "brake"}>{u.is_active ? "active" : "deactivated"}</Stamp> },
           { key: "last_login_at", label: "Last login", render: (u) => dt(u.last_login_at) },
-          { key: "a", label: "", render: (u) => u.id !== me?.id && <Button size="sm" onClick={() => patch.mutate({ id: u.id, is_active: !u.is_active })}>{u.is_active ? "Deactivate" : "Activate"}</Button> },
+          { key: "a", label: "", render: (u) => u.id !== me?.id && <Button size="sm" variant={u.is_active ? "ghost" : "secondary"} onClick={() => u.is_active ? setSuspend(u) : patch.mutate({ id: u.id, is_active: true })}>{u.is_active ? "Deactivate" : "Activate"}</Button> },
         ]} />}
         <ErrorBox error={patch.error} />
       </Card>
+      <TypedConfirmDialog open={!!suspend} title="Deactivate user" name={suspend?.email ?? ""} confirmLabel="Deactivate user" body="They are signed out and cannot sign in until you activate them again."
+        onCancel={() => setSuspend(null)} onConfirm={() => { const u = suspend; setSuspend(null); patch.mutate({ id: u.id, is_active: false }); }} />
       <Card title="Role permissions"><Matrix /></Card>
     </div>
   );
@@ -57,6 +61,6 @@ export default function Users() {
 function Matrix() {
   return (
     <Table rows={MATRIX.map(([cap, roles]) => ({ id: cap, cap, roles }))} columns={[{ key: "cap", label: "Capability" },
-      ...ROLES.map((r) => ({ key: r, label: ROLE_LABEL[r], render: (row: any) => row.roles.includes(r) ? <span className="text-emerald-600">✓</span> : <span className="text-slate-300">—</span> }))]} />
+      ...ROLES.map((r) => ({ key: r, label: ROLE_LABEL[r], render: (row: any) => row.roles.includes(r) ? <span className="text-signed">✓</span> : <span className="text-muted">—</span> }))]} />
   );
 }

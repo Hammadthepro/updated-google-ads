@@ -25,8 +25,8 @@ const duration = (a: any) => {
 
 function TypeLabel({ type }: { type: string }) {
   return (
-    <span className="inline-flex items-center gap-2 whitespace-nowrap font-medium text-slate-900">
-      <span className="flex h-6 w-6 items-center justify-center rounded-md bg-slate-100 text-slate-600"><Icon name={TYPE_ICON[type] ?? "research"} className="h-3.5 w-3.5" /></span>
+    <span className="inline-flex items-center gap-2 whitespace-nowrap font-medium text-fg">
+      <span className="flex h-6 w-6 items-center justify-center rounded-md bg-subtle text-muted"><Icon name={TYPE_ICON[type] ?? "research"} className="h-3.5 w-3.5" /></span>
       {TYPE_LABEL[type] ?? type}
     </span>
   );
@@ -46,34 +46,34 @@ function KeywordChoice({ businessId, onClose, onStarted }: { businessId: string;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="Keyword research"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={ref} className="flex max-h-[92vh] w-full max-w-xl animate-dialog-in flex-col rounded-t-xl bg-white shadow-pop sm:rounded-xl">
+      <div ref={ref} className="flex max-h-[92vh] w-full max-w-xl animate-dialog-in flex-col rounded-t-xl bg-sheet shadow-pop sm:rounded-xl">
         <div className="overflow-y-auto px-5 pt-5">
-          <h3 className="text-base font-semibold text-slate-900">Keyword research</h3>
-          <p className="mt-1 text-[13px] leading-5 text-slate-600">Keyword research builds on the website, business presence and competitor research. Nothing starts until you choose.</p>
+          <h3 className="text-base font-semibold text-fg">Keyword research</h3>
+          <p className="mt-1 text-[13px] leading-5 text-muted">Keyword research builds on the website, business presence and competitor research. Nothing starts until you choose.</p>
           <div className="mt-3"><ErrorBox error={src.error || start.error} /></div>
           {src.isLoading ? <Spinner /> : (<>
-            <ul className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200" aria-label="Available research">
+            <ul className="mt-3 divide-y divide-rule rounded-lg border border-rule" aria-label="Available research">
               {sources.map((s) => (
                 <li key={s.type} className="flex items-start justify-between gap-3 px-3.5 py-2.5 text-[13px]">
-                  <div className="min-w-0"><div className="font-medium text-slate-800">{s.label}</div><div className="text-xs text-slate-500">{s.reason}{s.finished_at ? ` · ${dt(s.finished_at)}` : ""}</div></div>
+                  <div className="min-w-0"><div className="font-medium text-fg">{s.label}</div><div className="text-xs text-muted">{s.reason}{s.finished_at ? ` · ${dt(s.finished_at)}` : ""}</div></div>
                   <Badge tone={STATE_TONE[s.state] ?? "slate"} dot>{s.state}</Badge>
                 </li>))}
             </ul>
             <fieldset className="mt-4 space-y-2 text-[13px]">
-              <legend className="mb-2 text-xs font-medium text-slate-700">How to proceed</legend>
-              <label className={cx("flex cursor-pointer gap-3 rounded-lg border p-3.5 transition-colors", mode === "reuse" ? "border-brand-500 bg-brand-50/50" : "border-slate-200 hover:border-slate-300")}>
+              <legend className="mb-2 text-xs font-medium text-fg">How to proceed</legend>
+              <label className={cx("flex cursor-pointer gap-3 rounded-lg border p-3.5 transition-colors", mode === "reuse" ? "border-brand-500 bg-brand-50/50" : "border-rule hover:border-rule")}>
                 <input type="radio" name="kwmode" className="mt-0.5 accent-brand-600" checked={mode === "reuse"} onChange={() => setMode("reuse")} />
-                <span><b className="font-medium text-slate-900">Use available data</b><span className="mt-0.5 block text-xs leading-5 text-slate-500">Run keyword research on the existing results{src.data && !src.data.all_usable ? `; missing or outdated sources are reported as gaps` : ""}. No other audit is started.</span></span></label>
-              <label className={cx("flex cursor-pointer gap-3 rounded-lg border p-3.5 transition-colors", mode === "refresh" ? "border-brand-500 bg-brand-50/50" : "border-slate-200 hover:border-slate-300")}>
+                <span><b className="font-medium text-fg">Use available data</b><span className="mt-0.5 block text-xs leading-5 text-muted">Run keyword research on the existing results{src.data && !src.data.all_usable ? `; missing or outdated sources are reported as gaps` : ""}. No other audit is started.</span></span></label>
+              <label className={cx("flex cursor-pointer gap-3 rounded-lg border p-3.5 transition-colors", mode === "refresh" ? "border-brand-500 bg-brand-50/50" : "border-rule hover:border-rule")}>
                 <input type="radio" name="kwmode" className="mt-0.5 accent-brand-600" checked={mode === "refresh"} onChange={() => setMode("refresh")} />
-                <span><b className="font-medium text-slate-900">Run fresh audits first</b><span className="mt-0.5 block text-xs leading-5 text-slate-500">Only the sources you tick are run again; the rest are reused.</span>
+                <span><b className="font-medium text-fg">Run fresh audits first</b><span className="mt-0.5 block text-xs leading-5 text-muted">Only the sources you tick are run again; the rest are reused.</span>
                   {mode === "refresh" && <span className="mt-2.5 flex flex-wrap gap-x-4 gap-y-2">{sources.map((s) => (
-                    <label key={s.type} className="inline-flex items-center gap-1.5 text-xs text-slate-700"><input type="checkbox" className="accent-brand-600" checked={picked.includes(s.type)} onChange={() => toggle(s.type)} />{s.label}</label>))}</span>}
+                    <label key={s.type} className="inline-flex items-center gap-1.5 text-xs text-fg"><input type="checkbox" className="accent-brand-600" checked={picked.includes(s.type)} onChange={() => toggle(s.type)} />{s.label}</label>))}</span>}
                 </span></label>
             </fieldset>
           </>)}
         </div>
-        <div className="mt-5 flex justify-end gap-2 rounded-b-xl border-t border-slate-100 bg-slate-50/70 px-5 py-3">
+        <div className="mt-5 flex justify-end gap-2 rounded-b-xl border-t border-rule bg-subtle/70 px-5 py-3">
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" disabled={start.isPending || src.isLoading || (mode === "refresh" && picked.length === 0)}
             onClick={() => start.mutate({}, { onSuccess: (rows: any) => onStarted(rows) })}>
@@ -102,18 +102,18 @@ export function Audits() {
     <div className="space-y-8">
       <PageHeader title="Research & audits" subtitle="Run website, business presence and competitor audits, or keyword research on the research you already have." />
       {can("audits.run") && (
-        <section aria-label="Run an audit" className="rounded-lg border border-slate-200 bg-white">
+        <section aria-label="Run an audit" className="rounded-lg border border-rule bg-sheet">
           <div className="flex flex-wrap items-end gap-3 p-4">
-            <label className="min-w-[220px] flex-1 sm:max-w-xs"><span className="mb-1.5 block text-xs font-medium text-slate-700">Business</span>
+            <label className="min-w-[220px] flex-1 sm:max-w-xs"><span className="mb-1.5 block text-xs font-medium text-fg">Business</span>
               <Select aria-label="Business" value={biz} onChange={(e) => setBiz(e.target.value)} options={[{ value: "", label: "Choose a business…" }, ...(businesses.data ?? []).map((b: any) => ({ value: b.id, label: `${b.name} (${b.client_name})` }))]} /></label>
-            <label className="min-w-[220px] flex-1 sm:max-w-sm"><span className="mb-1.5 block text-xs font-medium text-slate-700">Research</span>
+            <label className="min-w-[220px] flex-1 sm:max-w-sm"><span className="mb-1.5 block text-xs font-medium text-fg">Research</span>
               <Select aria-label="Audit type" value={type} onChange={(e) => setType(e.target.value)} options={[
                 { value: "ALL", label: "Website + business presence + competitors" }, { value: "WEBSITE", label: "Website only" }, { value: "GBP", label: "Business presence only" },
                 { value: "COMPETITOR", label: "Competitors only" }, { value: "KEYWORD", label: "Keyword research…" }, { value: "ACCOUNT", label: "Account audit (90 days, read-only)" }]} /></label>
             <Button variant="primary" disabled={!biz || run.isPending} onClick={() => (type === "KEYWORD" ? setChoosing(true) : run.mutate({}, { onSuccess: (rows: any) => opened(rows) }))}>
               {run.isPending ? "Starting…" : type === "KEYWORD" ? "Choose sources…" : "Run"}</Button>
           </div>
-          <p className="border-t border-slate-100 px-4 py-2.5 text-xs text-slate-500">
+          <p className="border-t border-rule px-4 py-2.5 text-xs text-muted">
             {type === "ALL" ? "Starts three audits that run side by side; each opens its own live view." : type === "KEYWORD" ? "You choose which existing research to reuse before anything runs."
               : type === "ACCOUNT" ? "Reads 90 days of the linked Google Ads account. Nothing is changed." : "Findings appear live while the audit runs."}
           </p>
@@ -124,11 +124,11 @@ export function Audits() {
 
       {running.length > 0 && (
         <section aria-label="Running now">
-          <h2 className="mb-2.5 flex items-center gap-2 text-sm font-semibold text-slate-900"><span className="h-2 w-2 rounded-full bg-brand-500 motion-safe:animate-pulse" />Running now</h2>
+          <h2 className="mb-2.5 flex items-center gap-2 text-sm font-semibold text-fg"><span className="h-2 w-2 rounded-full bg-brand-500 motion-safe:animate-pulse" />Running now</h2>
           <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {running.map((a) => (
-              <li key={a.id}><Link to={`/audits/${a.id}`} className="flex items-center justify-between gap-3 rounded-lg border border-brand-200 bg-white px-4 py-3 transition-colors hover:border-brand-400">
-                <div className="min-w-0"><TypeLabel type={a.audit_type} /><div className="mt-1 truncate pl-8 text-xs text-slate-500">{bizName(a.business_id)} · started {since(a.started_at)}</div></div>
+              <li key={a.id}><Link to={`/audits/${a.id}`} className="flex items-center justify-between gap-3 rounded-lg border border-brand-200 bg-sheet px-4 py-3 transition-colors hover:border-brand-400">
+                <div className="min-w-0"><TypeLabel type={a.audit_type} /><div className="mt-1 truncate pl-8 text-xs text-muted">{bizName(a.business_id)} · started {since(a.started_at)}</div></div>
                 <StatusBadge value={a.status} /></Link></li>))}
           </ul>
         </section>)}
@@ -140,9 +140,9 @@ export function Audits() {
               { key: "audit_type", label: "Type", render: (a) => <TypeLabel type={a.audit_type} /> },
               { key: "business", label: "Business", render: (a) => bizName(a.business_id) },
               { key: "status", label: "Status", render: (a) => <StatusBadge value={a.status} /> },
-              { key: "summary", label: "Summary", className: "max-w-md text-xs leading-5 text-slate-600", render: (a) => a.summary || (ACTIVE.includes(a.status) ? "In progress…" : a.error ? <span className="text-rose-700">{a.error}</span> : "—") },
+              { key: "summary", label: "Summary", className: "max-w-md text-xs leading-5 text-muted", render: (a) => a.summary || (ACTIVE.includes(a.status) ? "In progress…" : a.error ? <span className="text-brake">{a.error}</span> : "—") },
               { key: "started_at", label: "Started", render: (a) => <span title={dt(a.started_at)} className="whitespace-nowrap">{since(a.started_at)}</span> },
-              { key: "took", label: "Took", className: "text-right", render: (a) => <span className="tabular whitespace-nowrap text-slate-500">{duration(a) ?? "—"}</span> },
+              { key: "took", label: "Took", className: "text-right", render: (a) => <span className="tabular whitespace-nowrap text-muted">{duration(a) ?? "—"}</span> },
               { key: "source_type", label: "Data", render: (a) => (ACTIVE.includes(a.status) ? <Badge>Pending</Badge> : <DataSourceBadge source={a.source_type} />) },
             ]} />
           </div>)}
@@ -152,7 +152,7 @@ export function Audits() {
 }
 
 /* ---------------------------------------------------------------------------------------------------------- results */
-const Muted = ({ children }: { children: React.ReactNode }) => <span className="text-slate-400">{children}</span>;
+const Muted = ({ children }: { children: React.ReactNode }) => <span className="text-muted">{children}</span>;
 
 function Website({ r }: { r: any }) {
   const ps = (k: "mobile" | "desktop") => r.pagespeed?.[k]?.performance_score ?? r.pagespeed?.[k]?.error ?? "—";
@@ -178,7 +178,7 @@ function Website({ r }: { r: any }) {
       <Card title="Recommendations & claims">
         <ul className="prose-read">{(r.landing_page_recommendations ?? []).map((x: string) => <li key={x}>{x}</li>)}</ul>
         {(r.claims_not_in_verified_list ?? []).length > 0 && <div className="mt-3"><Notice tone="amber">Claims on the site that are not in the verified list (ads cannot use them): {r.claims_not_in_verified_list.join(" · ")}</Notice></div>}
-        <div className="mt-4 text-xs text-slate-500">Keyword seeds: {(r.keyword_seeds ?? []).join(", ") || "none"} · Schema: {(r.schema_types ?? []).join(", ") || "none"}</div>
+        <div className="mt-4 text-xs text-muted">Keyword seeds: {(r.keyword_seeds ?? []).join(", ") || "none"} · Schema: {(r.schema_types ?? []).join(", ") || "none"}</div>
       </Card>
       <Card title="Technical & SEO issues"><Table rows={r.seo_issues ?? []} columns={[{ key: "url", label: "URL", className: "break-all font-mono text-xs" }, { key: "issue", label: "Issue" }]} empty="No issues found." /></Card>
       <Card title="Page inventory"><Table rows={r.page_inventory ?? []} columns={[{ key: "url", label: "URL", className: "break-all font-mono text-xs" }, { key: "title", label: "Title" }, { key: "words", label: "Words", className: "text-right" }, { key: "forms", label: "Forms", className: "text-right" }]} /></Card>
@@ -195,8 +195,8 @@ function Gbp({ r }: { r: any }) {
         { key: "user_rating_count", label: "Reviews", className: "text-right" }, { key: "primary_category", label: "Category" }, { key: "photo_count", label: "Photos (sample)", className: "text-right" }, { key: "phone", label: "Phone" }]} /></div></Card>
       {(r.findings ?? []).length > 0 && <Card title="Findings"><ul className="prose-read">{(r.findings ?? []).map((f: string) => <li key={f}>{f}</li>)}</ul></Card>}
       <GeoSummary geo={r.geo} />
-      <p className="text-xs text-slate-500">{r.note}</p>
-      {r.client?.reviews?.length > 0 && <Card title="Recent reviews (sample)"><ul className="space-y-3 text-[13px]">{r.client.reviews.map((x: any, i: number) => <li key={i} className="flex gap-3"><Badge>{x.rating}★</Badge><div><p className="text-slate-700">{x.text}</p><p className="text-xs text-slate-400">{x.author}</p></div></li>)}</ul></Card>}
+      <p className="text-xs text-muted">{r.note}</p>
+      {r.client?.reviews?.length > 0 && <Card title="Recent reviews (sample)"><ul className="space-y-3 text-[13px]">{r.client.reviews.map((x: any, i: number) => <li key={i} className="flex gap-3"><Badge>{x.rating}★</Badge><div><p className="text-fg">{x.text}</p><p className="text-xs text-muted">{x.author}</p></div></li>)}</ul></Card>}
     </div>
   );
 }
@@ -206,24 +206,24 @@ function Competitor({ r }: { r: any }) {
   return (
     <div className="space-y-6">
       {(r.competitors ?? []).length > 0 && (
-        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+        <div className="overflow-hidden rounded-lg border border-rule bg-sheet">
           {(r.competitors ?? []).map((c: any, i: number) => (
-            <section key={c.name} className={cx("grid gap-x-8 gap-y-2 px-5 py-4 lg:grid-cols-[220px_minmax(0,1fr)]", i > 0 && "border-t border-slate-100")}>
-              <h3 className="text-sm font-semibold text-slate-900">{c.name}</h3>
+            <section key={c.name} className={cx("grid gap-x-8 gap-y-2 px-5 py-4 lg:grid-cols-[220px_minmax(0,1fr)]", i > 0 && "border-t border-rule")}>
+              <h3 className="text-sm font-semibold text-fg">{c.name}</h3>
               <dl className="space-y-1.5 text-[13px]">
-                <div><dt className="inline font-medium text-slate-800">Services: </dt><dd className="inline text-slate-600">{c.services?.join(", ") || "—"}</dd></div>
-                {c.services_client_lacks?.length > 0 && <div className="text-amber-900"><dt className="inline font-medium">Client lacks: </dt><dd className="inline">{c.services_client_lacks.join(", ")}</dd></div>}
-                <div><dt className="inline font-medium text-slate-800">Offers on site: </dt><dd className="inline text-slate-600">{c.offers_on_site?.join(" · ") || "—"}</dd></div>
-                <div className="text-xs text-slate-500"><dt className="inline font-medium">Keyword ideas (what their site is about, not what they bid on): </dt><dd className="inline">{c.keyword_ideas?.join(", ") || "—"}</dd></div>
+                <div><dt className="inline font-medium text-fg">Services: </dt><dd className="inline text-muted">{c.services?.join(", ") || "—"}</dd></div>
+                {c.services_client_lacks?.length > 0 && <div className="text-hold-text"><dt className="inline font-medium">Client lacks: </dt><dd className="inline">{c.services_client_lacks.join(", ")}</dd></div>}
+                <div><dt className="inline font-medium text-fg">Offers on site: </dt><dd className="inline text-muted">{c.offers_on_site?.join(" · ") || "—"}</dd></div>
+                <div className="text-xs text-muted"><dt className="inline font-medium">Keyword ideas (what their site is about, not what they bid on): </dt><dd className="inline">{c.keyword_ideas?.join(", ") || "—"}</dd></div>
               </dl>
             </section>))}
         </div>)}
       {r.pasted_ads_analysis && <Card title="Pasted competitor ads"><Notice tone="amber">{r.pasted_ads_analysis.verification}</Notice>
         <div className="mt-3 text-[13px]"><b>Offers:</b> {(r.pasted_ads_analysis.offers ?? []).join(" · ")}</div><div className="text-[13px]"><b>Angles:</b> {(r.pasted_ads_analysis.angles ?? []).join(" · ")}</div></Card>}
       {(r.web_candidates ?? []).length > 0 && <Card title="Suggested competitors (not verified)"><ul className="space-y-1 text-[13px]">{r.web_candidates.map((w: any) => <li key={w.website_url}><a className="text-brand-700 hover:underline" href={w.website_url} target="_blank" rel="noreferrer noopener">{w.name}</a>
-        <span className="ml-1 text-xs text-slate-500">{w.status}{w.evidence?.query ? ` · for “${w.evidence.query}”` : ""}{w.evidence?.position ? ` · position ${w.evidence.position}` : ""}{w.evidence?.provider ? ` · ${w.evidence.provider === "serpapi" ? "Google results (SerpApi)" : w.evidence.provider}` : ""}</span></li>)}</ul></Card>}
+        <span className="ml-1 text-xs text-muted">{w.status}{w.evidence?.query ? ` · for “${w.evidence.query}”` : ""}{w.evidence?.position ? ` · position ${w.evidence.position}` : ""}{w.evidence?.provider ? ` · ${w.evidence.provider === "serpapi" ? "Google results (SerpApi)" : w.evidence.provider}` : ""}</span></li>)}</ul></Card>}
       <SerpEvidence serp={r.serp} />
-      <p className="text-xs text-slate-500">Sources: {(r.keyword_sources ?? []).join(", ") || "website crawl"}. Missing: {(r.missing_sources ?? []).join(", ") || "none"}</p>
+      <p className="text-xs text-muted">Sources: {(r.keyword_sources ?? []).join(", ") || "website crawl"}. Missing: {(r.missing_sources ?? []).join(", ") || "none"}</p>
     </div>
   );
 }
@@ -236,13 +236,13 @@ function Keywords({ r }: { r: any }) {
       <KeywordInputs inputs={r.inputs} />
       <SerpEvidence serp={r.discovery?.serp} />
       <Card title="Keywords" flush description={(r.keywords ?? []).length > 150 ? `First 150 of ${(r.keywords ?? []).length}` : undefined}>
-        <div className="px-5"><Table rows={(r.keywords ?? []).slice(0, 150)} columns={[{ key: "keyword", label: "Keyword", className: "font-medium text-slate-900" }, { key: "label", label: "Label", render: (k) => <StatusBadge value={k.label === "IRRELEVANT" ? "FAIL" : k.label === "SERVICE" ? "PASS" : "WARN"} /> },
+        <div className="px-5"><Table rows={(r.keywords ?? []).slice(0, 150)} columns={[{ key: "keyword", label: "Keyword", className: "font-medium text-fg" }, { key: "label", label: "Label", render: (k) => <StatusBadge value={k.label === "IRRELEVANT" ? "FAIL" : k.label === "SERVICE" ? "PASS" : "WARN"} /> },
           { key: "ad_group", label: "Ad group" }, { key: "match_types", label: "Match", render: (k) => (k.match_types ?? []).join(" + ") || "negative" },
           { key: "intent", label: "Intent" }, { key: "relevance_score", label: "Relevance (app score)", className: "text-right" },
           { key: "avg_monthly_searches", label: "Searches/mo", className: "text-right", render: (k) => k.avg_monthly_searches ?? <Muted>Not available</Muted> }, { key: "bid_range", label: "Bid range" }, { key: "competition", label: "Competition" },
           { key: "selected", label: "Selected" }, { key: "labelled_by", label: "Labelled by" }]} /></div>
       </Card>
-      <div className="text-[13px]"><b className="font-medium">Negative ideas:</b> <span className="text-slate-600">{(r.negative_ideas ?? []).join(", ") || "none"}</span></div>
+      <div className="text-[13px]"><b className="font-medium">Negative ideas:</b> <span className="text-muted">{(r.negative_ideas ?? []).join(", ") || "none"}</span></div>
     </div>
   );
 }
@@ -252,9 +252,9 @@ function GeoSummary({ geo }: { geo: any }) {
   if (!geo.available) return <Notice tone="amber">Local market data unavailable: {geo.reason}</Notice>;
   return (
     <Card title="Local market (map data)">
-      <p className="text-[13px] text-slate-700">{geo.density?.total ?? 0} same-category business(es) within {Math.round((geo.radius_m ?? 0) / 1609)} miles of {geo.center?.display_name}.</p>
-      <ul className="mt-3 grid gap-x-6 gap-y-1 text-[13px] sm:grid-cols-2 lg:grid-cols-3">{(geo.nearby ?? []).slice(0, 12).map((p: any) => <li key={p.name + p.lat} className="flex justify-between gap-2 border-b border-slate-100 py-1"><span className="truncate">{p.name}</span><span className="tabular shrink-0 text-xs text-slate-500">{p.distance_km} km</span></li>)}</ul>
-      <p className="mt-3 text-2xs text-slate-500">{(geo.limitations ?? []).join(" ")} {(geo.attribution ?? []).join(" · ")}</p>
+      <p className="text-[13px] text-fg">{geo.density?.total ?? 0} same-category business(es) within {Math.round((geo.radius_m ?? 0) / 1609)} miles of {geo.center?.display_name}.</p>
+      <ul className="mt-3 grid gap-x-6 gap-y-1 text-[13px] sm:grid-cols-2 lg:grid-cols-3">{(geo.nearby ?? []).slice(0, 12).map((p: any) => <li key={p.name + p.lat} className="flex justify-between gap-2 border-b border-rule py-1"><span className="truncate">{p.name}</span><span className="tabular shrink-0 text-xs text-muted">{p.distance_km} km</span></li>)}</ul>
+      <p className="mt-3 text-2xs text-muted">{(geo.limitations ?? []).join(" ")} {(geo.attribution ?? []).join(" · ")}</p>
     </Card>
   );
 }
@@ -264,7 +264,7 @@ function KeywordInputs({ inputs }: { inputs: any }) {
   return (
     <div className="flex flex-wrap gap-2 text-xs" aria-label="Research used">
       {Object.entries(inputs as Record<string, any>).map(([k, v]) => (
-        <span key={k} className={cx("rounded-md px-2.5 py-1 ring-1 ring-inset", v ? "bg-white text-slate-700 ring-slate-200" : "bg-amber-50 text-amber-900 ring-amber-200")}>
+        <span key={k} className={cx("rounded-md px-2.5 py-1 ring-1 ring-inset", v ? "bg-sheet text-fg ring-rule" : "bg-hold-soft text-hold-text ring-hold")}>
           {TYPE_LABEL[k] ?? k}: {v ? (v.fresh ? "run fresh" : <>reused <Link className="underline" to={`/audits/${v.audit_id}`}>{dt(v.finished_at)}</Link></>) : "not available"}
         </span>))}
     </div>
@@ -275,7 +275,7 @@ function Account({ r }: { r: any }) {
   return (
     <div className="space-y-5">
       {(r.findings ?? []).length > 0 && <Card title="Findings"><ul className="prose-read">{(r.findings ?? []).map((f: string) => <li key={f}>{f}</li>)}</ul></Card>}
-      <Card title="Campaigns (90 days)" flush><div className="px-5"><Table rows={r.campaigns ?? []} columns={[{ key: "campaign", label: "Campaign", className: "font-medium text-slate-900" }, { key: "type", label: "Type" }, { key: "clicks", label: "Clicks", className: "text-right" }, { key: "cost", label: "Cost", className: "text-right" },
+      <Card title="Campaigns (90 days)" flush><div className="px-5"><Table rows={r.campaigns ?? []} columns={[{ key: "campaign", label: "Campaign", className: "font-medium text-fg" }, { key: "type", label: "Type" }, { key: "clicks", label: "Clicks", className: "text-right" }, { key: "cost", label: "Cost", className: "text-right" },
         { key: "conversions", label: "Conv.", className: "text-right" }, { key: "cost_per_conversion", label: "CPA", className: "text-right" }, { key: "budget_lost_is", label: "Lost IS (budget)", className: "text-right" }, { key: "rank_lost_is", label: "Lost IS (rank)", className: "text-right" }]} /></div></Card>
       <div className="text-[13px]"><b className="font-medium">Wasted spend (90 days):</b> ${r.wasted_spend}</div>
     </div>
@@ -300,10 +300,10 @@ function Lifecycle({ status }: { status: string }) {
         const done = i < idx || (i === idx && i === 2), now = i === idx && i < 2;
         return (
           <li key={s} className="flex items-center gap-2" aria-current={i === idx ? "step" : undefined}>
-            {i > 0 && <span aria-hidden className={cx("h-px w-6 sm:w-10", i <= idx ? "bg-slate-400" : "bg-slate-200")} />}
+            {i > 0 && <span aria-hidden className={cx("h-px w-6 sm:w-10", i <= idx ? "bg-slate-400" : "bg-subtle-2")} />}
             <span className={cx("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-medium",
-              done && i === 2 && bad ? "bg-rose-50 text-rose-800" : done ? "bg-slate-100 text-slate-700" : now ? "bg-brand-50 text-brand-800 ring-1 ring-inset ring-brand-200" : "text-slate-400")}>
-              <span aria-hidden className={cx("h-1.5 w-1.5 rounded-full", done && i === 2 && bad ? "bg-rose-500" : done ? (i === 2 ? "bg-emerald-500" : "bg-slate-400") : now ? "bg-brand-500 motion-safe:animate-pulse" : "bg-slate-300")} />
+              done && i === 2 && bad ? "bg-brake-soft text-brake" : done ? "bg-subtle text-fg" : now ? "bg-brand-50 text-brand-800 ring-1 ring-inset ring-brand-200" : "text-muted")}>
+              <span aria-hidden className={cx("h-1.5 w-1.5 rounded-full", done && i === 2 && bad ? "bg-brake" : done ? (i === 2 ? "bg-signed" : "bg-slate-400") : now ? "bg-brand-500 motion-safe:animate-pulse" : "bg-slate-300")} />
               {s}
             </span>
           </li>);
@@ -340,8 +340,8 @@ export function AuditDetail() {
                 {retry.isPending ? "Starting…" : "Re-run audit"}</Button>)}</>} />
       {STATE_COPY[a.status] && <Notice tone={a.status === "SKIPPED" || a.status === "CANCELLED" ? "amber" : "blue"}>{STATE_COPY[a.status]}{a.status === "SKIPPED" && a.summary ? ` ${a.summary}` : ""}</Notice>}
       {a.status === "FAILED" && (
-        <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50/70 px-5 py-4 text-[13px] text-rose-950">
-          <div className="flex items-center gap-2 font-semibold"><Icon name="alert" className="h-4 w-4 text-rose-600" />This audit failed</div>
+        <div role="alert" className="rounded-lg border border-brake bg-brake-soft px-5 py-4 text-[13px] text-brake">
+          <div className="flex items-center gap-2 font-semibold"><Icon name="alert" className="h-4 w-4 text-brake" />This audit failed</div>
           <div className="mt-1 break-words pl-6">{a.error || "No error was recorded."}</div>
           {a.retryable && (a.audit_type === "KEYWORD"
             ? <p className="mt-2 pl-6 text-xs">To retry, start keyword research again from <Link className="underline" to="/audits">Research & audits</Link> and choose which sources to use.</p>
@@ -354,16 +354,16 @@ export function AuditDetail() {
       {hasResult && (
         <ErrorBoundary label="The findings">
           <div className="space-y-6 pt-2">
-            <div className="flex items-baseline justify-between gap-4 border-b border-slate-200 pb-3">
-              <h2 className="text-base font-semibold text-slate-900">Results</h2>
-              {a.finished_at && <span className="text-xs text-slate-500">Stored {dt(a.finished_at)}</span>}
+            <div className="flex items-baseline justify-between gap-4 border-b border-rule pb-3">
+              <h2 className="text-base font-semibold text-fg">Results</h2>
+              {a.finished_at && <span className="text-xs text-muted">Stored {dt(a.finished_at)}</span>}
             </div>
-            {a.summary && <p className="max-w-read text-sm leading-6 text-slate-700"><b className="font-medium text-slate-900">Summary:</b> {a.summary}</p>}
+            {a.summary && <p className="max-w-read text-sm leading-6 text-fg"><b className="font-medium text-fg">Summary:</b> {a.summary}</p>}
             {View ? <View r={r} /> : <JsonBlock value={r} />}
           </div>
         </ErrorBoundary>)}
       {!hasResult && !active && a.status !== "FAILED" && <EmptyState message="This audit has no stored findings." />}
-      <details className="rounded-lg border border-slate-200 bg-white px-4 py-2.5"><summary className="cursor-pointer text-xs font-medium text-slate-500 hover:text-slate-800">Raw result</summary><div className="mt-2"><JsonBlock value={r} /></div></details>
+      <details className="rounded-lg border border-rule bg-sheet px-4 py-2.5"><summary className="cursor-pointer text-xs font-medium text-muted hover:text-fg">Raw result</summary><div className="mt-2"><JsonBlock value={r} /></div></details>
     </div>
   );
 }

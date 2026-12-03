@@ -24,10 +24,10 @@ export default function Monitor() {
   return (
     <div className="space-y-6">
       <PageHeader title="Monitoring" subtitle="Read-only Google Ads data for every advertiser account of the connected manager. The daily sync re-downloads the last 30 days because leads are recorded days after the click." />
-      <div role="tablist" aria-label="Monitoring view" className="flex gap-1 border-b border-slate-200">
+      <div role="tablist" aria-label="Monitoring view" className="flex gap-1 border-b border-rule">
         {([["accounts", "All Google Ads accounts"], ["client", "By client"]] as const).map(([k, l]) => (
           <button key={k} role="tab" type="button" aria-selected={view === k} onClick={() => setView(k)}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm ${view === k ? "border-brand-600 font-medium text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800"}`}>{l}</button>))}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm ${view === k ? "border-brand-600 font-medium text-fg" : "border-transparent text-muted hover:text-fg"}`}>{l}</button>))}
       </div>
       {view === "accounts" ? <MccMonitor /> : <ClientMonitor />}
     </div>

@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Brand guidelines · Countersign</title>
+<link rel="icon" href="favicon.svg" />
+<link rel="stylesheet" href="assets/countersign.css" />
+<style>
+  .bg-hero { padding-block: 96px 88px; }
+  .bg-hero .display { max-width: 14ch; }
+  .bg-hero .lead { margin-top: 24px; }
+  .idea { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 0; border-top: 1px solid var(--ink-line); margin-top: 64px; }
+  .idea > div { padding: 24px 24px 0 0; }
+  .idea > div + div { padding-left: 24px; border-left: 1px solid var(--ink-line); }
+  .idea b { display: block; font-family: var(--font-display); font-size: 20px; font-weight: 650; letter-spacing: -0.02em; margin-bottom: 6px; color: var(--ink-fg); }
+  @media (max-width: 920px) { .idea { grid-template-columns: 1fr; } .idea > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--ink-line); } }
+
+  /* logo */
+  .logo-hero { display: grid; grid-template-columns: 1.1fr 1fr; gap: 20px; }
+  .tile { border-radius: var(--r-panel); border: 1px solid var(--border); display: grid; place-items: center; padding: 48px 32px; min-height: 280px; position: relative; }
+  .tile .cap { position: absolute; left: 16px; bottom: 12px; font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+  .tile.on-ink { border-color: var(--ink); }
+  .tile.on-ink .cap { color: var(--ink-muted); }
+  .tile.lime { background: var(--accent); border-color: var(--accent); }
+  .tile.lime .cap { color: var(--ink); }
+  .construct { position: relative; width: 240px; aspect-ratio: 1; }
+  .construct svg { width: 100%; height: 100%; }
+  .story { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 20px; margin-top: 20px; }
+  .story .tile { min-height: 200px; padding: 32px; }
+  .story .tile svg { width: 96px; height: 96px; }
+  .story p { font-size: 14px; color: var(--muted); margin-top: 12px; }
+  .lockups { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 20px; margin-top: 20px; }
+  .lockups img { width: min(320px, 80%); height: auto; }
+  .sizes { display: flex; align-items: flex-end; gap: 32px; flex-wrap: wrap; }
+  .sizes figure { margin: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+  .misuse { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 16px; }
+  .misuse figure { margin: 0; }
+  .misuse .tile { min-height: 150px; padding: 24px; }
+  .misuse figcaption { font-size: 13px; margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+  @media (max-width: 920px) { .logo-hero, .story, .lockups { grid-template-columns: 1fr; } .misuse { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+
+  /* colour */
+  .ratio { display: flex; height: 72px; border-radius: var(--r-panel); overflow: hidden; border: 1px solid var(--border); margin-bottom: 12px; }
+  .ratio > div { display: flex; align-items: flex-end; padding: 10px 12px; font-family: var(--font-mono); font-size: 11px; }
+  .swatches { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 16px; margin-top: 32px; }
+  .sw { border: 1px solid var(--border); border-radius: var(--r-panel); overflow: hidden; background: var(--surface); }
+  .sw .chipc { height: 120px; padding: 14px; display: flex; align-items: flex-start; justify-content: space-between; font-family: var(--font-display); font-weight: 650; font-size: 20px; letter-spacing: -0.02em; }
+  .sw .chipc small { font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: 0; }
+  .sw .info { padding: 12px 14px; }
+  .sw .info b { font-size: 14px; }
+  .status-row { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 12px; margin-top: 16px; }
+  .st { border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .st .bar { height: 36px; border-radius: var(--r-stamp); }
+  .series { display: flex; gap: 6px; align-items: flex-end; height: 120px; padding: 16px; border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface); }
+  .series i { flex: 1; border-radius: 3px 3px 0 0; }
+  @media (max-width: 920px) { .swatches { grid-template-columns: 1fr; } .status-row { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+
+  /* type */
+  .specimen { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 20px; }
+  .spec-card { border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface); padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+  .spec-card .big { font-size: 88px; line-height: 1; letter-spacing: -0.04em; }
+  .scale-row { display: grid; grid-template-columns: 140px minmax(0,1fr) 180px; gap: 24px; align-items: baseline; padding: 16px 0; border-top: 1px solid var(--border); }
+  .scale-row > :first-child, .scale-row > :last-child { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+  @media (max-width: 920px) { .specimen { grid-template-columns: 1fr; } .scale-row { grid-template-columns: 1fr; gap: 4px; } }
+
+  /* voice */
+  .voice { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 20px; }
+  .vpair { border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface); overflow: hidden; }
+  .vpair > div { padding: 16px 20px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
+  .vpair > div + div { border-top: 1px solid var(--border); background: var(--bg); }
+  .principles { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 24px; margin-bottom: 40px; }
+  .principles h3 { font-size: 19px; margin-bottom: 6px; }
+  .principles p { font-size: 14px; color: var(--muted); }
+  @media (max-width: 920px) { .voice, .principles { grid-template-columns: 1fr; } }
+
+  /* icons */
+  .icons { display: grid; grid-template-columns: repeat(8, minmax(0,1fr)); gap: 12px; }
+  .icons figure { margin: 0; border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface); aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+  .icons svg { width: 24px; height: 24px; }
+  .icons figcaption { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+  @media (max-width: 920px) { .icons { grid-template-columns: repeat(4, minmax(0,1fr)); } }
+
+  .files { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+  .file { display: flex; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface); text-decoration: none; }
+  .file:hover { background: var(--subtle); }
+  .file img { width: 44px; height: 44px; object-fit: contain; flex: none; }
+  .file b { font-size: 14px; font-weight: 500; display: block; }
+  @media (max-width: 920px) { .files { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header class="docnav" data-od-id="docnav">
+  <div class="container docnav-inner">
+    <a class="brand" href="index.html" data-od-id="brand-home">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--ink)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-fg)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--accent)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      countersign
+    </a>
+    <nav aria-label="Kit">
+      <a href="brand-guidelines.html" aria-current="page">Brand</a>
+      <a href="design-system.html">Design system</a>
+      <a href="social-kit.html">Social kit</a>
+      <a href="landing-page.html">Landing</a>
+      <a href="app-approvals.html">App</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="on-ink bg-hero" data-od-id="brand-hero">
+    <div class="container">
+      <p class="eyebrow">Brand guidelines · v1.0</p>
+      <h1 class="display" style="margin-top:20px">Nothing goes live <span class="mark-sign">unsigned.</span></h1>
+      <p class="lead">Countersign is a Google Ads agent that researches, drafts and publishes Search campaigns. Every change waits for a second signature. The brand is built on that one idea, and everything here follows from it.</p>
+      <div class="idea">
+        <div><b>The pause</b><p class="muted">Campaigns are created paused, read back and verified before anyone turns them on.</p></div>
+        <div><b>The challenge</b><p class="muted">An independent AI reviews every draft, and deterministic checks validate the payload.</p></div>
+        <div><b>The signature</b><p class="muted">A human approves the exact change. You can't countersign your own request.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 01 LOGO -->
+  <section class="doc-sec" id="logo" data-od-id="sec-logo">
+    <div class="container">
+      <header><span class="num-tag">01 — Logo</span><div><h2 class="h2">A pause bar that becomes a tick.</h2><p class="lead" style="margin-top:12px">The left bar holds still. The right bar runs down, then signs off. Read it as "paused until signed."</p></div></header>
+
+      <div class="logo-hero">
+        <div class="tile" style="background:var(--surface)" data-od-id="logo-construction">
+          <div class="construct">
+            <svg viewBox="0 0 64 64" aria-label="Mark construction on a 64-unit grid">
+              <defs><pattern id="g" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M4 0H0V4" fill="none" stroke="var(--border)" stroke-width=".25"/></pattern></defs>
+              <rect width="64" height="64" fill="url(#g)"/>
+              <rect width="64" height="64" rx="16" fill="var(--ink)" opacity=".92"/>
+              <rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-fg)"/>
+              <path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--accent)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+              <g fill="none" stroke="var(--brake)" stroke-width=".35" stroke-dasharray="1 1">
+                <path d="M0 17H64M0 47H64M17 0V64M26 0V64M34 0V64M54 0V64"/>
+                <circle cx="49.5" cy="31" r="4.5"/>
+              </g>
+            </svg>
+          </div>
+          <span class="cap">64-unit grid · tile radius 16 (25%) · bar 9 × 30 · stroke 9, round caps</span>
+        </div>
+        <div class="tile on-ink" data-od-id="logo-primary">
+          <img src="assets/logo/countersign-lockup-paper.svg" alt="Countersign logo lockup on ink" width="351" height="64" style="width:min(360px,85%);height:auto" />
+          <span class="cap">Primary lockup · on ink</span>
+        </div>
+      </div>
+
+      <div class="story">
+        <div class="tile" style="background:var(--surface)" data-od-id="logo-mark-ink">
+          <svg viewBox="0 0 64 64" aria-label="Ink tile mark"><rect width="64" height="64" rx="16" fill="var(--ink)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-fg)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--accent)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="cap">Ink tile · default on paper</span>
+        </div>
+        <div class="tile on-ink" data-od-id="logo-mark-lime">
+          <svg viewBox="0 0 64 64" aria-label="Lime tile mark"><rect width="64" height="64" rx="16" fill="var(--accent)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--ink)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="cap">Lime tile · on ink, app icon, avatar</span>
+        </div>
+        <div class="tile" style="background:var(--surface)" data-od-id="logo-mark-mono">
+          <svg viewBox="0 0 64 64" aria-label="Single-colour mark"><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--ink)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="cap">Mono · fax, emboss, one-colour print</span>
+        </div>
+      </div>
+
+      <div class="lockups">
+        <div class="tile" style="background:var(--bg)" data-od-id="lockup-light"><img src="assets/logo/countersign-lockup-ink.svg" alt="Countersign lockup on paper" width="351" height="64" /><span class="cap">Lockup · on paper</span></div>
+        <div class="tile" style="background:var(--surface)" data-od-id="lockup-wordmark"><img src="assets/logo/countersign-wordmark.svg" alt="Countersign wordmark" width="5052" height="1040" style="width:min(300px,75%)" /><span class="cap">Wordmark only · Bricolage Grotesque 720, −2.5% tracking, outlined</span></div>
+      </div>
+
+      <div class="grid-2" style="margin-top:48px">
+        <div class="stack">
+          <h3 class="h3">Clear space &amp; minimum size</h3>
+          <p class="muted" style="font-size:15px">Keep clear space equal to the bar width (9/64 of the tile, or "one bar") on every side. Don't use the lockup below 96px wide, or the mark below 16px. Below 24px, drop the tile corner radius to 4px so the tick stays legible.</p>
+          <div class="sizes" data-od-id="logo-sizes">
+            <figure><svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--ink)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-fg)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--accent)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="meta">64</span></figure>
+            <figure><svg viewBox="0 0 64 64" width="32" height="32" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--ink)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-fg)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--accent)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="meta">32</span></figure>
+            <figure><svg viewBox="0 0 64 64" width="16" height="16" aria-hidden="true"><rect width="64" height="64" rx="8" fill="var(--ink)"/><rect x="15" y="15" width="11" height="34" rx="5.5" fill="var(--ink-fg)"/><path d="M38.5 20V43L51 31" fill="none" stroke="var(--accent)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="meta">16 · heavier</span></figure>
+          </div>
+        </div>
+        <div class="stack">
+          <h3 class="h3">Name in text</h3>
+          <p class="muted" style="font-size:15px">In running text, write <b style="color:var(--fg)">Countersign</b> with a capital C. The logo is always lowercase. The verb belongs in product copy: "Countersign &amp; queue", "Countersigned by Amina R." Never write "CounterSign" or "Counter-sign", and never put "AI" in front of the name.</p>
+        </div>
+      </div>
+
+      <h3 class="h3" style="margin:56px 0 16px">Misuse</h3>
+      <div class="misuse" data-od-id="logo-misuse">
+        <figure><div class="tile" style="background:var(--surface)"><svg viewBox="0 0 64 64" width="72" style="transform:rotate(-14deg)" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--ink)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-fg)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--accent)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg></div><figcaption><span class="dont">✕ Don't</span>Rotate or tilt the mark</figcaption></figure>
+        <figure><div class="tile" style="background:var(--surface)"><svg viewBox="0 0 64 64" width="72" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--run)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-fg)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--hold)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg></div><figcaption><span class="dont">✕ Don't</span>Recolour it outside ink / paper / lime</figcaption></figure>
+        <figure><div class="tile" style="background:var(--surface)"><svg viewBox="0 0 64 64" width="72" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--ink)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-fg)"/><rect x="34" y="17" width="9" height="30" rx="4.5" fill="var(--accent)"/></svg></div><figcaption><span class="dont">✕ Don't</span>Drop the tick. Two bars is just "pause".</figcaption></figure>
+        <figure><div class="tile" style="background:var(--accent)"><svg viewBox="0 0 64 64" width="72" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--accent)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--ink)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg></div><figcaption><span class="dont">✕ Don't</span>Put the lime tile on a lime field</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 COLOUR -->
+  <section class="doc-sec" id="colour" data-od-id="sec-colour">
+    <div class="container">
+      <header><span class="num-tag">02 — Colour</span><div><h2 class="h2">Paper, ink, and one signal.</h2><p class="lead" style="margin-top:12px">Lime means <em>signed</em> or <em>sign here</em>, and nothing else. If a screen has nothing to sign, it probably has no lime.</p></div></header>
+
+      <div class="ratio" aria-label="Colour proportion" data-od-id="colour-ratio">
+        <div style="flex:60;background:var(--bg);color:var(--muted)">Paper 60%</div>
+        <div style="flex:24;background:var(--ink);color:var(--ink-muted)">Ink 24%</div>
+        <div style="flex:10;background:var(--surface);color:var(--muted);border-left:1px solid var(--border)">Sheet 10%</div>
+        <div style="flex:4;background:var(--accent);color:var(--ink)">Lime</div>
+        <div style="flex:2;background:var(--hold)"></div>
+      </div>
+      <p class="meta">Proportion target for any screen, page or post. Status colours make up the last 2–4% and only where there's a status.</p>
+
+      <div class="swatches">
+        <div class="sw" data-od-id="swatch-ink"><div class="chipc" style="background:var(--ink);color:var(--ink-fg)">Notary ink <small>14.9:1 vs lime</small></div><div class="info"><b>--ink</b><p class="spec">oklch(0.20 0.030 262) · <b>#0e1624</b><br>Sidebar, hero, primary buttons, logo tile</p></div></div>
+        <div class="sw" data-od-id="swatch-paper"><div class="chipc" style="background:var(--bg);color:var(--fg)">Docket paper <small>16:1 vs ink</small></div><div class="info"><b>--bg · --surface</b><p class="spec">oklch(0.975 0.004 255) · <b>#f5f7f9</b><br>oklch(0.995 0.002 255) · <b>#fcfdff</b> (sheet)</p></div></div>
+        <div class="sw" data-od-id="swatch-lime"><div class="chipc" style="background:var(--accent);color:var(--ink)">Signal lime <small>ink text only</small></div><div class="info"><b>--accent</b><p class="spec">oklch(0.92 0.20 124) · <b>#c9fa4d</b><br>Sign action, countersigned stamp, highlighter, logo tick</p></div></div>
+        <div class="sw"><div class="chipc" style="background:var(--surface);color:var(--muted);border-bottom:1px solid var(--border)">Graphite <small>5.6:1 on paper</small></div><div class="info"><b>--muted</b><p class="spec">oklch(0.50 0.022 262) · <b>#5c6470</b><br>Secondary text, captions, table headers</p></div></div>
+        <div class="sw"><div class="chipc" style="background:var(--surface);color:var(--fg);border-bottom:1px solid var(--border)"><span style="border-bottom:3px solid var(--border);padding-bottom:4px">Rule</span><small>hairline</small></div><div class="info"><b>--border</b><p class="spec">oklch(0.90 0.008 262) · <b>#dbdee3</b><br>Dividers and panel outlines. Structure comes from rules, not shadows.</p></div></div>
+        <div class="sw"><div class="chipc" style="background:var(--surface);color:var(--accent-text);border-bottom:1px solid var(--border)">Moss <small>5.6:1 on sheet</small></div><div class="info"><b>--accent-text</b><p class="spec">oklch(0.50 0.13 132) · <b>#467212</b><br>Only when lime has to be read as text on paper (e.g. "signed" counts)</p></div></div>
+      </div>
+
+      <h3 class="h3" style="margin:48px 0 4px">Status is semantic</h3>
+      <p class="muted" style="font-size:15px">Five states cover the whole lifecycle. Each one has a fixed colour, a soft fill and a stamp glyph. Don't use them as decoration.</p>
+      <div class="status-row" data-od-id="status-colours">
+        <div class="st"><div class="bar" style="background:var(--signed)"></div><span class="stamp stamp-signed">Signed</span><span class="spec">oklch(0.53 0.12 155)<br>Approved, executed, passed</span></div>
+        <div class="st"><div class="bar" style="background:var(--hold)"></div><span class="stamp stamp-hold">Hold</span><span class="spec">oklch(0.78 0.15 78)<br>Awaiting approval / budget decision</span></div>
+        <div class="st"><div class="bar" style="background:var(--brake)"></div><span class="stamp stamp-brake">Brake</span><span class="spec">oklch(0.57 0.20 27)<br>Failed, blocked, emergency</span></div>
+        <div class="st"><div class="bar" style="background:var(--run)"></div><span class="stamp stamp-run">Running</span><span class="spec">oklch(0.53 0.14 262)<br>Queued, researching, live audit</span></div>
+        <div class="st"><div class="bar" style="background:var(--paused)"></div><span class="stamp stamp-paused">Paused</span><span class="spec">oklch(0.54 0.03 262)<br>Published paused, shadow mode</span></div>
+      </div>
+
+      <div class="grid-2" style="margin-top:40px;align-items:end">
+        <div class="stack"><h3 class="h3">Data series</h3><p class="muted" style="font-size:15px">Charts use filled marks in this order: ink, lime, channel blue, amber, orchid. Use at most five series. Past five, group the rest into "Other".</p></div>
+        <div class="series" aria-label="Data series order" data-od-id="data-series">
+          <i style="height:88%;background:var(--series-1)"></i><i style="height:70%;background:var(--series-2)"></i><i style="height:56%;background:var(--series-3)"></i><i style="height:40%;background:var(--series-4)"></i><i style="height:28%;background:var(--series-5)"></i>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 TYPE -->
+  <section class="doc-sec" id="type" data-od-id="sec-type">
+    <div class="container">
+      <header><span class="num-tag">03 — Typography</span><div><h2 class="h2">A loud headline, a quiet ledger.</h2><p class="lead" style="margin-top:12px">Bricolage Grotesque brings the character: ink traps and a slightly squeezed, signed-off feel. IBM Plex does the work, and it's already in the codebase.</p></div></header>
+      <div class="specimen">
+        <div class="spec-card" data-od-id="type-display"><span class="eyebrow">Display</span><span class="big" style="font-family:var(--font-display);font-weight:750">Aa</span><div><b style="font-family:var(--font-display);font-size:22px;letter-spacing:-0.02em">Bricolage Grotesque</b><p class="spec">500–800 · opsz 12–96 · tracking −2.5% to −3.5%<br>Headlines, big numbers, wordmark, dialog titles</p></div></div>
+        <div class="spec-card" data-od-id="type-body"><span class="eyebrow">Body &amp; UI</span><span class="big" style="font-weight:500">Aa</span><div><b style="font-size:20px">IBM Plex Sans</b><p class="spec">400 · 500 · 600 · tracking 0<br>Everything you read or click in the app</p></div></div>
+        <div class="spec-card" data-od-id="type-mono"><span class="eyebrow">Evidence</span><span class="big mono" style="font-size:76px">Aa</span><div><b class="mono" style="font-size:18px">IBM Plex Mono</b><p class="spec">400 · 500<br>Customer IDs, URLs, timestamps, stamps, evidence lines, eyebrows</p></div></div>
+      </div>
+
+      <div style="margin-top:40px" data-od-id="type-scale">
+        <div class="scale-row"><span>Hero · 48–92</span><span class="display" style="font-size:clamp(36px,5vw,64px)">Signed, then shipped.</span><span>Bricolage 750 / 0.98</span></div>
+        <div class="scale-row"><span>H2 · 30–44</span><span class="h2">The four gates</span><span>Bricolage 700 / 1.08</span></div>
+        <div class="scale-row"><span>App title · 26</span><span style="font-family:var(--font-display);font-weight:700;font-size:26px;letter-spacing:-0.025em">Approvals</span><span>Bricolage 700 / 1.15</span></div>
+        <div class="scale-row"><span>Section · 16</span><span style="font-size:16px;font-weight:600">Independent challenger</span><span>Plex Sans 600</span></div>
+        <div class="scale-row"><span>Body · 14</span><span style="font-size:14px">Budget is below the floor for the selected keywords in Leeds. Raise it, or narrow the radius.</span><span>Plex Sans 400 / 1.5</span></div>
+        <div class="scale-row"><span>Mono · 12</span><span class="mono" style="font-size:12px">customer 482-119-0371 · 2026-11-13 09:42 UTC</span><span>Plex Mono 400</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 VOICE -->
+  <section class="doc-sec" id="voice" data-od-id="sec-voice">
+    <div class="container">
+      <header><span class="num-tag">04 — Voice</span><div><h2 class="h2">Speak like the person who signs.</h2><p class="lead" style="margin-top:12px">Calm, exact and accountable. We name the source, the risk and the next step. We don't hype the AI.</p></div></header>
+      <div class="principles">
+        <div><h3 class="h3">Cite, don't claim</h3><p>Every figure names where it came from. If we couldn't verify it, we say so.</p></div>
+        <div><h3 class="h3">Say what won't happen</h3><p>Safety copy is specific: "created paused", not "safe and secure".</p></div>
+        <div><h3 class="h3">Verbs on buttons</h3><p>Countersign, Request changes, Run emergency check. Never "Submit" or "OK".</p></div>
+        <div><h3 class="h3">No AI theatre</h3><p>No sparkles, no "magic" and no "supercharge". The agent drafts, and a person decides.</p></div>
+      </div>
+      <div class="voice">
+        <div class="vpair" data-od-id="voice-pair-1"><div><span class="dont">✕ Not this</span>"Our AI magically optimizes your campaigns 24/7!"</div><div><span class="do">✓ This</span>"The agent drafts the change. You countersign it. It goes live paused."</div></div>
+        <div class="vpair" data-od-id="voice-pair-2"><div><span class="dont">✕ Not this</span>"Oops! Something went wrong."</div><div><span class="do">✓ This</span>"Google Ads isn't connected yet. Connect it in Integrations to read live spend."</div></div>
+        <div class="vpair" data-od-id="voice-pair-3"><div><span class="dont">✕ Not this</span>"Approve"</div><div><span class="do">✓ This</span>"Countersign &amp; queue (paused)"</div></div>
+        <div class="vpair" data-od-id="voice-pair-4"><div><span class="dont">✕ Not this</span>"Huge opportunity in your market!"</div><div><span class="do">✓ This</span>"14 competitors found within 5 km. Based on: Places search, 13 Nov."</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 ICONS -->
+  <section class="doc-sec" id="icons" data-od-id="sec-icons">
+    <div class="container">
+      <header><span class="num-tag">05 — Iconography &amp; imagery</span><div><h2 class="h2">Monoline, 1.6 stroke, square ends.</h2><p class="lead" style="margin-top:12px">Icons are drawn on a 24px grid with 1.6px strokes and square joins, like the stamp. Use them in navigation and actions only, never as decoration next to headings. For imagery, use real product UI and real data. No stock people, no illustrated robots.</p></div></header>
+      <div class="icons" data-od-id="icon-set">
+        <figure><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"><path d="M8 5v14M16 5v9l4-4"/></svg><figcaption>agent</figcaption></figure>
+        <figure><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"><path d="M5 12l4 4 10-10"/><path d="M4 20h16"/></svg><figcaption>approve</figcaption></figure>
+        <figure><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><figcaption>research</figcaption></figure>
+        <figure><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"><path d="M4 19h16M7 15V9M12 15V5M17 15v-4"/></svg><figcaption>reports</figcaption></figure>
+        <figure><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"><path d="M9 6v12M15 6v12"/></svg><figcaption>paused</figcaption></figure>
+        <figure><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"><circle cx="12" cy="12" r="8"/><path d="M8 12h8"/></svg><figcaption>brake</figcaption></figure>
+        <figure><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg><figcaption>admin</figcaption></figure>
+        <figure><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"><circle cx="9" cy="9" r="3"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5M16 6a3 3 0 010 6M21 19c0-2-1-4-3-4.6"/></svg><figcaption>users</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- 06 FILES -->
+  <section class="doc-sec" id="files" data-od-id="sec-files">
+    <div class="container">
+      <header><span class="num-tag">06 — Files</span><div><h2 class="h2">Assets in this kit</h2></div></header>
+      <div class="files">
+        <a class="file" href="assets/logo/countersign-mark.svg" data-od-id="file-mark"><img src="assets/logo/countersign-mark.svg" alt="" width="64" height="64"><span><b>Mark · ink tile</b><span class="meta">countersign-mark.svg</span></span></a>
+        <a class="file" href="assets/logo/countersign-mark-lime.svg" data-od-id="file-mark-lime"><img src="assets/logo/countersign-mark-lime.svg" alt="" width="64" height="64"><span><b>Mark · lime tile</b><span class="meta">countersign-mark-lime.svg</span></span></a>
+        <a class="file" href="assets/logo/countersign-mark-mono-ink.svg" data-od-id="file-mark-mono"><img src="assets/logo/countersign-mark-mono-ink.svg" alt="" width="64" height="64"><span><b>Mark · mono</b><span class="meta">-mono-ink / -mono-paper.svg</span></span></a>
+        <a class="file" href="assets/logo/countersign-lockup-ink.svg" data-od-id="file-lockup"><img src="assets/logo/countersign-mark.svg" alt="" width="64" height="64"><span><b>Lockup · light / dark</b><span class="meta">countersign-lockup-ink / -paper.svg</span></span></a>
+        <a class="file" href="tokens/tailwind.countersign.js" data-od-id="file-tailwind"><img src="assets/logo/countersign-mark-mono-ink.svg" alt="" width="64" height="64"><span><b>Tailwind preset</b><span class="meta">tokens/tailwind.countersign.js</span></span></a>
+        <a class="file" href="brand-spec.md" data-od-id="file-spec"><img src="assets/logo/countersign-mark-mono-ink.svg" alt="" width="64" height="64"><span><b>Brand spec</b><span class="meta">brand-spec.md · tokens.json</span></span></a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="pagefoot" data-od-id="footer"><div class="container row-between"><span>Countersign brand guidelines · v1.0 · Dec 2026</span><span class="meta">Fonts: Bricolage Grotesque, IBM Plex (SIL OFL)</span></div></footer>
+</body>
+</html>

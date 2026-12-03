@@ -1,16 +1,24 @@
+/* Countersign brand fonts (self-hosted, SIL OFL) — docs/brand/assets/fonts */
+@font-face { font-family: "Bricolage Grotesque"; src: url("/fonts/bricolage-grotesque-500-800.woff2") format("woff2"); font-weight: 500 800; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url("/fonts/ibm-plex-sans-var.woff2") format("woff2"); font-weight: 400 600; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("/fonts/ibm-plex-mono-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("/fonts/ibm-plex-mono-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   html { -webkit-text-size-adjust: 100%; text-rendering: optimizeLegibility; }
-  body { @apply bg-canvas text-[13px] leading-5 text-slate-900 antialiased; }
+  body { @apply bg-paper font-sans text-[14px] leading-5 text-fg antialiased; }
   h1, h2, h3, h4 { text-wrap: balance; }
+  .font-display { font-weight: 700; letter-spacing: -0.025em; }
   /* numbers line up in tables and stats */
   table, .tabular { font-variant-numeric: tabular-nums; }
   /* one visible, consistent keyboard focus everywhere */
-  :focus-visible { @apply outline-none ring-2 ring-brand-500 ring-offset-1 ring-offset-white; }
-  ::selection { @apply bg-brand-100 text-slate-900; }
+  :focus-visible { outline: 2px solid theme("colors.fg"); outline-offset: 2px; }
+  .on-ink :focus-visible, .on-ink:focus-visible { outline-color: theme("colors.sign.DEFAULT"); }
+  ::selection { @apply bg-sign/40 text-fg; }
   a { text-underline-offset: 2px; }
   details > summary { list-style: none; }
   details > summary::-webkit-details-marker { display: none; }
@@ -25,6 +33,14 @@
   .prose-read { @apply max-w-read text-sm leading-6 text-slate-700; }
   .prose-read ul { @apply list-disc space-y-1 pl-5; }
   .prose-read ol { @apply list-decimal space-y-1 pl-5; }
+  /* Countersign primitives (docs/brand/assets/countersign.css) */
+  .eyebrow { @apply font-mono text-xs font-medium uppercase tracking-[0.06em] text-muted; }
+  .meta { @apply font-mono text-xs text-muted; }
+  .num { @apply font-mono; font-variant-numeric: tabular-nums; }
+  .on-ink { @apply bg-ink text-ink-fg; }
+  /* the one flourish: a lime highlighter behind ONE key phrase per view */
+  .mark-sign { background: linear-gradient(transparent 12%, theme("colors.sign.DEFAULT") 12%, theme("colors.sign.DEFAULT") 88%, transparent 88%);
+    color: theme("colors.ink.DEFAULT"); padding: 0 .12em; margin: 0 -.04em; border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
   .skeleton { background: linear-gradient(90deg, theme("colors.slate.100") 0%, theme("colors.slate.50") 50%, theme("colors.slate.100") 100%); background-size: 200% 100%; @apply animate-shimmer rounded; }
 }
 

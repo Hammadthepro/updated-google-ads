@@ -71,8 +71,8 @@ export function SceneSvg({ graph, focus, onFocus }: { graph: SceneGraph; focus: 
     <svg viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`} className="absolute inset-0 h-full w-full" preserveAspectRatio="xMidYMid meet" aria-hidden onMouseLeave={() => onFocus(null)}>
       {graph.islands.map((i) => (
         <g key={i.id}>
-          <ellipse cx={i.x} cy={0} rx={i.w / 2} ry={i.d * 0.28} fill="#13202b" stroke={i.state === "running" ? C.working : i.state === "done" ? "#7fae95" : i.state === "failed" ? C.failed : C.gridStrong} strokeWidth={0.25 * u} opacity={i.state === "waiting" ? 0.6 : 1} />
-          <text x={i.x} y={i.d * 0.28 + 3.2 * u} textAnchor="middle" fontSize={2.4 * u} fill="#dce1e4">{i.label}</text>
+          <ellipse cx={i.x} cy={0} rx={i.w / 2} ry={i.d * 0.28} fill="#142033" stroke={i.state === "running" ? C.working : i.state === "done" ? "#5fb08a" : i.state === "failed" ? C.failed : C.gridStrong} strokeWidth={0.25 * u} opacity={i.state === "waiting" ? 0.6 : 1} />
+          <text x={i.x} y={i.d * 0.28 + 3.2 * u} textAnchor="middle" fontSize={2.4 * u} fill="#e3e7ec">{i.label}</text>
           <text x={i.x} y={i.d * 0.28 + 5.6 * u} textAnchor="middle" fontSize={1.9 * u} fill={C.host}>{i.state === "running" ? "researching" : i.state === "waiting" ? "not started" : i.state}</text>
         </g>))}
       {graph.rings.map((g, i) => <g key={i} opacity={g.dim ? 0.35 : 1}><ellipse cx={g.x} cy={g.z * 0.55} rx={g.r} ry={g.r * 0.55} fill="none" stroke={C.gridStrong} strokeWidth={0.2 * u} strokeDasharray={`${u} ${0.8 * u}`} />
@@ -91,7 +91,7 @@ export function SceneSvg({ graph, focus, onFocus }: { graph: SceneGraph; focus: 
             <circle cx={x} cy={y} r={r(n)} fill={nodeColor(n)} />
             {n.id === focus && <circle cx={x} cy={y} r={r(n) + 0.9 * u} fill="none" stroke="#fff" strokeWidth={0.3 * u} />}
             {n.hub && <text x={x} y={y - r(n) - 1.4 * u} textAnchor="middle" fontSize={2.3 * u} fontWeight={500} fill="#fff">{clip(n.label, 30)}</text>}
-            {named.has(n.id) && n.id !== focus && <text x={x} y={y + r(n) + 2.6 * u} textAnchor="middle" fontSize={1.9 * u} fill="#bcc5cb">{clip(n.label, 26)}</text>}
+            {named.has(n.id) && n.id !== focus && <text x={x} y={y + r(n) + 2.6 * u} textAnchor="middle" fontSize={1.9 * u} fill="#b5bdc9">{clip(n.label, 26)}</text>}
           </g>);
       })}
       {f && (() => { const [x, y] = P(f.x, f.y + lift(f), f.z); const t = clip(f.label, 44); const w = Math.max(t.length * 1.15 * u + 3 * u, 12 * u);
@@ -120,7 +120,7 @@ export function ResearchScene({ kind, model, stages, live, focus, onFocus, class
   const summary = `${SCENE_TITLE[kind]}: ${counts.map((c) => `${c.value} ${c.label}`).join(", ")}.`;
   return (
     <div className={cx("relative overflow-hidden rounded-lg bg-ink text-slate-200", className)} role="img" aria-label={summary}>
-      <div className="absolute inset-0" style={{ background: "radial-gradient(120% 90% at 50% 35%, #142330 0%, #0e1720 70%)" }} aria-hidden />
+      <div className="absolute inset-0" style={{ background: "#0e1624" }} aria-hidden />
       {use3d ? (
         // a 3D chunk that cannot load (stale deployment, expired port login) or a WebGL failure falls back to the 2D map, never a white page
         <ErrorBoundary label="3D visualization" onError={() => setGl(false)} fallback={() => <SceneSvg graph={graph} focus={focus} onFocus={onFocus} />}>
@@ -134,8 +134,8 @@ export function ResearchScene({ kind, model, stages, live, focus, onFocus, class
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-[13px] font-semibold text-white">
             {SCENE_TITLE[kind]}
-            {fixture && <span className="rounded bg-plum-500/30 px-1.5 py-px text-2xs font-medium text-plum-50">Test fixture — not real businesses</span>}
-            {live && queued && <span className="rounded bg-white/10 px-1.5 py-px text-2xs font-medium text-slate-300">waiting to start</span>}
+            {fixture && <span className="rounded bg-series-5/30 px-1.5 py-px text-2xs font-medium text-sheet">Test fixture — not real businesses</span>}
+            {live && queued && <span className="rounded bg-white/10 px-1.5 py-px text-2xs font-medium text-ink-muted">waiting to start</span>}
             {live && !queued && <span className="inline-flex items-center gap-1.5 rounded bg-brand-500/20 px-1.5 py-px text-2xs font-medium text-brand-200"><span className="h-1.5 w-1.5 rounded-full bg-brand-300 motion-safe:animate-pulse" />live</span>}
           </div>
           <p className="mt-0.5 hidden max-w-sm text-xs leading-4 text-ink-muted sm:block">{SCENE_HINT[kind]}</p>

@@ -24,18 +24,18 @@ export function AccountBinding({ task }: { task: any }) {
   if (!b || !task.approval_id || b.approval_status === "EXECUTED") return null;
   const bound = b.approval_customer_id;
   const ok = b.status === "linked" && bound === b.customer_id;
-  const tone = ok ? "border-emerald-200" : b.rebind_available || b.choice_needed ? "border-amber-300" : "border-slate-200";
+  const tone = ok ? "border-signed/30" : b.rebind_available || b.choice_needed ? "border-hold/40" : "border-rule";
   return (
-    <section aria-label="Google Ads account binding" className={`rounded-lg border bg-white ${tone}`}>
+    <section aria-label="Google Ads account binding" className={`rounded-lg border bg-sheet ${tone}`}>
       <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-3.5">
         <div className="min-w-0 space-y-1">
-          <h2 className="flex flex-wrap items-center gap-2 text-[13px] font-semibold text-slate-900">
+          <h2 className="flex flex-wrap items-center gap-2 text-[13px] font-semibold text-fg">
             Deployment account
             {ok ? <Badge tone="green">bound to {fmt(bound)}</Badge>
               : bound ? <Badge tone="amber">bound to {fmt(bound)}, client now links {b.customer_display ?? "another account"}</Badge>
               : <Badge tone={b.status === "none" ? "slate" : "amber"}>not bound</Badge>}
           </h2>
-          <p className="text-xs text-slate-600">
+          <p className="text-xs text-muted">
             {b.rebind_available
               ? `This approval was prepared ${bound ? `for ${fmt(bound)}` : "before an account was linked"}. ${b.customer_display} is now linked to the client. Binding prepares a new version for ${b.customer_display} from the stored plan; it must be approved again. Nothing is sent to Google Ads.`
               : b.message}
@@ -48,12 +48,12 @@ export function AccountBinding({ task }: { task: any }) {
         {b.status === "none" && can("clients.edit") && <Link to="/accounts"><Button>Link an account →</Button></Link>}
       </div>
       {b.choice_needed && can("tasks.run") && (
-        <fieldset className="space-y-1.5 border-t border-slate-100 px-5 py-3 text-[13px]">
+        <fieldset className="space-y-1.5 border-t border-rule px-5 py-3 text-[13px]">
           <legend className="sr-only">Choose the deployment account</legend>
           {(b.candidates ?? []).map((c) => (
             <label key={c.id} className="flex items-center gap-2">
               <input type="radio" name={`acct-${task.id}`} value={c.id} checked={pick === c.id} onChange={() => setPick(c.id)} />
-              <span className="font-mono text-xs">{c.display}</span>{c.name && <span className="text-slate-600">{c.name}</span>}
+              <span className="font-mono text-xs">{c.display}</span>{c.name && <span className="text-muted">{c.name}</span>}
             </label>))}
           <Button variant="primary" size="sm" disabled={!pick || bind.isPending} onClick={() => bind.mutate(pick)}>Bind to the chosen account</Button>
         </fieldset>)}

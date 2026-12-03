@@ -7,8 +7,9 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { DraftSceneModel, PhaseState } from "./draftScene";
 
-const COL = { bg: "#0b131b", grid: "#16222d", main: "#3fb5c4", chal: "#b48cc8", done: "#7fc8a9", run: "#3fb5c4", fail: "#ef6461", wait: "#2a3a47",
-  skip: "#d9a441", tower: "#a9d2d8", towerWriting: "#3fb5c4", towerPlanned: "#33505f", ad: "#f2f3f1", concern: "#ef6461", high: "#ff4d4a" };
+// Countersign palette on ink: series-3 blue / series-5 magenta for the two AIs, status colours for state; no lime (lime means signed).
+const COL = { bg: "#0e1624", grid: "#1b2638", main: "#4a9bd0", chal: "#c27aae", done: "#4fae7e", run: "#4a9bd0", fail: "#e0574a", wait: "#2b3649",
+  skip: "#e0a83a", tower: "#a9bdd1", towerWriting: "#4a9bd0", towerPlanned: "#34435a", ad: "#f5f7f9", concern: "#e0574a", high: "#e0574a" };
 const stateCol = (s: PhaseState) => (s === "done" ? COL.done : s === "running" ? COL.run : s === "failed" ? COL.fail : s === "skipped" ? COL.skip : COL.wait);
 
 type Props = { model: DraftSceneModel; live: boolean; reduced: boolean; onFail: () => void };
@@ -39,7 +40,7 @@ export default function DraftScene3D({ model, live, reduced, onFail }: Props) {
     controls.touches = { ONE: null as unknown as THREE.TOUCH, TWO: THREE.TOUCH.DOLLY_ROTATE };
     controls.target.set(0, 0.8, 0);
 
-    scene.add(new THREE.HemisphereLight("#cfe3e6", "#071016", 0.9));
+    scene.add(new THREE.HemisphereLight("#d5e0ec", "#070c14", 0.9));
     const key = new THREE.DirectionalLight("#ffffff", 1.5); key.position.set(5, 11, 7); scene.add(key);
     const rim = new THREE.PointLight(COL.chal, 0, 14); rim.position.set(5.2, 2.2, -1); scene.add(rim);
     const coreLight = new THREE.PointLight(COL.main, 0, 14); coreLight.position.set(-5.2, 2.2, -1); scene.add(coreLight);

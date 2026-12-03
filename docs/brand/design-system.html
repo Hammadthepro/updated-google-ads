@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Design system · Countersign</title>
+<link rel="icon" href="favicon.svg" />
+<link rel="stylesheet" href="assets/countersign.css" />
+<style>
+  .ds-hero { padding-block: 72px 56px; }
+  .ds-hero .h1 { max-width: 18ch; margin-top: 16px; }
+  .ds-hero .lead { margin-top: 16px; }
+  .princ { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 24px; margin-top: 48px; }
+  .princ div { border-top: 1px solid var(--fg); padding-top: 14px; }
+  .princ b { font-size: 15px; display: block; margin-bottom: 4px; }
+  .princ p { font-size: 14px; color: var(--muted); }
+  .demo { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel); padding: 24px; }
+  .demo + .demo { margin-top: 16px; }
+  .demo-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .demo-label { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-bottom: 12px; display: block; letter-spacing: .04em; text-transform: uppercase; }
+  .state-grid { display: grid; grid-template-columns: 140px repeat(5, minmax(0,1fr)); gap: 12px; align-items: center; }
+  .state-grid .h { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+  .force-hover.btn-primary { background: var(--ink-3); border-color: var(--ink-3); }
+  .force-hover.btn-sign { background: var(--accent-hover); }
+  .force-hover.btn-secondary { background: var(--subtle); border-color: var(--subtle-2); }
+  .force-hover.btn-ghost { background: var(--subtle); }
+  .force-hover.btn-danger { background: var(--brake-hover); border-color: var(--brake-hover); }
+  .force-focus { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .force-active { transform: translateY(1px); }
+  .tok-table td:first-child { font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
+  .tok-sw { width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--border); }
+  .space-bar { height: 12px; background: var(--ink); border-radius: 2px; }
+  .radius-demo { display: flex; gap: 16px; flex-wrap: wrap; }
+  .radius-demo div { width: 96px; height: 72px; border: 1.5px solid var(--fg); background: var(--surface); display: flex; align-items: flex-end; padding: 8px; font-family: var(--font-mono); font-size: 11px; }
+  .anatomy { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+  .anatomy ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 12px; font-size: 14px; }
+  .anatomy ol b { display: block; }
+  .diff { font-family: var(--font-mono); font-size: 12px; line-height: 1.7; background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-ctrl); padding: 10px 12px; overflow-x: auto; }
+  .diff .add { color: var(--signed); } .diff .del { color: var(--brake); }
+  .matrix td, .matrix th { text-align: center; }
+  .matrix td:first-child, .matrix th:first-child { text-align: left; }
+  .yes { color: var(--signed); font-weight: 600; } .no { color: var(--muted); }
+  .mini-shell { display: grid; grid-template-columns: 180px minmax(0,1fr); border: 1px solid var(--border); border-radius: var(--r-panel); overflow: hidden; height: 300px; }
+  .mini-shell .sidebar { position: static; height: auto; padding: 12px 8px; gap: 12px; }
+  .mini-shell .nav-link { height: 30px; font-size: 12.5px; }
+  .mini-shell .topbar { position: static; height: 48px; padding: 0 16px; }
+  @media (max-width: 920px) { .princ, .anatomy { grid-template-columns: 1fr; } .state-grid { grid-template-columns: 1fr 1fr; } .mini-shell { grid-template-columns: 1fr; height: auto; } .mini-shell .sidebar { display: none; } }
+  .scroll-x { overflow-x: auto; }
+</style>
+</head>
+<body>
+<header class="docnav" data-od-id="docnav">
+  <div class="container docnav-inner">
+    <a class="brand" href="index.html" data-od-id="brand-home">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--ink)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-fg)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--accent)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      countersign
+    </a>
+    <nav aria-label="Kit">
+      <a href="brand-guidelines.html">Brand</a>
+      <a href="design-system.html" aria-current="page">Design system</a>
+      <a href="social-kit.html">Social kit</a>
+      <a href="landing-page.html">Landing</a>
+      <a href="app-approvals.html">App</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="ds-hero" data-od-id="ds-hero">
+    <div class="container">
+      <p class="eyebrow">Design system · v1.0 · for marketing, workspace and platform-admin surfaces</p>
+      <h1 class="h1">One record, four roles, <span class="mark-sign">one signature</span> rule.</h1>
+      <p class="lead">These tokens and components replace "Ink &amp; Petrol" across the app. Every public page, workspace screen and admin view uses them. Source of truth: <span class="mono" style="font-size:15px">assets/countersign.css</span>, mirrored in <span class="mono" style="font-size:15px">tokens/tailwind.countersign.js</span>.</p>
+      <div class="princ">
+        <div><b>Evidence first</b><p>AI output always shows its source. Stored results and recorded events, nothing inferred.</p></div>
+        <div><b>Dense, not cramped</b><p>14px UI on a 4-pt grid. Tables are made of hairlines, not boxes.</p></div>
+        <div><b>States are explicit</b><p>Every status is a stamp from a fixed set of five. Nothing's ambiguous.</p></div>
+        <div><b>Lime is earned</b><p>Lime only shows up where someone can sign, or already has.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TOKENS -->
+  <section class="doc-sec" id="tokens" data-od-id="sec-tokens">
+    <div class="container">
+      <header><span class="num-tag">01 — Tokens</span><div><h2 class="h2">Colour roles</h2><p class="lead" style="margin-top:12px">Use the role, never the value. The hex values are only for tools that can't read OKLCH.</p></div></header>
+      <div class="panel scroll-x">
+        <table class="table tok-table" data-od-id="token-table">
+          <thead><tr><th>Token</th><th></th><th>Value</th><th>Use for</th><th>Never for</th></tr></thead>
+          <tbody>
+            <tr><td>--bg</td><td><div class="tok-sw" style="background:var(--bg)"></div></td><td class="mono">0.975 0.004 255</td><td>Page canvas</td><td>Inputs (use --surface)</td></tr>
+            <tr><td>--surface</td><td><div class="tok-sw" style="background:var(--surface)"></div></td><td class="mono">0.995 0.002 255</td><td>Panels, tables, inputs, dialogs</td><td>Full-page backgrounds</td></tr>
+            <tr><td>--subtle</td><td><div class="tok-sw" style="background:var(--subtle)"></div></td><td class="mono">0.955 0.006 262</td><td>Row hover, chip, ghost hover</td><td>Text containers that need contrast</td></tr>
+            <tr><td>--fg</td><td><div class="tok-sw" style="background:var(--fg)"></div></td><td class="mono">0.22 0.028 262</td><td>Text, focus ring, selected tab</td><td>Large fills (use --ink)</td></tr>
+            <tr><td>--muted</td><td><div class="tok-sw" style="background:var(--muted)"></div></td><td class="mono">0.50 0.022 262</td><td>Secondary text, headers, captions</td><td>Hover state of any text</td></tr>
+            <tr><td>--border</td><td><div class="tok-sw" style="background:var(--border)"></div></td><td class="mono">0.90 0.008 262</td><td>Hairlines, outlines</td><td>Disabled text</td></tr>
+            <tr><td>--ink</td><td><div class="tok-sw" style="background:var(--ink)"></div></td><td class="mono">0.20 0.030 262</td><td>Sidebar, hero, primary button</td><td>Body text on paper (use --fg)</td></tr>
+            <tr><td>--accent</td><td><div class="tok-sw" style="background:var(--accent)"></div></td><td class="mono">0.92 0.20 124</td><td>Sign button, countersigned stamp, highlight</td><td>Links, text, charts on paper, decoration</td></tr>
+            <tr><td>--accent-text</td><td><div class="tok-sw" style="background:var(--accent-text)"></div></td><td class="mono">0.50 0.13 132</td><td>Lime meaning as text on light</td><td>Buttons</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-3" style="margin-top:48px">
+        <div class="stack" data-od-id="tokens-space">
+          <h3 class="h3">Spacing · 4-pt</h3>
+          <div class="stack" style="gap:8px">
+            <div class="row" style="gap:12px"><span class="meta" style="width:56px">s-1 4</span><div class="space-bar" style="width:4px"></div></div>
+            <div class="row" style="gap:12px"><span class="meta" style="width:56px">s-2 8</span><div class="space-bar" style="width:8px"></div></div>
+            <div class="row" style="gap:12px"><span class="meta" style="width:56px">s-3 12</span><div class="space-bar" style="width:12px"></div></div>
+            <div class="row" style="gap:12px"><span class="meta" style="width:56px">s-4 16</span><div class="space-bar" style="width:16px"></div></div>
+            <div class="row" style="gap:12px"><span class="meta" style="width:56px">s-6 24</span><div class="space-bar" style="width:24px"></div></div>
+            <div class="row" style="gap:12px"><span class="meta" style="width:56px">s-8 32</span><div class="space-bar" style="width:32px"></div></div>
+            <div class="row" style="gap:12px"><span class="meta" style="width:56px">s-14 56</span><div class="space-bar" style="width:56px"></div></div>
+            <div class="row" style="gap:12px"><span class="meta" style="width:56px">s-24 96</span><div class="space-bar" style="width:96px"></div></div>
+          </div>
+          <p class="spec">Panel padding <b>24</b> · row padding <b>12×14</b> · page gutter <b>24</b> app / <b>32</b> marketing</p>
+        </div>
+        <div class="stack" data-od-id="tokens-radius">
+          <h3 class="h3">Shape · docket corners</h3>
+          <div class="radius-demo">
+            <div style="border-radius:var(--r-stamp)">stamp 4</div>
+            <div style="border-radius:var(--r-ctrl)">ctrl 8</div>
+            <div style="border-radius:var(--r-panel)">panel 12</div>
+          </div>
+          <p class="spec">Radius follows hierarchy. Pills (999) are only for chips and the write-safety pill. The 25% radius belongs to the logo tile and nothing else.</p>
+        </div>
+        <div class="stack" data-od-id="tokens-elevation">
+          <h3 class="h3">Elevation</h3>
+          <div class="panel panel-pad" style="box-shadow:var(--shadow-pop)"><b style="font-size:14px">--shadow-pop</b><p class="spec">Menus, dialogs, toasts. Only things that float.</p></div>
+          <div class="panel panel-pad"><b style="font-size:14px">Hairline only</b><p class="spec">Panels, tables, cards. Rules do the structural work.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BUTTONS -->
+  <section class="doc-sec" id="buttons" data-od-id="sec-buttons">
+    <div class="container">
+      <header><span class="num-tag">02 — Actions</span><div><h2 class="h2">Buttons and their states</h2><p class="lead" style="margin-top:12px">Each action group gets one solid button. Sign (lime) appears only where approval happens. Primary (ink) is for everything else. Hover moves the L channel by 0.06–0.11; text never fades.</p></div></header>
+      <div class="demo" data-od-id="button-states">
+        <div class="state-grid">
+          <span class="h">Variant</span><span class="h">Default</span><span class="h">Hover</span><span class="h">Focus</span><span class="h">Pressed</span><span class="h">Disabled</span>
+          <span class="mono" style="font-size:12px">Sign</span><button class="btn btn-sign">Countersign</button><button class="btn btn-sign force-hover">Countersign</button><button class="btn btn-sign force-focus">Countersign</button><button class="btn btn-sign force-active">Countersign</button><button class="btn btn-sign" disabled>Countersign</button>
+          <span class="mono" style="font-size:12px">Primary</span><button class="btn btn-primary">Run audit</button><button class="btn btn-primary force-hover">Run audit</button><button class="btn btn-primary force-focus">Run audit</button><button class="btn btn-primary force-active">Run audit</button><button class="btn btn-primary" disabled>Run audit</button>
+          <span class="mono" style="font-size:12px">Secondary</span><button class="btn btn-secondary">Request changes</button><button class="btn btn-secondary force-hover">Request changes</button><button class="btn btn-secondary force-focus">Request changes</button><button class="btn btn-secondary force-active">Request changes</button><button class="btn btn-secondary" disabled>Request changes</button>
+          <span class="mono" style="font-size:12px">Ghost</span><button class="btn btn-ghost">Cancel</button><button class="btn btn-ghost force-hover">Cancel</button><button class="btn btn-ghost force-focus">Cancel</button><button class="btn btn-ghost force-active">Cancel</button><button class="btn btn-ghost" disabled>Cancel</button>
+          <span class="mono" style="font-size:12px">Danger</span><button class="btn btn-danger">Suspend</button><button class="btn btn-danger force-hover">Suspend</button><button class="btn btn-danger force-focus">Suspend</button><button class="btn btn-danger force-active">Suspend</button><button class="btn btn-danger" disabled>Suspend</button>
+        </div>
+      </div>
+      <div class="demo on-ink" style="border-color:var(--ink)" data-od-id="button-on-ink">
+        <span class="demo-label" style="color:var(--ink-muted)">On ink surfaces</span>
+        <div class="demo-row"><button class="btn btn-sign btn-lg">Start free</button><button class="btn btn-secondary btn-lg">See how it works</button><button class="btn btn-ghost btn-lg">Sign in</button></div>
+      </div>
+      <div class="demo" data-od-id="button-sizes">
+        <span class="demo-label">Sizes · 32 / 40 / 48 — touch targets on mobile are always 44+</span>
+        <div class="demo-row"><button class="btn btn-primary btn-sm">Small</button><button class="btn btn-primary">Default</button><button class="btn btn-primary btn-lg">Large</button><button class="btn btn-ghost btn-arrow">Open report</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STATUS -->
+  <section class="doc-sec" id="status" data-od-id="sec-status">
+    <div class="container">
+      <header><span class="num-tag">03 — Status</span><div><h2 class="h2">Every backend state maps to one stamp.</h2><p class="lead" style="margin-top:12px">This mapping replaces the free-form <span class="mono" style="font-size:15px">StatusBadge</span> tones in <span class="mono" style="font-size:15px">ui.tsx</span>. Any new status picks one of these. Don't invent a sixth colour.</p></div></header>
+      <div class="panel scroll-x">
+        <table class="table" data-od-id="status-map">
+          <thead><tr><th>Stamp</th><th>Meaning</th><th>Backend values</th></tr></thead>
+          <tbody>
+            <tr><td><span class="stamp stamp-hold">Awaiting</span></td><td>A person must decide</td><td class="mono" style="font-size:12px">PENDING_APPROVAL · AWAITING_APPROVAL · AWAITING_BUDGET_DECISION · WARN · QUESTION</td></tr>
+            <tr><td><span class="stamp stamp-countersigned">Countersigned</span></td><td>Signed by a second person (approval moment only)</td><td class="mono" style="font-size:12px">APPROVED</td></tr>
+            <tr><td><span class="stamp stamp-signed">Signed</span></td><td>Done and verified</td><td class="mono" style="font-size:12px">EXECUTED · DONE · RESOLVED · PASS</td></tr>
+            <tr><td><span class="stamp stamp-run">Running</span></td><td>Work in progress</td><td class="mono" style="font-size:12px">QUEUED · RUNNING · LIVE</td></tr>
+            <tr><td><span class="stamp stamp-paused">Paused</span></td><td>Created but not serving; shadow mode</td><td class="mono" style="font-size:12px">PAUSED · AUDIT_ONLY · shadow writes</td></tr>
+            <tr><td><span class="stamp stamp-brake">Failed</span></td><td>Blocked; needs a fix</td><td class="mono" style="font-size:12px">FAILED · EXECUTION_FAILED · VALIDATION_FAILED · FAIL</td></tr>
+            <tr><td><span class="stamp stamp-draft">Draft</span></td><td>Not yet submitted / sent back</td><td class="mono" style="font-size:12px">DRAFT · CHANGES_REQUESTED · MIXED</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-2" style="margin-top:32px">
+        <div class="stack" data-od-id="notices">
+          <h3 class="h3">Notices</h3>
+          <div class="notice notice-hold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg><span>You requested this change. Another approver must countersign it.</span></div>
+          <div class="notice notice-brake"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg><span>Validation failed: 3 keywords exceed the 80-character limit.</span></div>
+          <div class="notice notice-run"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span>Real Google Ads writes are disabled. Changes run in shadow mode.</span></div>
+          <div class="notice notice-signed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12l4 4 10-10"/></svg><span>Read-back verified: the campaign exists, paused, with 4 ad groups.</span></div>
+        </div>
+        <div class="stack" data-od-id="evidence-pattern">
+          <h3 class="h3">Evidence line</h3>
+          <p class="muted" style="font-size:15px">Required under every AI-generated finding, recommendation or summary item. It names the recorded event or stored result. If there's no source, show the finding under "Could not be verified".</p>
+          <div class="panel panel-pad stack" style="gap:10px">
+            <p style="font-size:14px"><b>Conversion tracking is missing on /book-now.</b> The thank-you page has no GA4 purchase event.</p>
+            <span class="evidence">page_extracted · /book-now/thanks · 13 Nov 09:42</span>
+          </div>
+          <h3 class="h3" style="margin-top:16px">Chips &amp; filters</h3>
+          <div class="demo-row"><button class="chip" aria-pressed="true">All types</button><button class="chip" aria-pressed="false">Keywords</button><button class="chip" aria-pressed="false">Budget</button><button class="chip" aria-pressed="false">Ads</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FORMS -->
+  <section class="doc-sec" id="forms" data-od-id="sec-forms">
+    <div class="container">
+      <header><span class="num-tag">04 — Inputs</span><div><h2 class="h2">Forms</h2><p class="lead" style="margin-top:12px">Labels sit above the field. Hints are muted and errors are brake red with a reason. Focus darkens the border to ink and adds a lime halo.</p></div></header>
+      <div class="grid-3 demo" data-od-id="form-states">
+        <div class="field"><label for="f1">Daily budget</label><input id="f1" class="input" placeholder="e.g. 45.00" /><span class="hint">In the account's currency.</span></div>
+        <div class="field"><label for="f2">Customer ID</label><input id="f2" class="input mono" value="482-119-0371" aria-invalid="true" /><span class="err">This ID isn't linked to your manager account.</span></div>
+        <div class="field"><label for="f3">Workspace plan</label><select id="f3" class="select"><option>Starter</option><option>Agency</option></select><span class="hint">Plans are configured in Billing.</span></div>
+        <div class="field"><label for="f4">Disabled</label><input id="f4" class="input" value="Set by platform" disabled /></div>
+        <div class="field" style="grid-column: span 2"><label for="f5">Note to requester</label><textarea id="f5" class="textarea" placeholder="Say what needs to change before you'll countersign."></textarea></div>
+        <div class="row"><button class="switch" role="switch" aria-checked="true" aria-label="Weekly report emails" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked')!=='true')"></button><span style="font-size:14px">Weekly report emails</span></div>
+        <div class="row"><input type="checkbox" id="f6" style="width:18px;height:18px;accent-color:var(--ink)"><label for="f6" style="font-size:14px">I've reviewed the exact payload</label></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DATA -->
+  <section class="doc-sec" id="data" data-od-id="sec-data">
+    <div class="container">
+      <header><span class="num-tag">05 — Data display</span><div><h2 class="h2">Metric strips, tables, tabs</h2><p class="lead" style="margin-top:12px">Use one divided strip instead of a row of KPI cards. Numbers are tabular mono, and big numbers are set in Bricolage. Values shown here are layout examples.</p></div></header>
+      <div class="metrics" data-od-id="metric-strip-example">
+        <div class="metric"><div class="k">Awaiting signature</div><div class="v">[n]</div><div class="s">from approvals queue</div></div>
+        <div class="metric"><div class="k">Spend · 7 days</div><div class="v">[£0.00]</div><div class="s">Google Ads · read-only</div></div>
+        <div class="metric"><div class="k">Conversions · 7 days</div><div class="v">[n]</div><div class="s">GA4 · verified events</div></div>
+        <div class="metric"><div class="k">Brake events</div><div class="v">[n]</div><div class="s">hourly rules · no AI</div></div>
+      </div>
+      <div class="panel" style="margin-top:20px" data-od-id="table-example">
+        <div class="tabs" style="padding:0 12px" role="tablist">
+          <button class="tab" role="tab" aria-selected="true">Awaiting <span class="count">3</span></button>
+          <button class="tab" role="tab" aria-selected="false">Changes requested <span class="count">1</span></button>
+          <button class="tab" role="tab" aria-selected="false">Signed <span class="count">12</span></button>
+        </div>
+        <div class="scroll-x">
+          <table class="table">
+            <thead><tr><th>Client</th><th>Change</th><th>Requested by</th><th class="r">Age</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr aria-selected="true"><td><b>Harbour Physio</b></td><td>ADD_KEYWORDS · 18 terms</td><td><span class="row" style="gap:8px"><span class="avatar">JM</span>J. Mensah</span></td><td class="r">2h</td><td><span class="stamp stamp-hold">Awaiting</span></td></tr>
+              <tr><td><b>Northgate Dental</b></td><td>CHANGE_BUDGET · daily</td><td><span class="row" style="gap:8px"><span class="avatar">AR</span>A. Rahman</span></td><td class="r">5h</td><td><span class="stamp stamp-brake">Failed</span></td></tr>
+              <tr><td><b>Kiln &amp; Co. Ceramics</b></td><td>BUILD_CAMPAIGN · Search</td><td><span class="row" style="gap:8px"><span class="avatar">JM</span>J. Mensah</span></td><td class="r">1d</td><td><span class="stamp stamp-countersigned">Countersigned</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p class="meta" style="margin-top:8px">Selected row: inset 2px ink rule plus subtle fill. Hover: subtle fill only. Sample rows.</p>
+    </div>
+  </section>
+
+  <!-- PATTERNS -->
+  <section class="doc-sec" id="patterns" data-od-id="sec-patterns">
+    <div class="container">
+      <header><span class="num-tag">06 — Patterns</span><div><h2 class="h2">The approval card</h2><p class="lead" style="margin-top:12px">This is the product's signature moment, so it looks the same everywhere: the Approvals detail, the client timeline, email digests and the landing preview.</p></div></header>
+      <div class="anatomy">
+        <div class="panel" data-od-id="approval-card-anatomy">
+          <div class="panel-head"><div class="row" style="gap:10px"><span class="stamp stamp-hold">Awaiting</span><span class="stamp stamp-paused">Publishes paused</span></div><span class="meta">REQ-2291</span></div>
+          <div class="panel-pad stack" style="gap:16px">
+            <div><p class="meta">Harbour Physio · Search · Leeds 10 km</p><h3 style="font-family:var(--font-display);font-size:22px;font-weight:700;letter-spacing:-0.02em;margin-top:4px">Add 18 keywords to "Sports injury"</h3></div>
+            <div class="diff"><div class="add">+ [sports physio leeds]  exact</div><div class="add">+ "sports massage near me"  phrase</div><div class="del">− physiotherapy  broad</div></div>
+            <div class="notice notice-hold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg><span><b>Challenger:</b> 2 terms overlap with the "Back pain" ad group.</span></div>
+            <span class="evidence">keyword_discovery · Keyword Planner · 13 Nov</span>
+          </div>
+          <div class="panel-head" style="border-top:1px solid var(--border);border-bottom:0;justify-content:flex-end"><button class="btn btn-ghost">Reject</button><button class="btn btn-secondary">Request changes</button><button class="btn btn-sign">Countersign &amp; queue</button></div>
+        </div>
+        <ol>
+          <li><b>Stamps, top left</b><span class="muted">Current state, then the publish mode. Paused is always shown.</span></li>
+          <li><b>Context line, then the change as a sentence</b><span class="muted">Client · campaign type · geo in mono, then a plain-language H3.</span></li>
+          <li><b>Exact payload diff</b><span class="muted">The literal mutation, mono, + signed green / − brake red. This is what gets signed.</span></li>
+          <li><b>Challenger finding</b><span class="muted">Independent AI objections as notices, severity by tone.</span></li>
+          <li><b>Evidence</b><span class="muted">Where the inputs came from.</span></li>
+          <li><b>Action bar, bottom right</b><span class="muted">Reject (ghost) · Request changes (secondary) · Countersign (sign). Disabled with a reason if self-requested or validation failed.</span></li>
+        </ol>
+      </div>
+
+      <h3 class="h3" style="margin:64px 0 16px">App shell</h3>
+      <div class="mini-shell" data-od-id="shell-anatomy">
+        <aside class="sidebar">
+          <span class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--accent)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--ink)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>countersign</span>
+          <div class="nav-group"><span>Campaigns</span>
+            <a class="nav-link" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 19h16M7 15V9M12 15V5M17 15v-4"/></svg>Campaign plans</a>
+            <a class="nav-link" href="#" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 12l4 4 10-10"/></svg>Approvals<span class="badge">3</span></a>
+            <a class="nav-link" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8"/><path d="M8 12h8"/></svg>Monitoring</a>
+          </div>
+        </aside>
+        <div style="background:var(--bg)">
+          <div class="topbar"><span class="crumbs">Campaigns <span>›</span> <b>Approvals</b></span><span class="write-safety"><i></i>Writes disabled · shadow mode</span></div>
+          <div style="padding:20px 16px" class="stack"><div class="skeleton" style="height:22px;width:40%"></div><div class="skeleton" style="height:12px;width:70%"></div><div class="skeleton" style="height:120px"></div></div>
+        </div>
+      </div>
+      <p class="spec" style="margin-top:12px">Sidebar <b>236</b> ink · active item: ink-3 fill, lime icon · queue counts: lime badge (the only lime in the chrome) · topbar <b>56</b> on sheet, always showing the write-safety pill · content max <b>1320</b>.</p>
+    </div>
+  </section>
+
+  <!-- ROLES -->
+  <section class="doc-sec" id="roles" data-od-id="sec-roles">
+    <div class="container">
+      <header><span class="num-tag">07 — Roles</span><div><h2 class="h2">What each role sees</h2><p class="lead" style="margin-top:12px">One shell for everyone. Hide what a role can't see; disable, with a reason, what it can see but not do. Proposed UI visibility; confirm it against the backend permission keys (e.g. <span class="mono" style="font-size:15px">users.manage</span>, <span class="mono" style="font-size:15px">settings.view</span>).</p></div></header>
+      <div class="panel scroll-x">
+        <table class="table matrix" data-od-id="role-matrix">
+          <thead><tr><th>Surface / action</th><th>Analyst</th><th>Campaign Manager</th><th>Admin</th><th>Super Admin</th></tr></thead>
+          <tbody>
+            <tr><td>Overview, reports, monitoring</td><td class="yes">View</td><td class="yes">View</td><td class="yes">View</td><td class="yes">View</td></tr>
+            <tr><td>Clients, audits, research</td><td class="no">Read</td><td class="yes">Run</td><td class="yes">Run</td><td class="yes">Run</td></tr>
+            <tr><td>Draft plans, request changes</td><td class="no">—</td><td class="yes">Request</td><td class="yes">Request</td><td class="yes">Request</td></tr>
+            <tr><td>Countersign approvals</td><td class="no">—</td><td class="no">—</td><td class="yes">Others' only</td><td class="yes">Others' only</td></tr>
+            <tr><td>Run emergency check</td><td class="no">—</td><td class="yes">Run</td><td class="yes">Run</td><td class="yes">Run</td></tr>
+            <tr><td>Users &amp; roles, billing</td><td class="no">—</td><td class="no">—</td><td class="yes">Manage</td><td class="yes">Manage</td></tr>
+            <tr><td>Platform admin, integrations, settings</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="yes">Manage</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="grid-2" style="margin-top:32px">
+        <div class="stack"><h3 class="h3">Workspace (tenant) surfaces</h3><p class="muted" style="font-size:15px">Paper canvas, ink sidebar, lime only on Sign and the queue badge. See <a href="app-approvals.html" style="color:var(--fg)">app-approvals.html</a>.</p></div>
+        <div class="stack"><h3 class="h3">Platform admin surfaces</h3><p class="muted" style="font-size:15px">Same shell. The topbar crumb is prefixed "Platform". Destructive actions are red, and confirming one means typing the target's name. See <a href="app-admin.html" style="color:var(--fg)">app-admin.html</a>.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MIGRATION -->
+  <section class="doc-sec" id="migration" data-od-id="sec-migration">
+    <div class="container">
+      <header><span class="num-tag">08 — Migration</span><div><h2 class="h2">From "Ink &amp; Petrol"</h2><p class="lead" style="margin-top:12px">The Tailwind preset keeps the class names the repo already uses, so the swap mostly happens in config, not in every page.</p></div></header>
+      <div class="panel scroll-x">
+        <table class="table" data-od-id="migration-map">
+          <thead><tr><th>Today (repo)</th><th>Countersign</th><th>Note</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">bg-canvas #f2f3f1</td><td class="mono">bg-paper</td><td>Cooler, no green cast</td></tr>
+            <tr><td class="mono">slate-* (ink scale)</td><td class="mono">slate-* (re-tuned to hue 262)</td><td>Same names, so pages don't change</td></tr>
+            <tr><td class="mono">brand-600 petrol (primary)</td><td class="mono">ink (primary) / lime (sign only)</td><td>Audit every <span class="mono">variant="primary"</span>: approve buttons → sign</td></tr>
+            <tr><td class="mono">ring-brand-500 focus</td><td class="mono">outline fg + lime halo on inputs</td><td>Lime outline on dark surfaces</td></tr>
+            <tr><td class="mono">saffron / plum (series)</td><td class="mono">series-1…5</td><td>Ink, lime, blue, amber, orchid</td></tr>
+            <tr><td class="mono">Badge tone emerald/amber/rose/violet</td><td class="mono">stamp signed/hold/brake/paused/run</td><td>See status map above</td></tr>
+            <tr><td class="mono">IBM Plex Sans 13px body</td><td class="mono">Plex Sans 14px + Bricolage titles</td><td><span class="mono">text-display</span>/<span class="mono">text-title</span> → font-display</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="pagefoot" data-od-id="footer"><div class="container row-between"><span>Countersign design system · v1.0</span><span class="meta">assets/countersign.css · tokens/tailwind.countersign.js · tokens/tokens.json</span></div></footer>
+</body>
+</html>

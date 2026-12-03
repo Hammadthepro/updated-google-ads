@@ -30,10 +30,10 @@ export class ErrorBoundary extends Component<Props, { error: Error | null; key: 
     if (this.props.fallback) return this.props.fallback(e, this.reset);
     const chunk = isChunkLoadError(e);
     return (
-      <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      <div role="alert" className="rounded-ctrl border border-rule border-l-[3px] border-l-hold bg-hold-soft px-4 py-3 text-sm text-fg">
         {this.props.label ?? "This section"} could not be displayed{chunk ? "" : `: ${e.message}`}.
         {chunk ? <> Part of the app could not be downloaded: the app was probably updated since this page was opened, or the Codespaces
-          port session expired. <button type="button" className="font-medium underline" onClick={() => window.location.reload()}>Reload the page</button></> :
+          port session expired. <button type="button" className="font-medium underline underline-offset-2 hover:text-hold-text" onClick={() => window.location.reload()}>Reload the page</button></> :
           " The rest of the page still works."}
       </div>);
   }

@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Approvals · Countersign</title>
+<link rel="icon" href="favicon.svg" />
+<link rel="stylesheet" href="assets/countersign.css" />
+<style>
+  .split { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 1000px) { .split { grid-template-columns: 1fr; } }
+  .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 16px 0; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .req-list { list-style: none; margin: 0; padding: 0; }
+  .req { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--border); padding: 14px 18px; }
+  .req:hover { background: var(--subtle); }
+  .req[aria-selected="true"] { background: var(--subtle); box-shadow: inset 3px 0 0 var(--fg); }
+  .req:focus-visible { outline-offset: -2px; }
+  .req .top { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+  .req .client { font-weight: 600; font-size: 14px; }
+  .req .sum { color: var(--fg); font-size: 13px; margin-top: 4px; }
+  .req .by { margin-top: 8px; display: flex; gap: 10px; }
+  .list-empty { padding: 40px 20px; text-align: center; color: var(--muted); font-size: 13px; }
+  .detail-head { padding: 20px 24px; border-bottom: 1px solid var(--border); }
+  .detail-head h2 { font-family: var(--font-display); font-weight: 700; font-size: 22px; letter-spacing: -0.02em; line-height: 1.2; margin-top: 10px; }
+  .detail-body { padding: 20px 24px; display: flex; flex-direction: column; gap: 24px; }
+  .block-title { font-size: 13px; font-weight: 600; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .diff { background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-ctrl); font-family: var(--font-mono); font-size: 12px; line-height: 1.75; padding: 10px 0; overflow-x: auto; }
+  .diff div { padding: 0 14px; white-space: pre; }
+  .diff .add { background: var(--signed-soft); color: var(--signed); }
+  .diff .del { background: var(--brake-soft); color: var(--brake); }
+  .diff .ctx { color: var(--muted); }
+  .findings { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r-ctrl); }
+  .findings li { padding: 12px 14px; border-top: 1px solid var(--border); display: grid; grid-template-columns: 96px 1fr; gap: 12px; font-size: 13px; }
+  .findings li:first-child { border-top: 0; }
+  .findings .evidence { margin-top: 6px; }
+  .checks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; font-size: 13px; }
+  @media (max-width: 640px) { .checks { grid-template-columns: 1fr; } }
+  .checks li { display: flex; gap: 8px; align-items: center; }
+  .checks .ok, .checks .no { width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; flex: none; font-family: var(--font-mono); font-size: 10px; font-weight: 500; }
+  .checks .ok { background: var(--signed-soft); color: var(--signed); }
+  .checks .no { background: var(--brake-soft); color: var(--brake); }
+  .actionbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 16px 24px; border-top: 1px solid var(--border); background: var(--bg); border-radius: 0 0 var(--r-panel) var(--r-panel); position: sticky; bottom: 0; }
+  .actionbar .spacer { flex: 1; }
+  .reject:hover { color: var(--brake); background: var(--brake-soft); }
+  .side-foot { margin-top: auto; display: flex; gap: 10px; align-items: center; padding: 10px 8px 2px; border-top: 1px solid var(--ink-line); }
+  .side-foot .n { font-size: 13px; } .side-foot .r { font-size: 11.5px; color: var(--ink-muted); }
+  .check-row { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; margin-top: 14px; }
+  .check-row input { width: 16px; height: 16px; margin-top: 2px; accent-color: var(--ink); }
+  .dlg-sum { margin-top: 10px; padding: 12px 14px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-ctrl); font-size: 13px; }
+  .foot-meta { margin-top: 28px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar on-ink" id="sidebar" data-od-id="sidebar"></aside>
+
+  <div>
+    <header class="topbar" data-od-id="topbar">
+      <nav class="crumbs" aria-label="Breadcrumb"><span>Campaigns</span><span aria-hidden="true">/</span><b>Approvals</b></nav>
+      <span class="write-safety" title="Real Google Ads writes are disabled in V1"><i></i>Writes disabled · shadow mode</span>
+    </header>
+
+    <main class="page" data-od-id="approvals-page">
+      <div class="page-head" data-od-id="page-head">
+        <div>
+          <h1>Approvals</h1>
+          <p>Every change waits here for a second signature. Signed changes publish paused, then get read back.</p>
+        </div>
+        <span class="meta"><span class="kbd">j</span> <span class="kbd">k</span> to move between requests</span>
+      </div>
+
+      <div class="tabs" role="tablist" id="tabs" data-od-id="approval-tabs"></div>
+
+      <div class="toolbar">
+        <div class="chips" id="chips" data-od-id="type-filters"></div>
+        <span class="meta" id="showing"></span>
+      </div>
+
+      <div class="split">
+        <section class="panel" data-od-id="request-list" aria-label="Requests">
+          <ul class="req-list" id="list" role="listbox" aria-label="Approval requests"></ul>
+        </section>
+        <section class="panel" id="detail" data-od-id="request-detail" aria-live="polite"></section>
+      </div>
+
+      <p class="meta foot-meta">Prototype · sample records</p>
+    </main>
+  </div>
+</div>
+
+<div class="scrim" id="sign-dlg" role="dialog" aria-modal="true" aria-labelledby="sign-title" data-od-id="countersign-dialog">
+  <div class="dialog">
+    <h2 id="sign-title">Countersign this change?</h2>
+    <p class="muted" style="font-size:14px;margin-top:6px">It will be queued as <b style="color:var(--fg)">paused</b> and read back after publishing. You can still pull it from the queue.</p>
+    <div class="dlg-sum" id="sign-sum"></div>
+    <div class="field" style="margin-top:14px">
+      <label for="sign-note">Note for the requester <span class="muted" style="font-weight:400">(optional)</span></label>
+      <textarea class="textarea" id="sign-note" placeholder="Anything they should keep an eye on after it goes live"></textarea>
+    </div>
+    <label class="check-row"><input type="checkbox" id="sign-ack" /> <span>I've reviewed the exact payload, the challenger findings and the validation result.</span></label>
+    <div class="actions">
+      <button class="btn btn-secondary" data-close>Cancel</button>
+      <button class="btn btn-sign" id="sign-confirm" disabled>Countersign</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="changes-dlg" role="dialog" aria-modal="true" aria-labelledby="changes-title" data-od-id="request-changes-dialog">
+  <div class="dialog">
+    <h2 id="changes-title">Request changes</h2>
+    <p class="muted" style="font-size:14px;margin-top:6px">The request goes back to its author with your note. Nothing is published.</p>
+    <div class="field" style="margin-top:14px">
+      <label for="changes-note">What needs to change?</label>
+      <textarea class="textarea" id="changes-note" placeholder="Be specific: which keyword, which amount, which location"></textarea>
+      <span class="err" id="changes-err" hidden>Add a note so the author knows what to fix.</span>
+    </div>
+    <div class="actions">
+      <button class="btn btn-secondary" data-close>Cancel</button>
+      <button class="btn btn-primary" id="changes-confirm">Send back</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"><span class="tick">✓</span><span id="toast-msg"></span></div>
+
+<script>
+const ICONS = {
+  agent: '<path d="M12 3v3M5 9h14v10H5zM9 13h.01M15 13h.01M9 16h6"/>',
+  overview: '<path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/>',
+  clients: '<circle cx="9" cy="8" r="3.5"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5.5a3 3 0 0 1 0 5.5M18 14c2 .6 3 2.4 3 5"/>',
+  accounts: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  campaigns: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  work: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  approvals: '<rect x="4" y="5" width="4" height="14" rx="2"/><path d="M13 7v10l6-6"/>',
+  research: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  monitoring: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  reports: '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/>',
+  experiments: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>',
+  playbook: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
+  layers: '<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',
+  users: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>',
+  activity: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  integrations: '<path d="M9 3v6M15 3v6M6 9h12v4a6 6 0 0 1-12 0zM12 19v2"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>'
+};
+const NAV = [
+  ["Workspace", [["Agent","agent"],["Overview","overview"]]],
+  ["Clients", [["Clients","clients"],["Google Ads accounts","accounts"]]],
+  ["Campaigns", [["Campaign plans","campaigns"],["Work queue","work"],["Approvals","approvals","app-approvals.html"]]],
+  ["Intelligence", [["Research & audits","research"],["Monitoring","monitoring"],["Reports","reports"],["Experiments","experiments"],["Playbook","playbook"]]],
+  ["Account", [["Google connections","globe"],["AI model & usage","layers"],["Billing","key"],["Users & roles","users"],["Activity log","activity"]]],
+  ["Platform", [["Admin","shield","app-admin.html"],["Integrations","integrations"],["Settings","settings"]]]
+];
+const CURRENT = "Approvals";
+const MARK = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--accent)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--ink)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function renderSidebar(pending) {
+  document.getElementById("sidebar").innerHTML =
+    `<a class="brand" href="index.html">${MARK}countersign</a>` +
+    NAV.map(([g, items]) => `<div class="nav-group"><span>${g}</span>` + items.map(([label, ic, href]) =>
+      `<a class="nav-link" href="${href || "#"}" ${label === CURRENT ? 'aria-current="page"' : ""} data-od-id="nav-${label.toLowerCase().replace(/[^a-z]+/g, "-")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[ic]}</svg>${label}${label === "Approvals" && pending ? `<span class="badge">${pending}</span>` : ""}</a>`).join("") + `</div>`).join("") +
+    `<div class="side-foot"><span class="avatar">SR</span><div><div class="n">Sana Rehman</div><div class="r">Admin · Northline Agency</div></div></div>`;
+}
+
+const ME = "Sana Rehman";
+const TYPE_LABEL = { BUILD_CAMPAIGN: "Build campaign", ADD_KEYWORDS: "Add keywords", CHANGE_BUDGET: "Change budget", ADD_AD_GROUP: "Add ad group", PAUSE_AD: "Pause ad", CHANGE_LOCATIONS: "Change locations", EDIT_AD: "Edit ad" };
+const STATUS = {
+  PENDING_APPROVAL: ["Awaiting signature", "stamp-hold"], CHANGES_REQUESTED: ["Changes requested", "stamp-draft"],
+  APPROVED: ["Countersigned", "stamp-countersigned"], VALIDATION_FAILED: ["Validation failed", "stamp-brake"]
+};
+const SEV = { high: "stamp-brake", medium: "stamp-hold", low: "stamp-draft", none: "stamp-signed" };
+
+let REQS = [
+  { id: "APR-1042", client: "Harbor Street Dental", type: "BUILD_CAMPAIGN", status: "PENDING_APPROVAL", by: "Omar Siddiqui", role: "Campaign Manager", age: "18 min ago",
+    summary: "New Search campaign · Emergency dentist · 3 ad groups",
+    diff: [["ctx","campaign: (new)"],["add","+ name: \"Emergency dentist · Search\""],["add","+ status: PAUSED"],["add","+ daily_budget: 45.00 USD"],["add","+ bidding: MAXIMIZE_CONVERSIONS"],["add","+ geo: radius 12 km · 1180 Harbor St"],["add","+ ad_groups: [Emergency, Toothache, Weekend]"],["add","+ keywords: 38 (phrase 24 · exact 14)"],["add","+ negatives: [free, jobs, school]"]],
+    findings: [["medium","Weekend ad group promises same-day appointments; the website's hours page lists Saturday only.","page_extracted · /hours"],["low","Two exact-match keywords overlap with phrase terms in the Emergency group.","keyword_discovery · seed \"emergency dentist\""]],
+    checks: [["Budget within approved range",1],["Conversion action is recording",1],["No disallowed claims in ads",1],["Final URLs resolve (200)",1],["Created as PAUSED",1],["Account bound to client",1]],
+    evidence: "Website audit #A-311 · Keyword research #K-87 · GA4 conversion check 2026-12-02" },
+  { id: "APR-1041", client: "Lakeside Physio", type: "CHANGE_BUDGET", status: "PENDING_APPROVAL", by: ME, role: "Admin", age: "1 h ago",
+    summary: "Daily budget 30.00 → 42.00 USD on Back pain · Search",
+    diff: [["ctx","campaign: Back pain · Search (2207…913)"],["del","- daily_budget: 30.00 USD"],["add","+ daily_budget: 42.00 USD"]],
+    findings: [["low","Limited by budget on 9 of the last 14 days; the increase stays inside the client's monthly cap.","Google Ads report · last 14 days"]],
+    checks: [["Budget within approved range",1],["Monthly cap respected",1],["Created as PAUSED",1],["Account bound to client",1]],
+    evidence: "Budget recommendation #B-52 · client cap 1,400 USD/mo" },
+  { id: "APR-1039", client: "Copperline Plumbing", type: "ADD_KEYWORDS", status: "PENDING_APPROVAL", by: "Omar Siddiqui", role: "Campaign Manager", age: "3 h ago",
+    summary: "12 keywords → Water heater repair",
+    diff: [["ctx","ad_group: Water heater repair"],["add","+ \"tankless water heater repair\" (phrase)"],["add","+ [water heater leaking] (exact)"],["add","+ \"water heater not heating\" (phrase)"],["ctx","  … 9 more"]],
+    findings: [["none","No conflicts found with existing keywords or negatives.","keyword_discovery · 3 seeds"]],
+    checks: [["No duplicates with live keywords",1],["Not blocked by negatives",1],["Match types allowed",1],["Created as PAUSED",1]],
+    evidence: "Keyword research #K-91 · competitor crawl #C-40" },
+  { id: "APR-1037", client: "Fern & Fig Bakery", type: "EDIT_AD", status: "VALIDATION_FAILED", by: "Lina Park", role: "Campaign Manager", age: "5 h ago",
+    summary: "Rewrite RSA headlines · Custom cakes",
+    diff: [["ctx","ad: RSA · Custom cakes"],["del","- headline_3: \"Order online today\""],["add","+ headline_3: \"Best cakes in town, guaranteed same day delivery\""]],
+    findings: [["high","Headline 3 is 48 characters; the limit is 30.","validator · rsa_headline_length"],["medium","\"Best in town\" is an unverifiable superlative.","policy check · superlatives"]],
+    checks: [["Headline length ≤ 30",0],["No disallowed claims in ads",0],["Final URLs resolve (200)",1],["Created as PAUSED",1]],
+    evidence: "Ad copy draft v3 · validator run 2026-12-03 09:12" },
+  { id: "APR-1034", client: "Northgate Auto Glass", type: "CHANGE_LOCATIONS", status: "CHANGES_REQUESTED", by: "Lina Park", role: "Campaign Manager", age: "Yesterday",
+    summary: "Radius 15 km → 25 km around Northgate depot",
+    diff: [["ctx","campaign: Windshield repair · Search"],["del","- geo: radius 15 km"],["add","+ geo: radius 25 km"]],
+    findings: [["medium","Seven of the twelve map listings found in the new ring are competitors with mobile service.","competitor_identified · Places"]],
+    checks: [["Location inside service area",1],["Created as PAUSED",1]],
+    evidence: "Business presence audit #G-19" },
+  { id: "APR-1031", client: "Harbor Street Dental", type: "ADD_AD_GROUP", status: "APPROVED", by: "Omar Siddiqui", role: "Campaign Manager", age: "2 days ago",
+    summary: "New ad group · Invisalign consult",
+    diff: [["ctx","campaign: Cosmetic · Search"],["add","+ ad_group: Invisalign consult"],["add","+ keywords: 11"],["add","+ status: PAUSED"]],
+    findings: [["none","No issues raised.","challenger run #R-208"]],
+    checks: [["Created as PAUSED",1],["Final URLs resolve (200)",1],["Account bound to client",1]],
+    evidence: "Keyword research #K-80" },
+  { id: "APR-1029", client: "Lakeside Physio", type: "PAUSE_AD", status: "APPROVED", by: "Lina Park", role: "Campaign Manager", age: "3 days ago",
+    summary: "Pause ad with broken final URL",
+    diff: [["ctx","ad: RSA · Sports injury"],["del","- status: ENABLED"],["add","+ status: PAUSED"]],
+    findings: [["none","Final URL returns 404 since 2026-11-29.","url_crawling · /sports-injury"]],
+    checks: [["Pause only, no deletion",1]],
+    evidence: "Monitoring check 2026-11-30" }
+];
+
+const TABS = [["pending","Awaiting signature",r => r.status === "PENDING_APPROVAL" || r.status === "VALIDATION_FAILED"],["changes","Changes requested",r => r.status === "CHANGES_REQUESTED"],["signed","Signed",r => r.status === "APPROVED"],["all","All",() => true]];
+let tab = "pending", typeFilter = "ALL", selected = "APR-1042";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const stamp = st => `<span class="stamp ${STATUS[st][1]}">${STATUS[st][0]}</span>`;
+const visible = () => REQS.filter(TABS.find(t => t[0] === tab)[2]).filter(r => typeFilter === "ALL" || r.type === typeFilter);
+
+function render() {
+  $("tabs").innerHTML = TABS.map(([k, l, f]) => `<button class="tab" role="tab" aria-selected="${k === tab}" data-tab="${k}" data-od-id="tab-${k}">${l}<span class="count">${REQS.filter(f).length}</span></button>`).join("");
+  const types = ["ALL", ...Object.keys(TYPE_LABEL)];
+  $("chips").innerHTML = types.map(t => `<button class="chip" aria-pressed="${t === typeFilter}" data-type="${t}">${t === "ALL" ? "All changes" : TYPE_LABEL[t]}</button>`).join("");
+  const rows = visible();
+  if (!rows.find(r => r.id === selected)) selected = rows[0] ? rows[0].id : null;
+  $("showing").textContent = `${rows.length} of ${REQS.length} requests`;
+  $("list").innerHTML = rows.length ? rows.map(r => `<li><button class="req" role="option" aria-selected="${r.id === selected}" data-id="${r.id}" data-od-id="request-${r.id.toLowerCase()}">
+      <div class="top"><span class="client">${esc(r.client)}</span>${stamp(r.status)}</div>
+      <div class="sum">${esc(r.summary)}</div>
+      <div class="by meta"><span>${TYPE_LABEL[r.type]}</span><span>·</span><span>${r.by === ME ? "You" : esc(r.by)}</span><span>·</span><span>${r.age}</span></div>
+    </button></li>`).join("") : `<li class="list-empty">Nothing here. Every request in this view has been handled.</li>`;
+  renderDetail();
+  renderSidebar(REQS.filter(r => r.status === "PENDING_APPROVAL").length);
+}
+
+function renderDetail() {
+  const r = REQS.find(x => x.id === selected);
+  if (!r) { $("detail").innerHTML = `<div class="list-empty">Select a request to review it.</div>`; return; }
+  const mine = r.by === ME, failed = r.status === "VALIDATION_FAILED", done = r.status === "APPROVED", back = r.status === "CHANGES_REQUESTED";
+  const blocked = mine || failed || done || back;
+  let notice = "";
+  if (mine && !done) notice = `<div class="notice notice-hold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="4" width="4" height="16" rx="1.5"/><rect x="15" y="4" width="4" height="16" rx="1.5"/></svg><span><b>You requested this change.</b> Another approver must countersign.</span></div>`;
+  if (failed) notice = `<div class="notice notice-brake"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg><span><b>Deterministic validation failed.</b> This request can't be signed until the author fixes the failing checks.</span></div>`;
+  if (done) notice = `<div class="notice notice-signed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12l5 5 9-10"/></svg><span><b>Countersigned.</b> Queued to publish paused. Read-back verification runs after publishing.</span></div>`;
+  if (back) notice = `<div class="notice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 14l-5-5 5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg><span><b>Sent back to ${esc(r.by)}.</b> ${esc(r.note || "Waiting on a revised request.")}</span></div>`;
+  const passed = r.checks.filter(c => c[1]).length;
+  $("detail").innerHTML = `
+    <div class="detail-head">
+      <div class="row" style="gap:8px;flex-wrap:wrap">${stamp(r.status)}<span class="stamp stamp-draft">${TYPE_LABEL[r.type]}</span><span class="meta">${r.id}</span></div>
+      <h2>${esc(r.summary)}</h2>
+      <p class="meta" style="margin-top:6px">${esc(r.client)} · requested by ${mine ? "you" : esc(r.by)} (${r.role}) · ${r.age}</p>
+    </div>
+    <div class="detail-body">
+      ${notice}
+      <div><div class="block-title"><span>Exact payload</span><span class="meta">What will be sent to Google Ads, byte for byte</span></div>
+        <div class="diff" data-od-id="payload-diff">${r.diff.map(([k, t]) => `<div class="${k}">${esc(t)}</div>`).join("")}</div></div>
+      <div><div class="block-title"><span>Independent challenger</span><span class="meta">${r.findings.filter(f => f[0] !== "none").length} finding(s)</span></div>
+        <ul class="findings" data-od-id="challenger-findings">${r.findings.map(([s, t, e]) => `<li><span><span class="stamp ${SEV[s]}">${s === "none" ? "Clear" : s}</span></span><div>${esc(t)}<div class="evidence">${esc(e)}</div></div></li>`).join("")}</ul></div>
+      <div><div class="block-title"><span>Deterministic validation</span><span class="meta">${passed}/${r.checks.length} passed</span></div>
+        <ul class="checks" data-od-id="validation-checks">${r.checks.map(([t, ok]) => `<li><span class="${ok ? "ok" : "no"}">${ok ? "✓" : "✕"}</span>${esc(t)}</li>`).join("")}</ul></div>
+      <div class="evidence">${esc(r.evidence)}</div>
+    </div>
+    <div class="actionbar" data-od-id="approval-actions">
+      <button class="btn btn-sign" id="act-sign" ${blocked ? "disabled" : ""} title="${mine ? "You can't approve your own request" : failed ? "Fix validation first" : ""}" data-od-id="cta-countersign">Countersign &amp; queue (paused)</button>
+      <button class="btn btn-secondary" id="act-changes" ${done || back ? "disabled" : ""} data-od-id="cta-request-changes">Request changes</button>
+      <span class="spacer"></span>
+      <button class="btn btn-ghost reject" id="act-reject" ${done ? "disabled" : ""} data-od-id="cta-reject">Reject</button>
+    </div>`;
+}
+
+function openDlg(id) { $(id).dataset.open = "true"; const f = $(id).querySelector("textarea"); setTimeout(() => f && f.focus(), 30); }
+function closeDlg() { document.querySelectorAll(".scrim").forEach(s => s.dataset.open = "false"); }
+let tt; function toast(m) { $("toast-msg").textContent = m; $("toast").dataset.show = "true"; clearTimeout(tt); tt = setTimeout(() => $("toast").dataset.show = "false", 2800); }
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-tab],[data-type],[data-id],#act-sign,#act-changes,#act-reject,[data-close]");
+  if (!t) { if (e.target.classList.contains("scrim")) closeDlg(); return; }
+  if (t.dataset.tab) { tab = t.dataset.tab; render(); }
+  else if (t.dataset.type) { typeFilter = t.dataset.type; render(); }
+  else if (t.dataset.id) { selected = t.dataset.id; render(); document.querySelector(`[data-id="${selected}"]`).focus(); }
+  else if (t.id === "act-sign") { const r = REQS.find(x => x.id === selected); $("sign-sum").innerHTML = `<b>${esc(r.client)}</b><br>${esc(r.summary)}<div class="meta" style="margin-top:4px">${r.id} · ${TYPE_LABEL[r.type]}</div>`; $("sign-ack").checked = false; $("sign-confirm").disabled = true; $("sign-note").value = ""; openDlg("sign-dlg"); }
+  else if (t.id === "act-changes") { $("changes-note").value = ""; $("changes-err").hidden = true; $("changes-note").removeAttribute("aria-invalid"); openDlg("changes-dlg"); }
+  else if (t.id === "act-reject") { const r = REQS.find(x => x.id === selected); REQS = REQS.filter(x => x !== r); render(); toast(`${r.id} rejected · nothing was published`); }
+  else if (t.dataset.close !== undefined) closeDlg();
+});
+$("sign-ack").addEventListener("change", e => $("sign-confirm").disabled = !e.target.checked);
+$("sign-confirm").addEventListener("click", () => {
+  const r = REQS.find(x => x.id === selected); r.status = "APPROVED"; r.age = "Just now";
+  closeDlg(); render(); toast("Countersigned · will publish paused");
+});
+$("changes-confirm").addEventListener("click", () => {
+  const note = $("changes-note").value.trim();
+  if (!note) { $("changes-err").hidden = false; $("changes-note").setAttribute("aria-invalid", "true"); $("changes-note").focus(); return; }
+  const r = REQS.find(x => x.id === selected); r.status = "CHANGES_REQUESTED"; r.note = note;
+  closeDlg(); render(); toast(`Sent back to ${r.by === ME ? "you" : r.by}`);
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") return closeDlg();
+  if (document.querySelector('.scrim[data-open="true"]') || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  if (e.key === "j" || e.key === "k") {
+    const rows = visible(); const i = rows.findIndex(r => r.id === selected);
+    const n = rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === "j" ? 1 : -1)))];
+    if (n) { selected = n.id; render(); document.querySelector(`[data-id="${selected}"]`).focus(); }
+  }
+});
+render();
+</script>
+</body>
+</html>

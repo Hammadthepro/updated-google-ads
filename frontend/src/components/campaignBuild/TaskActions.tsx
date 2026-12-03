@@ -36,7 +36,7 @@ export function TaskActions({ task, compact }: { task: { id: string; actions?: T
           {open.detail && <p>{open.detail}.</p>}
           <div><b>Runs again:</b> {open.stages.join(" → ")}</div>
           <div><b>Reused:</b> {open.reuses.length ? open.reuses.join(", ") : "nothing (everything is fetched again)"}</div>
-          {open.supersedes_approved && <p className="text-rose-700">The current version is approved. The result is a new version that needs approval again; the approved version stays in the history but can no longer be executed.</p>}
+          {open.supersedes_approved && <p className="text-brake">The current version is approved. The result is a new version that needs approval again; the approved version stays in the history but can no longer be executed.</p>}
           {!open.supersedes_approved && !["rerun_challenger", "rerun_audit", "resume", "retry_draft"].includes(open.key) && <p>The current version stays valid until the new one is ready. Nothing is sent to Google Ads.</p>}
           {compact && <ErrorBox error={run.error} />}
         </div>)}
@@ -52,7 +52,7 @@ export function RowActions({ taskId }: { taskId: string }) {
   const [show, setShow] = useState(false);
   const q = useQuery({ queryKey: ["task", taskId], enabled: show, queryFn: () => api.get(`/tasks/${taskId}`) });
   if (!show) return <Button size="sm" variant="ghost" onClick={(e?: any) => { e?.stopPropagation?.(); setShow(true); }}>Run again…</Button>;
-  if (q.isLoading) return <span className="text-2xs text-slate-400">Loading…</span>;
-  if (!q.data?.actions?.length) return <span className="text-2xs text-slate-400">Nothing to re-run</span>;
+  if (q.isLoading) return <span className="text-2xs text-muted">Loading…</span>;
+  if (!q.data?.actions?.length) return <span className="text-2xs text-muted">Nothing to re-run</span>;
   return <div onClick={(e) => e.stopPropagation()}><TaskActions task={q.data} compact /></div>;
 }

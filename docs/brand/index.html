@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Countersign · Brand &amp; design kit</title>
+<link rel="icon" href="favicon.svg" />
+<link rel="stylesheet" href="assets/countersign.css" />
+<style>
+  .kit-hero { padding-block: 88px 72px; }
+  .kit-hero .display { margin-top: 20px; max-width: 13ch; }
+  .kit-hero .lead { margin-top: 20px; }
+  .hero-grid { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); gap: 48px; align-items: end; }
+  .big-mark { justify-self: end; width: min(300px, 100%); aspect-ratio: 1; }
+  .big-mark svg { width: 100%; height: 100%; }
+  .kit { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 16px; }
+  .kit a { display: flex; flex-direction: column; gap: 10px; padding: 24px; min-height: 210px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel); text-decoration: none; transition: background .15s, border-color .15s; }
+  .kit a:hover { background: var(--subtle); border-color: var(--subtle-2); }
+  .kit a:hover .go::after { transform: translateX(3px); }
+  .kit .k-num { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+  .kit h2 { font-family: var(--font-display); font-weight: 700; font-size: 26px; letter-spacing: -0.025em; line-height: 1.1; }
+  .kit p { font-size: 14px; color: var(--muted); }
+  .kit .go { margin-top: auto; font-size: 13px; font-weight: 500; font-family: var(--font-mono); }
+  .kit .go::after { content: " →"; display: inline-block; transition: transform .15s; }
+  @media (max-width: 920px) { .hero-grid, .kit { grid-template-columns: 1fr; } .big-mark { justify-self: start; width: 160px; } }
+</style>
+</head>
+<body>
+<section class="on-ink kit-hero" data-od-id="kit-hero">
+  <div class="container hero-grid">
+    <div>
+      <p class="eyebrow">Brand &amp; design kit · v1.0 · for the Google Ads agent repo</p>
+      <h1 class="display">Nothing goes live <span class="mark-sign">unsigned.</span></h1>
+      <p class="lead">Countersign is the proposed identity for the "Ads Agent" platform. It's one system covering the logo, colour, type, voice, components, social templates, a marketing landing page, and the workspace and admin app.</p>
+    </div>
+    <div class="big-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="var(--ink-2)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-fg)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--accent)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+  </div>
+</section>
+
+<main class="section" style="padding-top:48px">
+  <div class="container">
+    <div class="kit" data-od-id="kit-index">
+      <a href="brand-guidelines.html" data-od-id="kit-brand"><span class="k-num">01</span><h2>Brand guidelines</h2><p>Name and idea, the pause-tick mark, lockups, clear space, misuse, colour, type, voice, icons and files.</p><span class="go">Open</span></a>
+      <a href="design-system.html" data-od-id="kit-system"><span class="k-num">02</span><h2>Design system</h2><p>Tokens, button states, the status-stamp map, forms, data display, the approval card, app shell, role matrix and migration.</p><span class="go">Open</span></a>
+      <a href="social-kit.html" data-od-id="kit-social"><span class="k-num">03</span><h2>Social kit</h2><p>Avatars, banner, link preview, the "Rules" post series, a story and a changelog template, all at true size.</p><span class="go">Open</span></a>
+      <a href="landing-page.html" data-od-id="kit-landing"><span class="k-num">04</span><h2>Landing page</h2><p>Public marketing page: the four gates, safety rules, roles and monitoring.</p><span class="go">Open</span></a>
+      <a href="app-approvals.html" data-od-id="kit-app"><span class="k-num">05</span><h2>App · Approvals</h2><p>Workspace flow: review the exact payload and challenger findings, then countersign or request changes.</p><span class="go">Open</span></a>
+      <a href="app-admin.html" data-od-id="kit-admin"><span class="k-num">06</span><h2>App · Platform admin</h2><p>Super Admin view: workspaces, users, plans and AI models, with guarded destructive actions.</p><span class="go">Open</span></a>
+    </div>
+  </div>
+</main>
+<footer class="pagefoot" data-od-id="footer"><div class="container row-between"><span>Countersign · proposed identity · Dec 2026</span><span class="meta">brand-spec.md · assets/countersign.css · tokens/</span></div></footer>
+</body>
+</html>

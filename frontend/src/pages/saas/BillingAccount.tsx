@@ -26,8 +26,8 @@ function useBillingAction() {
   return { busy, error, run };
 }
 
-const STATUS_TONE: Record<string, string> = { active: "green", trialing: "blue", free: "slate", past_due: "amber", scheduled_cancel: "amber",
-  unpaid: "red", canceled: "red", expired: "red", paused: "amber" };
+const STATUS_TONE: Record<string, string> = { active: "signed", trialing: "run", free: "paused", past_due: "hold", scheduled_cancel: "hold",
+  unpaid: "brake", canceled: "brake", expired: "brake", paused: "hold" };
 
 export function Billing() {
   const [params, setParams] = useSearchParams();
@@ -50,25 +50,25 @@ export function Billing() {
   if (b.isLoading) return <Skeleton lines={8} />;
   if (b.error) return <ErrorBox error={b.error} />;
   const d = b.data;
-  if (d.platform) return <><PageHeader title="Billing" /><Notice tone="blue">The platform workspace is not billed.</Notice></>;
+  if (d.platform) return <><PageHeader title="Billing" /><Notice tone="run">The platform workspace is not billed.</Notice></>;
   const sub = d.subscription;
   const paid = sub?.provider === "creem" && !["canceled", "expired"].includes(sub?.status);
   return (
     <div className="space-y-6">
       <PageHeader title="Billing" subtitle="Your plan, payments and invoices. Payments are processed by Creem; plans change only after Creem confirms the payment." />
-      {!d.payments.configured && <Notice tone="amber">Online payments are not configured yet, so plans cannot be purchased. Contact support.</Notice>}
-      {d.payments.mode === "test" && <Notice tone="violet">Payments are in <b>test mode</b> (Creem sandbox): no real charges are made.</Notice>}
-      {d.checkout_pending && <Notice tone="blue">We are waiting for Creem to confirm your payment. This page updates when it does. <button className="underline" onClick={() => act.run("refresh", () => api.post("/billing/refresh"))}>Check now</button></Notice>}
+      {!d.payments.configured && <Notice tone="hold">Online payments are not configured yet, so plans cannot be purchased. Contact support.</Notice>}
+      {d.payments.mode === "test" && <Notice tone="hold">Payments are in <b>test mode</b> (Creem sandbox): no real charges are made.</Notice>}
+      {d.checkout_pending && <Notice tone="run">We are waiting for Creem to confirm your payment. This page updates when it does. <button className="font-medium underline underline-offset-2" onClick={() => act.run("refresh", () => api.post("/billing/refresh"))}>Check now</button></Notice>}
       {act.error ? <ErrorBox error={act.error} /> : null}
       <Card title="Current plan" actions={d.can_manage && d.has_customer ? <Button disabled={!!act.busy} onClick={() => act.run("portal", () => api.post("/billing/portal"))}>Invoices & payment method</Button> : undefined}>
         <KV items={[
-          ["Plan", <span key="p" className="font-medium">{d.plan?.name ?? "None"}</span>],
+          ["Plan", <span key="p" className="font-display text-[17px] font-bold tracking-[-0.02em]">{d.plan?.name ?? "None"}</span>],
           ["Status", <Badge key="s" tone={STATUS_TONE[d.status] ?? "slate"}>{d.status.replace("_", " ")}</Badge>],
           ["Billing", sub?.interval && sub.interval !== "none" ? (sub.interval === "month" ? "Monthly" : "Yearly") : "—"],
           ["Current period ends", dt(sub?.current_period_end)],
           ...(sub?.cancel_at_period_end ? [["Cancellation", `Ends on ${dt(sub.current_period_end)}; then the free plan applies`] as [string, string]] : []),
         ]} />
-        {d.status === "past_due" && <div className="mt-3"><Notice tone="amber">Your last payment failed. Creem will retry; update your payment method to keep your plan.</Notice></div>}
+        {d.status === "past_due" && <div className="mt-3"><Notice tone="hold">Your last payment failed. Creem will retry; update your payment method to keep your plan.</Notice></div>}
         {d.can_manage && paid && (
           <div className="mt-4 flex gap-2">
             {sub.cancel_at_period_end
@@ -78,20 +78,20 @@ export function Billing() {
       </Card>
       <Card title="Plans" actions={<IntervalToggle value={interval} onChange={setInterval} />}>
         {plans.data ? <PlanCards plans={plans.data.plans} interval={interval} currentPlanId={d.plan?.id} action={(p) => {
-          if (p.id === d.plan?.id && (p.is_free || sub?.interval === interval)) return <div className="text-center text-xs text-slate-500">Your current plan</div>;
-          if (p.is_free) return paid ? <div className="text-center text-xs text-slate-500">Cancel to return to Free</div> : null;
-          if (!d.can_manage) return <div className="text-center text-xs text-slate-500">Ask a workspace admin</div>;
-          if (!p.purchasable[interval] || !d.payments.configured) return <div className="text-center text-xs text-slate-500">Not available yet</div>;
+          if (p.id === d.plan?.id && (p.is_free || sub?.interval === interval)) return <div className="text-center text-xs text-muted">Your current plan</div>;
+          if (p.is_free) return paid ? <div className="text-center text-xs text-muted">Cancel to return to Free</div> : null;
+          if (!d.can_manage) return <div className="text-center text-xs text-muted">Ask a workspace admin</div>;
+          if (!p.purchasable[interval] || !d.payments.configured) return <div className="text-center text-xs text-muted">Not available yet</div>;
           return <Button variant="primary" disabled={!!act.busy} onClick={() => act.run(p.id, () => api.post(paid ? "/billing/change-plan" : "/billing/checkout", { plan_id: p.id, interval }))}>
             {act.busy === p.id ? "Opening…" : paid ? "Switch to this plan" : "Subscribe"}</Button>;
         }} /> : <Skeleton lines={4} />}
-        {paid && <p className="mt-3 text-2xs text-slate-500">Switching plans is prorated by Creem and charged immediately.</p>}
+        {paid && <p className="meta mt-3">Switching plans is prorated by Creem and charged immediately.</p>}
       </Card>
       {d.credit_packs.length > 0 && (
         <Card title="Extra usage" description="One-off packs added to this period's allowance.">
           <div className="flex flex-wrap gap-3">{d.credit_packs.map((p: any) => (
-            <div key={p.id} className="rounded-lg border border-slate-200 p-3 text-[13px]">
-              <div className="font-medium">{p.name}</div><div className="text-slate-600">+{p.amount.toLocaleString()} {p.metric.replace("_", " ")} · {cents(p.price_cents, p.currency)}</div>
+            <div key={p.id} className="rounded-panel border border-rule bg-sheet p-3 text-[13px]">
+              <div className="font-display font-bold tracking-[-0.02em]">{p.name}</div><div className="num text-muted">+{p.amount.toLocaleString()} {p.metric.replace("_", " ")} · {cents(p.price_cents, p.currency)}</div>
               {d.can_manage && <div className="mt-2"><Button size="sm" disabled={!p.purchasable || !!act.busy || !d.payments.configured}
                 onClick={() => act.run(p.id, () => api.post("/billing/credits/checkout", { pack_id: p.id }))}>Buy</Button></div>}
             </div>))}</div>
@@ -99,7 +99,7 @@ export function Billing() {
       <Card title="Payment history" flush>
         <Table columns={[{ key: "paid_at", label: "Date", render: (r: any) => dt(r.paid_at) }, { key: "description", label: "Description" },
           { key: "amount", label: "Amount", render: (r: any) => cents(r.amount_cents, r.currency) },
-          { key: "status", label: "Status", render: (r: any) => <Badge tone={r.status === "paid" ? "green" : "amber"}>{r.status.replace("_", " ")}</Badge> }]}
+          { key: "status", label: "Status", render: (r: any) => <Badge tone={r.status === "paid" ? "signed" : "hold"}>{r.status.replace("_", " ")}</Badge> }]}
           rows={history.data?.payments ?? []} empty="No payments yet." />
       </Card>
       <ConfirmDialog open={confirmCancel} title="Cancel the subscription?" tone="danger" confirmLabel="Cancel at period end"
@@ -126,7 +126,7 @@ export function AccountSettings() {
   return (
     <div className="max-w-2xl space-y-6">
       <PageHeader title="Account settings" />
-      {msg && <Notice tone="green">{msg}</Notice>}
+      {msg && <Notice tone="signed">{msg}</Notice>}
       {error ? <ErrorBox error={error} /> : null}
       <Card title="Profile">
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); run(() => api.patch("/account/profile", { name }), "Profile saved."); }}>

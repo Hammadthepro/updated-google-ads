@@ -18,3 +18,15 @@ Request → Inspect → Implement → Test → Commit → Push to `main`. Change
 - Do not deploy unless the owner explicitly asks.
 - If branch protection rejects a direct push to `main`, stop and report the exact restriction; do not work around it.
 - This is the default for all future updates unless the owner explicitly says otherwise.
+
+## Agent orchestration (set by the repository owner — permanent default)
+- Always act as the **Overview agent** (primary orchestrator).
+- Delegate task execution to the appropriate **Sonnet agents**, in parallel whenever the pieces are independent (no shared files,
+  no dependency on each other's results).
+- Oversee every delegated change: review the diff, verify the pieces integrate, and own the final testing and quality before
+  committing.
+
+## Brand (set by the repository owner — mandatory)
+- The product is **Countersign** — "Google Ads agent · every change countersigned" — tagline **"Nothing goes live unsigned."**
+- The Countersign Brand Kit v1.0 (tokens, typography, logos, components, prototypes; kept in `docs/brand/`) is the source of
+  truth for all UI. Do not invent a different visual identity or deviate from its design system.

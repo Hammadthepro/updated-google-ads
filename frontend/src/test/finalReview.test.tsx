@@ -104,6 +104,6 @@ describe("Final campaign review", () => {
     expect(screen.getByText(/Budget too low/)).toBeInTheDocument();  // advisory, for the team
     await waitFor(() => expect(screen.getByText("All days, all hours (default)")).toBeInTheDocument());
     expect(screen.getByText(/Technical audit: original draft/).closest("details")).not.toHaveAttribute("open");
-    expect(screen.getByRole("button", { name: "Approve this version" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Countersign & queue" })).toBeInTheDocument();
   });
 });

@@ -371,7 +371,7 @@ class OpenRouterProvider(OpenAIWireProvider):
     provider = "openrouter"
 
     def _headers(self) -> dict:
-        return {**super()._headers(), "X-Title": "Google Ads AI Agent"}
+        return {**super()._headers(), "X-Title": "Countersign"}
 
     def _json_ok(self) -> bool:  # only when the model's own metadata lists response_format (else OpenRouter may reject the call)
         return bool((self.model_meta.get("capabilities") or {}).get("structured_output"))

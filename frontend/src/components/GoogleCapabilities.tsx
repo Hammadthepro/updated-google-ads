@@ -35,18 +35,18 @@ export function KeywordPlannerPanel({ canManage }: { canManage: boolean }) {
   const [label, tone] = KP_STATUS[d.status] ?? [d.status, "slate"];
   const adv = d.advertiser ?? {};
   return (
-    <div className="mt-4 space-y-2 border-t border-slate-100 pt-4" aria-label="Keyword Planner capability">
+    <div className="mt-4 space-y-2 border-t border-rule pt-4" aria-label="Keyword Planner capability">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-sm font-semibold text-slate-800">Keyword Planner <Badge tone={tone}>{label}</Badge></div>
+        <div className="text-sm font-semibold text-fg">Keyword Planner <Badge tone={tone}>{label}</Badge></div>
         {canManage && <Button size="sm" disabled={test.isPending || adv.status !== "resolved"} onClick={() => test.mutate({})}>{test.isPending ? "Testing…" : "Test Keyword Planner"}</Button>}
       </div>
-      <p className="text-xs text-slate-500">Uses this Google Ads connection and its manager hierarchy. Research runs under each client's own advertiser account automatically; nothing has to be entered per client.</p>
-      <p className="text-sm text-slate-700">{adv.customer_id ? <>Tests access for <b>{adv.account?.name || fmt(adv.customer_id)}</b> ({fmt(adv.customer_id)}{adv.login_customer_id ? `, via manager ${fmt(adv.login_customer_id)}` : ""}) — {adv.basis}.</> : adv.message}</p>
+      <p className="text-xs text-muted">Uses this Google Ads connection and its manager hierarchy. Research runs under each client's own advertiser account automatically; nothing has to be entered per client.</p>
+      <p className="text-sm text-fg">{adv.customer_id ? <>Tests access for <b>{adv.account?.name || fmt(adv.customer_id)}</b> ({fmt(adv.customer_id)}{adv.login_customer_id ? `, via manager ${fmt(adv.login_customer_id)}` : ""}) — {adv.basis}.</> : adv.message}</p>
       {d.reason && <Notice tone={d.status === "available" ? "green" : d.status === "restricted" ? "amber" : d.status === "failed" ? "red" : "blue"}>{d.reason}</Notice>}
-      {d.tested_other_account && <p className="text-xs text-amber-700">The last test ran under {fmt(d.tested?.customer_id)}; test again for this advertiser.</p>}
-      {d.tested_at && <p className="text-xs text-slate-500">Last tested {dt(d.tested_at)}{d.tested?.customer_id ? ` under ${fmt(d.tested.customer_id)}` : ""}.</p>}
+      {d.tested_other_account && <p className="text-xs text-hold-text">The last test ran under {fmt(d.tested?.customer_id)}; test again for this advertiser.</p>}
+      {d.tested_at && <p className="text-xs text-muted">Last tested {dt(d.tested_at)}{d.tested?.customer_id ? ` under ${fmt(d.tested.customer_id)}` : ""}.</p>}
       {d.fallback_research_customer_id && (
-        <p className="text-xs text-slate-500">A fallback research account {fmt(d.fallback_research_customer_id)} is saved from earlier setup. It is used only for clients without their own account, and only if it is a discovered, active advertiser.
+        <p className="text-xs text-muted">A fallback research account {fmt(d.fallback_research_customer_id)} is saved from earlier setup. It is used only for clients without their own account, and only if it is a discovered, active advertiser.
           {canManage && <Button size="sm" variant="ghost" onClick={() => clear.mutate({})}>Remove fallback</Button>}</p>)}
       <ErrorBox error={test.error || clear.error} />
     </div>
@@ -63,27 +63,27 @@ export function Ga4Coverage({ canManage, connected }: { canManage: boolean; conn
   const rows: any[] = d?.accounts ?? [];
   const need = rows.filter((r) => ["ambiguous", "no_match", "scope_missing", "error"].includes(r.state));
   return (
-    <div className="mt-4 space-y-2 border-t border-slate-100 pt-4" aria-label="GA4 properties by Google Ads account">
+    <div className="mt-4 space-y-2 border-t border-rule pt-4" aria-label="GA4 properties by Google Ads account">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-sm font-semibold text-slate-800">GA4 properties by Google Ads account</div>
+        <div className="text-sm font-semibold text-fg">GA4 properties by Google Ads account</div>
         {canManage && connected && <Button size="sm" disabled={discover.isPending} onClick={() => discover.mutate({})}>{discover.isPending ? "Discovering…" : "Discover properties"}</Button>}
       </div>
-      <p className="text-xs text-slate-500">Authorise once. A property is associated automatically when GA4 itself links it to the Google Ads account; you choose only when several match. GA4 is optional: Google Ads research and campaigns work without it.</p>
+      <p className="text-xs text-muted">Authorise once. A property is associated automatically when GA4 itself links it to the Google Ads account; you choose only when several match. GA4 is optional: Google Ads research and campaigns work without it.</p>
       <ErrorBox error={q.error || discover.error || choose.error} />
-      {d && d.discovery_message && <Notice tone="amber">{d.discovery_message}</Notice>}
+      {d && d.discovery_message && <Notice tone="hold">{d.discovery_message}</Notice>}
       {d && (
-        <p className="text-sm text-slate-700">{d.discovered_at ? `${d.properties} propert(ies) found ${dt(d.discovered_at)}` : connected ? "Not discovered yet." : "GA4 not connected."}
+        <p className="text-sm text-fg">{d.discovered_at ? `${d.properties} propert(ies) found ${dt(d.discovered_at)}` : connected ? "Not discovered yet." : "GA4 not connected."}
           {" "}{Object.entries(d.counts ?? {}).map(([k, v]) => `${v} ${(GA4_STATE[k]?.[0] ?? k).toLowerCase()}`).join(" · ")}</p>)}
-      {need.length > 0 && <p className="text-xs text-amber-700">{need.length} account(s) need a one-time choice or more GA4 permissions.</p>}
+      {need.length > 0 && <p className="text-xs text-hold-text">{need.length} account(s) need a one-time choice or more GA4 permissions.</p>}
       {rows.length > 0 && <Button size="sm" variant="ghost" onClick={() => setShow(!show)} aria-expanded={show}>{show ? "Hide accounts" : `Show ${rows.length} account(s)`}</Button>}
       {show && (
-        <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200" aria-label="GA4 coverage">
+        <ul className="divide-y divide-rule rounded-ctrl border border-rule" aria-label="GA4 coverage">
           {rows.map((r) => {
             const [label, tone] = GA4_STATE[r.state] ?? [r.state, "slate"];
             return (
               <li key={r.customer_id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
-                <div className="min-w-0"><div className="truncate font-medium">{r.name || fmt(r.customer_id)} <span className="font-mono text-xs text-slate-500">{fmt(r.customer_id)}</span></div>
-                  <div className="text-xs text-slate-500">{r.property ? `${r.property.name || r.property.property} (${r.property.property})` : r.reason}</div></div>
+                <div className="min-w-0"><div className="truncate font-medium">{r.name || fmt(r.customer_id)} <span className="font-mono text-xs text-muted">{fmt(r.customer_id)}</span></div>
+                  <div className="text-xs text-muted">{r.property ? `${r.property.name || r.property.property} (${r.property.property})` : r.reason}</div></div>
                 <div className="flex items-center gap-2"><Badge tone={tone}>{label}</Badge>
                   {canManage && r.state === "ambiguous" && <div className="w-56"><Select aria-label={`GA4 property for ${r.customer_id}`} value="" onChange={(e) => e.target.value && choose.mutate({ cid: r.customer_id, pid: e.target.value })}
                     options={[{ value: "", label: "Choose once…" }, ...r.candidates.map((c: any) => ({ value: c.property, label: `${c.name} (${c.property})` }))]} /></div>}</div>
@@ -125,18 +125,18 @@ export function IntegrationsOverview({ items, canManage, reveal }: { items: any[
       detail: d4s?.display?.detail ?? d4s?.last_error ?? "", action: <Button size="sm" variant="ghost" onClick={() => reveal("dataforseo")}>Manage</Button> },
   ];
   return (
-    <section aria-label="Google integrations overview" className="rounded-lg border border-slate-200 bg-white">
-      <ul className="divide-y divide-slate-100">
+    <section aria-label="Google integrations overview" className="rounded-panel border border-rule bg-sheet">
+      <ul className="divide-y divide-rule">
         {rows.map((r) => (
           <li key={r.name} className="grid grid-cols-1 gap-1 px-4 py-3 text-sm sm:grid-cols-[minmax(0,10rem)_minmax(0,9rem)_minmax(0,1fr)_auto] sm:items-center sm:gap-3">
-            <span className="font-medium text-slate-900">{r.name}</span>
+            <span className="font-medium text-fg">{r.name}</span>
             <span><Badge tone={r.tone}>{r.status}</Badge></span>
-            <span className="min-w-0 text-xs text-slate-600">{r.detail}</span>
+            <span className="min-w-0 text-xs text-muted">{r.detail}</span>
             <span className="flex flex-wrap gap-1">{r.action}</span>
           </li>))}
       </ul>
       <div className="px-4 pb-3"><ErrorBox error={testKp.error || discover.error || connectGa4.error || status.error || kp.error || ga4.error} />
-        {problem && <Notice tone="red"><b>Google sign-in was not started.</b> {problem}</Notice>}</div>
+        {problem && <Notice tone="brake"><b>Google sign-in was not started.</b> {problem}</Notice>}</div>
     </section>
   );
 }

@@ -18,7 +18,7 @@ export default function Activity() {
             {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : <Table rows={q.data ?? []} columns={[{ key: "at", label: "When", render: (r) => dt(r.at) }, { key: "actor", label: "Actor" },
               { key: "action", label: "Action", render: (r) => <code className="text-xs">{r.action}</code> }, { key: "entity", label: "Entity" },
               { key: "integration_mode", label: "Mode", render: (r) => r.integration_mode && <Badge tone="violet">{r.integration_mode}</Badge> },
-              { key: "details", label: "Details", className: "max-w-md", render: (r) => <code className="block truncate text-[11px] text-slate-500" title={JSON.stringify(r.details)}>{JSON.stringify(r.details)}</code> }]} />}
+              { key: "details", label: "Details", className: "max-w-md", render: (r) => <code className="block truncate text-[11px] text-muted" title={JSON.stringify(r.details)}>{JSON.stringify(r.details)}</code> }]} />}
           </Card>) },
         { key: "ops", label: "External operations", content: (
           <Card><Table rows={ops.data ?? []} columns={[{ key: "created_at", label: "When", render: (o) => dt(o.created_at) }, { key: "operation_type", label: "Type" }, { key: "policy", label: "Policy" },

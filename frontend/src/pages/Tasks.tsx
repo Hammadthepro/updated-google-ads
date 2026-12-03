@@ -37,7 +37,7 @@ export function IntakeReport({ report, clar, setClar }: { report: any; clar: Rec
     <div className="mt-4 space-y-2" aria-label="Intake check">
       <Notice tone={tone as any}><b>{label}</b> · {report.blockers} blocker(s), {report.questions} question(s), {report.warnings} warning(s)</Notice>
       {report.issues.map((i: any) => (
-        <div key={i.code} className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
+        <div key={i.code} className="rounded-lg border border-rule px-3 py-2 text-sm">
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={i.severity === "BLOCKER" ? "red" : i.severity === "QUESTION" ? "amber" : i.severity === "RESOLVED" ? "green" : "slate"}>{i.severity}</Badge>
             <span>{i.message}</span>
@@ -46,7 +46,7 @@ export function IntakeReport({ report, clar, setClar }: { report: any; clar: Rec
             <div className="mt-2"><Field label={i.question}>
               <Input value={clar[i.code] ?? ""} onChange={(e) => setClar({ ...clar, [i.code]: e.target.value })} placeholder="Your answer (saved with the task)" />
             </Field></div>)}
-          {i.severity === "RESOLVED" && <div className="mt-1 text-xs text-slate-500">Answer: {i.answer}</div>}
+          {i.severity === "RESOLVED" && <div className="mt-1 text-xs text-muted">Answer: {i.answer}</div>}
         </div>
       ))}
     </div>
@@ -70,27 +70,27 @@ function BudgetDecision({ task }: { task: any }) {
       <Card title="Budget needed — forecast unavailable">
         {task.plan_id && <div className="mb-4"><BudgetBreakdown taskId={task.id} defaultOpen /></div>}
         <Notice tone="red"><b>Forecast unavailable — research incomplete.</b> No selected keyword has a measured search volume or CPC, so no budget is recommended and no results are estimated.</Notice>
-        {(pd.provider_failures ?? []).length > 0 && <ul className="mt-2 list-disc pl-5 text-sm text-slate-700" aria-label="Why metrics are missing">{pd.provider_failures.map((x: string) => <li key={x}>{x}</li>)}</ul>}
+        {(pd.provider_failures ?? []).length > 0 && <ul className="mt-2 list-disc pl-5 text-sm text-fg" aria-label="Why metrics are missing">{pd.provider_failures.map((x: string) => <li key={x}>{x}</li>)}</ul>}
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <div className="w-48"><Input type="number" aria-label="Client's monthly budget" placeholder="Client's monthly budget $" value={budget} onChange={(e) => setBudget(e.target.value)} /></div>
           <Button variant="primary" disabled={!(Number(budget) > 0) || decide.isPending} onClick={() => decide.mutate({ decision: "ADJUST", monthly_budget: Number(budget), note: note || "Client budget entered; no measured forecast" }, done)}>Use this budget and continue</Button>
         </div>
-        <p className="mt-2 text-xs text-slate-500">Or fix the data providers (Integrations: Keyword Planner, DataForSEO) and run the research again for a measured forecast.</p>
+        <p className="mt-2 text-xs text-muted">Or fix the data providers (Integrations: Keyword Planner, DataForSEO) and run the research again for a measured forecast.</p>
         <div className="mt-2"><ErrorBox error={decide.error} /></div>
       </Card>);
   }
   return (
     <Card title="Budget decision needed (estimate)">
       {task.plan_id && <div className="mb-4"><BudgetBreakdown taskId={task.id} defaultOpen /></div>}
-      <p className="text-sm text-slate-600">With ${s.monthly_budget}/month the expected result is <b>{s.expected_weekly_conversions}</b> leads/week (range {s.realistic_weekly_range.join("–")}) against a target of <b>{s.weekly_target}</b>. This is <StatusBadge value={f.status} />. Estimates are not guarantees.</p>
+      <p className="text-sm text-muted">With ${s.monthly_budget}/month the expected result is <b>{s.expected_weekly_conversions}</b> leads/week (range {s.realistic_weekly_range.join("–")}) against a target of <b>{s.weekly_target}</b>. This is <StatusBadge value={f.status} />. Estimates are not guarantees.</p>
       <div className="mt-4 grid gap-3 md:grid-cols-3">
-        <div className="rounded-lg border border-slate-200 p-3 text-sm">
+        <div className="rounded-lg border border-rule p-3 text-sm">
           <div className="font-semibold">Accept recommended budget</div>
-          <div className="mt-1 text-2xl font-semibold">{s.recommended_monthly_budget ? `$${s.recommended_monthly_budget.toLocaleString()}` : "—"}<span className="text-sm font-normal text-slate-500"> /month</span></div>
-          <div className="text-slate-600">Reaches {s.weekly_target} leads/week at the expected cost per lead.</div>
+          <div className="mt-1 text-2xl font-semibold">{s.recommended_monthly_budget ? `$${s.recommended_monthly_budget.toLocaleString()}` : "—"}<span className="text-sm font-normal text-muted"> /month</span></div>
+          <div className="text-muted">Reaches {s.weekly_target} leads/week at the expected cost per lead.</div>
           <div className="mt-3"><Button variant="primary" disabled={!s.recommended_monthly_budget || decide.isPending} onClick={() => decide.mutate({ decision: "ACCEPT_RECOMMENDED", note }, done)}>Accept and continue</Button></div>
         </div>
-        <div className="rounded-lg border border-slate-200 p-3 text-sm">
+        <div className="rounded-lg border border-rule p-3 text-sm">
           <div className="font-semibold">Adjust budget and/or target</div>
           <div className="mt-2 grid gap-2">
             <Input type="number" aria-label="New monthly budget" placeholder={`Monthly budget (now ${s.monthly_budget})`} value={budget} onChange={(e) => setBudget(e.target.value)} />
@@ -98,14 +98,14 @@ function BudgetDecision({ task }: { task: any }) {
           </div>
           <div className="mt-3"><Button disabled={(!budget && !target) || decide.isPending} onClick={() => decide.mutate({ decision: "ADJUST", monthly_budget: budget ? Number(budget) : undefined, weekly_target: target ? Number(target) : undefined, note }, done)}>Apply and continue</Button></div>
         </div>
-        <div className="rounded-lg border border-slate-200 p-3 text-sm">
+        <div className="rounded-lg border border-rule p-3 text-sm">
           <div className="font-semibold">Keep the current numbers</div>
-          <div className="text-slate-600">Requires a written reason. The approval card will still show the risk.</div>
+          <div className="text-muted">Requires a written reason. The approval card will still show the risk.</div>
           <div className="mt-3"><Button variant="danger" disabled={note.trim().length < 10 || decide.isPending} onClick={() => decide.mutate({ decision: "KEEP_CURRENT", note }, done)}>Keep and continue</Button></div>
         </div>
       </div>
       <div className="mt-3"><Field label="Note / reason (saved with the decision)"><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field></div>
-      {(s.adjustment_options ?? []).length > 0 && <ul className="mt-3 list-disc pl-5 text-sm text-slate-600">{s.adjustment_options.map((o: any) => <li key={o.option}>{o.explanation}</li>)}</ul>}
+      {(s.adjustment_options ?? []).length > 0 && <ul className="mt-3 list-disc pl-5 text-sm text-muted">{s.adjustment_options.map((o: any) => <li key={o.option}>{o.explanation}</li>)}</ul>}
       <div className="mt-2"><ErrorBox error={decide.error} /></div>
     </Card>
   );
@@ -167,7 +167,7 @@ export function TaskForm() {
                 onChange={(e) => set("service_areas", e.target.checked ? [...areas, a] : areas.filter((x) => x !== a))} />{a}</label>))}</div>
             <div className="flex gap-2"><Input aria-label="Add a location" value={newArea} placeholder="City, ST or ZIP" onChange={(e) => setNewArea(e.target.value)} className="max-w-xs" />
               <Button size="sm" disabled={!newArea.trim()} onClick={() => { set("service_areas", [...areas, newArea.trim()]); setNewArea(""); }}>Add location</Button></div>
-            {areas.length === 0 && <p className="text-xs text-amber-700">Select at least one location.</p>}
+            {areas.length === 0 && <p className="text-xs text-hold-text">Select at least one location.</p>}
           </div></FieldGroup>);
       } else {
         num("radius_miles", "Radius (miles)", business?.targeting_mode === "RADIUS" ? "Radius targeting is chosen in the client profile" : "No service areas in the profile: a radius around the address is used");
@@ -214,7 +214,7 @@ export function TaskForm() {
     : spec.needs === "ad_group" ? !!adGroupId : !!adId);
 
   return (
-    <Card title="Run a task" actions={<span className="text-xs text-slate-500">Runs every step automatically up to the approval stage. Nothing changes in Google Ads.</span>}>
+    <Card title="Run a task" actions={<span className="text-xs text-muted">Runs every step automatically up to the approval stage. Nothing changes in Google Ads.</span>}>
       <div className="grid gap-4 md:grid-cols-3">
         <Field label="Client"><Select value={clientId} onChange={(e) => setClientId(e.target.value)} options={[{ value: "", label: "Choose a client…" }, ...clientOptions(clients.data)]} /></Field>
         {client && client.businesses.length > 1 && <Field label="Business"><Select value={businessId} onChange={(e) => setBusinessId(e.target.value)} options={client.businesses.map((b: any) => ({ value: b.id, label: b.name }))} /></Field>}
@@ -227,12 +227,12 @@ export function TaskForm() {
                 ...planOptions.map((o: any) => ({ value: o.id, label: `${o.name} · Not published · ${o.approval_status.replace(/_/g, " ").toLowerCase()} (plan v${o.plan_version})${o.customer_display ? ` · ${o.customer_display}` : " · no account bound"}` }))]} />
           </Field>)}
         {(parentPlan || campaign) && (() => { const o = parentPlan ?? optionOf(campaign.id); return o && (
-          <dl aria-label="Selected campaign" className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-md border border-slate-200 px-3 py-2 text-xs md:col-span-3 sm:grid-cols-6">
+          <dl aria-label="Selected campaign" className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-md border border-rule px-3 py-2 text-xs md:col-span-3 sm:grid-cols-6">
             {[["Campaign", o.name], ["Client", o.client], ["Google Ads account", o.customer_display ?? "not bound"], ["Approval", o.approval_status.replace(/_/g, " ").toLowerCase()],
-              ["Publication", o.publication], ["Type", o.campaign_type]].map(([k, v]) => <div key={k}><dt className="text-slate-400">{k}</dt><dd className="text-slate-800">{v}</dd></div>)}
-            {parentPlan && <div className="col-span-full mt-1 text-slate-600">The new ad group is added to this plan as version {parentPlan.plan_version + 1}, with its existing ad groups ({parentPlan.ad_groups.map((g: any) => g.name).join(", ")}) and settings kept. No second campaign is created; the new version needs approval.</div>}
+              ["Publication", o.publication], ["Type", o.campaign_type]].map(([k, v]) => <div key={k}><dt className="text-muted">{k}</dt><dd className="text-fg">{v}</dd></div>)}
+            {parentPlan && <div className="col-span-full mt-1 text-muted">The new ad group is added to this plan as version {parentPlan.plan_version + 1}, with its existing ad groups ({parentPlan.ad_groups.map((g: any) => g.name).join(", ")}) and settings kept. No second campaign is created; the new version needs approval.</div>}
             {parentPlan?.requires_supersede_confirmation && (
-              <label className="col-span-full mt-1 flex items-start gap-2 text-amber-900"><input type="checkbox" className="mt-0.5" checked={confirmSupersede} onChange={(e) => setConfirmSupersede(e.target.checked)} />
+              <label className="col-span-full mt-1 flex items-start gap-2 text-hold-text"><input type="checkbox" className="mt-0.5" checked={confirmSupersede} onChange={(e) => setConfirmSupersede(e.target.checked)} />
                 This campaign is approved. I understand the new version replaces the approved one and must be approved again.</label>)}
           </dl>); })()}
         {campaign?.read_only && <Notice tone="amber">{campaign.campaign_type} campaigns are read-only in V1.</Notice>}
@@ -245,7 +245,7 @@ export function TaskForm() {
       </div>
       {clientId && <div className="mt-4 grid gap-4 md:grid-cols-3">{fields}</div>}
       <div className="mt-4">
-        <button className="text-sm text-brand-700" onClick={() => setShowOpt(!showOpt)}>{showOpt ? "▾" : "▸"} Optional: human plan, note</button>
+        <button className="text-sm text-fg" onClick={() => setShowOpt(!showOpt)}>{showOpt ? "▾" : "▸"} Optional: human plan, note</button>
         {showOpt && (
           <div className="mt-2 grid gap-4 md:grid-cols-2">
             <Field label="Human plan" hint="One item per line, e.g. Bidding: Maximize Conversions · Keywords: a, b · Negatives: c · Budget: $2000 · Ad groups: X, Y">
@@ -311,8 +311,8 @@ export function TaskDetail() {
       {(t.revision?.available || t.revision?.reason || t.draft_attempts?.at(-1)?.kind === "revision") && <DraftRevision task={t} />}
       {t.plan_id && TERMINAL.includes(t.status) && <OptimizationSummary taskId={t.id} />}
       {t.plan_id && TERMINAL.includes(t.status) && can("users.manage") && (
-        <details className="rounded-lg border border-slate-200 bg-white px-4 py-3">
-          <summary className="cursor-pointer text-sm font-semibold text-slate-700">Technical audit trail: every Challenger finding, decision and reason</summary>
+        <details className="rounded-lg border border-rule bg-sheet px-4 py-3">
+          <summary className="cursor-pointer text-sm font-semibold text-fg">Technical audit trail: every Challenger finding, decision and reason</summary>
           <div className="mt-3"><ChallengerFindings taskId={t.id} audit /></div>
         </details>)}
       {t.status === "AWAITING_BUDGET_DECISION" && <BudgetDecision task={t} />}
@@ -322,18 +322,18 @@ export function TaskDetail() {
         <ol className="space-y-3">
           {t.steps.map((s: any, i: number) => (
             <li key={i} className="flex gap-3">
-              <span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${s.status === "DONE" ? "bg-emerald-100 text-emerald-700" : s.status === "RUNNING" ? "bg-brand-100 text-brand-700" : "bg-rose-100 text-rose-700"}`}>
+              <span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${s.status === "DONE" ? "bg-signed-soft text-signed" : s.status === "RUNNING" ? "bg-run-soft text-run" : "bg-brake-soft text-brake"}`}>
                 {s.status === "DONE" ? "✓" : s.status === "RUNNING" ? "…" : "!"}</span>
               <div className="min-w-0">
-                <div className="text-sm font-medium text-slate-800">{s.name} <span className="ml-1 text-xs font-normal text-slate-400">{s.status}</span></div>
-                {s.summary && <div className="whitespace-pre-wrap break-words text-sm text-slate-600">{s.summary}</div>}
+                <div className="text-sm font-medium text-fg">{s.name} <span className="ml-1 text-xs font-normal text-muted">{s.status}</span></div>
+                {s.summary && <div className="whitespace-pre-wrap break-words text-sm text-muted">{s.summary}</div>}
               </div>
             </li>
           ))}
           {!TERMINAL.includes(t.status) && <Spinner label="Running…" />}
         </ol>
       </Card>
-      <Card title="Task input"><pre className="whitespace-pre-wrap text-xs text-slate-600">{JSON.stringify({ fields: { ...t.fields, draft_attempts: undefined }, human_plan: t.human_plan, note: t.note }, null, 2)}</pre></Card>
+      <Card title="Task input"><pre className="whitespace-pre-wrap text-xs text-muted">{JSON.stringify({ fields: { ...t.fields, draft_attempts: undefined }, human_plan: t.human_plan, note: t.note }, null, 2)}</pre></Card>
     </div>
   );
 }

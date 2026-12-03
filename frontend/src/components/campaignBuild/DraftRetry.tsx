@@ -32,11 +32,11 @@ export function DraftFailure({ task }: { task: any }) {
   if (!attempts.length && !st.available) return null;
   const failedCalls = (last?.calls ?? []).filter((c) => !c.ok);
   return (
-    <section aria-label="AI drafting" className="rounded-lg border border-rose-200 bg-white">
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-rose-100 px-5 py-3.5">
+    <section aria-label="AI drafting" className="rounded-lg border border-brake/30 bg-sheet">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-brake/30 px-5 py-3.5">
         <div className="min-w-0">
-          <h2 className="text-[13px] font-semibold text-slate-900">{busy ? "Retrying the AI draft" : "AI drafting failed"}</h2>
-          <p className="mt-0.5 text-xs text-slate-500">
+          <h2 className="text-[13px] font-semibold text-fg">{busy ? "Retrying the AI draft" : "AI drafting failed"}</h2>
+          <p className="mt-0.5 text-xs text-muted">
             {busy ? "Drafting again from the research already stored for this task. Nothing is created in Google Ads."
               : "The research and keyword clusters are stored. Retrying runs only the drafting stage, then the budget analysis of the new draft, challenge, validation and the approval request."}
           </p>
@@ -50,29 +50,29 @@ export function DraftFailure({ task }: { task: any }) {
         {!busy && failedCalls.length > 0 && (
           <ul className="space-y-1.5" aria-label="Provider errors">
             {failedCalls.map((c, i) => (
-              <li key={i} className="border-l-2 border-rose-300 pl-2.5">
-                <span className="font-medium text-slate-900">{providerName(c.provider)}</span>
-                {c.model && <span className="ml-1 font-mono text-2xs text-slate-500">{c.model}</span>}
-                <span className="ml-1 text-2xs text-slate-400">{c.stage ? `${c.stage} · ` : ""}call {c.attempt}</span>
+              <li key={i} className="border-l-2 border-brake/30 pl-2.5">
+                <span className="font-medium text-fg">{providerName(c.provider)}</span>
+                {c.model && <span className="ml-1 font-mono text-2xs text-muted">{c.model}</span>}
+                <span className="ml-1 text-2xs text-muted">{c.stage ? `${c.stage} · ` : ""}call {c.attempt}</span>
                 {c.error_kind && <Badge tone={c.error_kind === "rate_limited" ? "amber" : "red"}>{KIND_LABEL[c.error_kind] ?? c.error_kind.replace(/_/g, " ")}</Badge>}
-                <div className="break-words text-slate-700">{c.error.replace(/^[a-z_]+: /, "")}</div>
-                {(c.tokens_in || c.prompt_estimate) ? <div className="tabular text-2xs text-slate-400">{c.tokens_in ? `${c.tokens_in.toLocaleString()} prompt + ${(c.tokens_out ?? 0).toLocaleString()} completion tokens` : `~${c.prompt_estimate?.toLocaleString()} tokens estimated, not sent`}{c.finish_reason ? ` · finish: ${c.finish_reason}` : ""}</div> : null}
+                <div className="break-words text-fg">{c.error.replace(/^[a-z_]+: /, "")}</div>
+                {(c.tokens_in || c.prompt_estimate) ? <div className="tabular text-2xs text-muted">{c.tokens_in ? `${c.tokens_in.toLocaleString()} prompt + ${(c.tokens_out ?? 0).toLocaleString()} completion tokens` : `~${c.prompt_estimate?.toLocaleString()} tokens estimated, not sent`}{c.finish_reason ? ` · finish: ${c.finish_reason}` : ""}</div> : null}
               </li>))}
           </ul>)}
-        {!busy && !failedCalls.length && task.error && <p className="break-words text-slate-700">{task.error}</p>}
-        {!st.available && !busy && st.reason && <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-950">{st.reason}</p>}
+        {!busy && !failedCalls.length && task.error && <p className="break-words text-fg">{task.error}</p>}
+        {!st.available && !busy && st.reason && <p className="rounded-md bg-hold-soft px-3 py-2 text-hold-text">{st.reason}</p>}
         <ErrorBox error={retry.error} />
         {attempts.length > 0 && (
           <div>
-            <div className="mb-1.5 text-xs font-medium text-slate-500">Draft attempts</div>
+            <div className="mb-1.5 text-xs font-medium text-muted">Draft attempts</div>
             <ol className="space-y-1">
               {attempts.map((a) => (
-                <li key={a.attempt} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600">
-                  <span className="tabular w-16 font-medium text-slate-800">Attempt {a.attempt}</span>
+                <li key={a.attempt} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+                  <span className="tabular w-16 font-medium text-fg">Attempt {a.attempt}</span>
                   <Badge tone={TONE[a.status] ?? "slate"}>{a.status}</Badge>
                   <span>{a.kind === "retry" ? "retry" : a.kind === "rerun" ? "re-run" : "first run"}</span>
-                  <span className="text-slate-400">{dt(a.finished_at ?? a.started_at ?? a.requested_at)}</span>
-                  {(a.calls ?? []).length > 0 && <span className="text-slate-500">· {[...new Set((a.calls ?? []).map((c) => `${providerName(c.provider)}${c.model ? ` (${c.model})` : ""}`))].join(", ")}</span>}
+                  <span className="text-muted">{dt(a.finished_at ?? a.started_at ?? a.requested_at)}</span>
+                  {(a.calls ?? []).length > 0 && <span className="text-muted">· {[...new Set((a.calls ?? []).map((c) => `${providerName(c.provider)}${c.model ? ` (${c.model})` : ""}`))].join(", ")}</span>}
                 </li>))}
             </ol>
           </div>)}

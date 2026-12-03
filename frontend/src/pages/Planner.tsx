@@ -11,7 +11,7 @@ export function Planner() {
   return (
     <div className="space-y-6">
       <PageHeader title="Campaign plans" subtitle="AI drafts, the independent AI challenger, and comparisons with the team's own plan. Start a plan from Tasks."
-        actions={<Link to="/tasks" className="text-sm font-medium text-brand-700">New plan → Tasks</Link>} />
+        actions={<Link to="/tasks" className="text-sm font-medium text-fg">New plan → Tasks</Link>} />
       <Card>
         {q.isLoading ? <Spinner /> : (
           <Table rows={q.data ?? []} onRowClick={(p) => nav(`/planner/${p.id}`)} columns={[
@@ -31,13 +31,13 @@ export function Planner() {
 
 export function AdPreview({ ad, url }: { ad: any; url?: string }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-3">
-      <div className="text-[11px] text-slate-500">Ad · {url?.replace(/^https?:\/\//, "")}{ad.path1 ? `/${ad.path1}` : ""}{ad.path2 ? `/${ad.path2}` : ""}</div>
-      <div className="mt-0.5 text-base leading-snug text-[#1a0dab]">{ad.headlines.slice(0, 3).join(" | ")}</div>
-      <div className="mt-0.5 text-sm text-slate-600">{ad.descriptions.slice(0, 2).join(" ")}</div>
-      <details className="mt-2 text-xs"><summary className="cursor-pointer text-slate-500">All {ad.headlines.length} headlines · {ad.descriptions.length} descriptions</summary>
-        <ul className="mt-1 grid gap-0.5 sm:grid-cols-2">{ad.headlines.map((h: string) => <li key={h}>{h} <span className="text-slate-400">({h.length})</span></li>)}</ul>
-        <ul className="mt-1 space-y-0.5">{ad.descriptions.map((d: string) => <li key={d}>{d} <span className="text-slate-400">({d.length})</span></li>)}</ul></details>
+    <div className="rounded-lg border border-rule bg-sheet p-3">
+      <div className="text-[11px] text-muted">Ad · {url?.replace(/^https?:\/\//, "")}{ad.path1 ? `/${ad.path1}` : ""}{ad.path2 ? `/${ad.path2}` : ""}</div>
+      <div className="mt-0.5 text-base leading-snug text-run">{ad.headlines.slice(0, 3).join(" | ")}</div>
+      <div className="mt-0.5 text-sm text-muted">{ad.descriptions.slice(0, 2).join(" ")}</div>
+      <details className="mt-2 text-xs"><summary className="cursor-pointer text-muted">All {ad.headlines.length} headlines · {ad.descriptions.length} descriptions</summary>
+        <ul className="mt-1 grid gap-0.5 sm:grid-cols-2">{ad.headlines.map((h: string) => <li key={h}>{h} <span className="text-muted">({h.length})</span></li>)}</ul>
+        <ul className="mt-1 space-y-0.5">{ad.descriptions.map((d: string) => <li key={d}>{d} <span className="text-muted">({d.length})</span></li>)}</ul></details>
     </div>
   );
 }
@@ -48,8 +48,8 @@ const KW_STATUS: Record<string, [string, string]> = { ok: ["5-20 keywords", "gre
 /** Unique keyword texts of a group (the same text in phrase and exact match is one keyword idea). */
 export function keywordCount(g: any): number { return new Set((g.keywords ?? []).map((k: any) => String(k.text).trim().toLowerCase())).size; }
 
-const KW_TONE: Record<string, string> = { EXACT: "bg-brand-50 text-brand-800 ring-brand-200", BROAD: "bg-rose-50 text-rose-800 ring-rose-200",
-  PHRASE: "bg-slate-50 text-slate-700 ring-slate-200" };
+const KW_TONE: Record<string, string> = { EXACT: "bg-subtle text-fg ring-rule", BROAD: "bg-brake-soft text-brake ring-brake/30",
+  PHRASE: "bg-subtle text-fg ring-rule" };
 
 /** Keywords with their stored measurements (hover, focus or tap); mounted only when the plan's evidence can be looked up. */
 function KeywordList({ planId, name, keywords }: { planId: string; name: string; keywords: any[] }) {
@@ -67,17 +67,17 @@ export function DraftView({ draft, structure, planId }: { draft: any; structure?
         ["Schedule", draft.ad_schedule_note || "From the business hours — see Settings & Budget"], ["Call asset", draft.use_call_asset ? "yes" : "no"], ["Callouts", draft.callouts?.join(", ") || "—"]]} />}
       {draft.rationale && <Notice>{draft.rationale}</Notice>}
       {groups.map((g: any) => (
-        <div key={g.name} className="rounded-lg border border-slate-200 p-4">
+        <div key={g.name} className="rounded-lg border border-rule p-4">
           <div className="mb-2 flex flex-wrap items-center gap-2"><span className="font-medium">{g.name}</span>
             <Badge tone="slate">{keywordCount(g)} keywords</Badge>
             {facts(g.name) && <Badge tone={(KW_STATUS[facts(g.name).status] ?? KW_STATUS.ok)[1]}>{(KW_STATUS[facts(g.name).status] ?? KW_STATUS.ok)[0]}</Badge>}
-            <span className="text-xs text-slate-500">→ {g.landing_page}</span></div>
-          {facts(g.name) && facts(g.name).status !== "ok" && <p className="mb-2 text-xs text-slate-600">{facts(g.name).status_reason}</p>}
-          {facts(g.name)?.off_theme?.length > 0 && <p className="mb-2 text-xs text-amber-800">Off-theme: {facts(g.name).off_theme.map((o: any) => `${o.keyword} (${o.names_service})`).join(", ")}</p>}
-          {facts(g.name)?.mixed_locations && <p className="mb-2 text-xs text-amber-800">Mixes places: {facts(g.name).places.join(", ")}</p>}
+            <span className="text-xs text-muted">→ {g.landing_page}</span></div>
+          {facts(g.name) && facts(g.name).status !== "ok" && <p className="mb-2 text-xs text-muted">{facts(g.name).status_reason}</p>}
+          {facts(g.name)?.off_theme?.length > 0 && <p className="mb-2 text-xs text-hold-text">Off-theme: {facts(g.name).off_theme.map((o: any) => `${o.keyword} (${o.names_service})`).join(", ")}</p>}
+          {facts(g.name)?.mixed_locations && <p className="mb-2 text-xs text-hold-text">Mixes places: {facts(g.name).places.join(", ")}</p>}
           {planId ? <KeywordList planId={planId} name={g.name} keywords={g.keywords} />
             : <div className="mb-3 flex flex-wrap gap-1">{g.keywords.map((k: any, i: number) => <Badge key={i} tone={k.match_type === "EXACT" ? "blue" : k.match_type === "BROAD" ? "red" : "slate"}>{k.match_type === "EXACT" ? `[${k.text}]` : k.match_type === "PHRASE" ? `"${k.text}"` : k.text}</Badge>)}</div>}
-          {planId && <p className="-mt-2 mb-3 text-2xs text-slate-400">Hover, focus or tap a keyword for its measured volume, CPC and bids.</p>}
+          {planId && <p className="-mt-2 mb-3 text-2xs text-muted">Hover, focus or tap a keyword for its measured volume, CPC and bids.</p>}
           <div className="grid gap-2 md:grid-cols-2">{g.ads.map((a: any, i: number) => <AdPreview key={i} ad={a} url={g.landing_page} />)}</div>
         </div>
       ))}
@@ -95,7 +95,7 @@ export function ChallengerView({ ch }: { ch: any }) {
       <div className="flex items-center gap-2 text-sm">Verdict <StatusBadge value={ch.verdict} /></div>
       <Table rows={ch.objections} empty="No objections." columns={[{ key: "severity", label: "Severity", render: (o) => <StatusBadge value={o.severity} /> },
         { key: "category", label: "Category" }, { key: "target", label: "Target", className: "max-w-[12rem] truncate" }, { key: "message", label: "Objection" }, { key: "suggestion", label: "Suggestion" }]} />
-      {ch.agreements?.length > 0 && <div className="text-sm text-emerald-700">Agrees: {ch.agreements.join(" · ")}</div>}
+      {ch.agreements?.length > 0 && <div className="text-sm text-signed">Agrees: {ch.agreements.join(" · ")}</div>}
     </div>
   );
 }
@@ -103,7 +103,7 @@ export function ChallengerView({ ch }: { ch: any }) {
 export function HumanComparison({ hc }: { hc: any }) {
   if (!hc || !Object.keys(hc).length) return <Notice>No human plan was provided.</Notice>;
   const col = (title: string, items: string[], tone: string) => (
-    <div><div className="mb-1 text-xs font-semibold uppercase text-slate-500">{title} ({items.length})</div>
+    <div><div className="mb-1 text-xs font-semibold uppercase text-muted">{title} ({items.length})</div>
       <div className="flex flex-wrap gap-1">{items.map((x) => <Badge key={x} tone={tone}>{x}</Badge>)}</div></div>);
   return (
     <div className="space-y-4">
@@ -121,7 +121,7 @@ export function PlanDetail() {
   const p = q.data;
   return (
     <div className="space-y-6">
-      <PageHeader title={p.draft.campaign_name || p.draft.name || "Ad draft"} subtitle={<>Plan v{p.version} · <Link className="text-brand-700" to={`/tasks/${p.task_id}`}>task</Link></>}
+      <PageHeader title={p.draft.campaign_name || p.draft.name || "Ad draft"} subtitle={<>Plan v{p.version} · <Link className="text-fg" to={`/tasks/${p.task_id}`}>task</Link></>}
         actions={<><StatusBadge value={p.status} /><DataSourceBadge source={p.source_type} /></>} />
       <Card title="AI provenance"><KV items={[["Drafting AI", `${p.draft_ai?.provider} · ${p.draft_ai?.model}`], ["Draft prompt", p.draft_ai?.prompt],
         ["Challenger AI", `${p.challenger_ai?.provider ?? "—"} · ${p.challenger_ai?.model ?? ""}`], ["Challenger prompt", p.challenger_ai?.prompt ?? "—"],

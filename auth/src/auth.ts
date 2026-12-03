@@ -35,7 +35,7 @@ async function assertActive(pool: Pool, userId: string): Promise<void> {
 
 export function createAuth(config: AuthConfig, pool: Pool, mailer: Mailer) {
   return betterAuth({
-    appName: "Google Ads AI Agent",
+    appName: "Countersign",
     baseURL: config.appUrl,
     basePath: "/api/auth",
     secret: config.secret,

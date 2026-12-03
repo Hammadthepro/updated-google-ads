@@ -49,7 +49,7 @@ export default function Scene3D({ graph, focus, onFocus, live, reduced, onFail, 
     controls.addEventListener("start", () => { userMoved = true; dirty = true; });
     controls.addEventListener("change", () => { dirty = true; });
 
-    scene.add(new THREE.HemisphereLight("#cfe3e6", "#0b1218", 1.1));
+    scene.add(new THREE.HemisphereLight("#d6e0ee", "#0a111c", 1.1));
     const key = new THREE.DirectionalLight("#ffffff", 1.4); key.position.set(6, 12, 8); scene.add(key);
 
     // ground: a quiet polar grid; rings and islands are drawn on top of it
@@ -70,7 +70,7 @@ export default function Scene3D({ graph, focus, onFocus, live, reduced, onFail, 
     const focusMat = new THREE.MeshBasicMaterial({ color: "#ffffff", side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
     const focusRing = new THREE.Mesh(haloGeo, focusMat); focusRing.visible = false; scene.add(focusRing);
     const stemMat = new THREE.LineBasicMaterial({ color: C.edge, transparent: true, opacity: 0.8 });
-    const instMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.5, metalness: 0.05, emissive: "#16242e" });
+    const instMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.5, metalness: 0.05, emissive: "#162033" });
     const bgColor = new THREE.Color(C.bg);
 
     const nodes = new Map<string, Entry>();
@@ -168,8 +168,8 @@ export default function Scene3D({ graph, focus, onFocus, live, reduced, onFail, 
 
       disposeGroup(islandGroup);
       for (const is of g.islands) {
-        const stateColor = is.state === "running" ? C.working : is.state === "done" ? "#7fae95" : is.state === "failed" ? C.failed : C.gridStrong;
-        const plate = new THREE.Mesh(new THREE.CircleGeometry(is.w / 2, 64), new THREE.MeshBasicMaterial({ color: "#13202b", transparent: true, opacity: is.state === "waiting" ? 0.55 : 0.9 }));
+        const stateColor = is.state === "running" ? C.working : is.state === "done" ? "#5fb08a" : is.state === "failed" ? C.failed : C.gridStrong;
+        const plate = new THREE.Mesh(new THREE.CircleGeometry(is.w / 2, 64), new THREE.MeshBasicMaterial({ color: "#142033", transparent: true, opacity: is.state === "waiting" ? 0.55 : 0.9 }));
         plate.rotation.x = -Math.PI / 2; plate.position.set(is.x, -0.04, is.z); islandGroup.add(plate);
         const pts = Array.from({ length: 97 }, (_, i) => { const a = (i / 96) * Math.PI * 2; return new THREE.Vector3(is.x + Math.cos(a) * is.w / 2, -0.03, is.z + Math.sin(a) * is.w / 2); });
         islandGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: stateColor, transparent: true, opacity: 0.9 })));
@@ -267,7 +267,7 @@ export default function Scene3D({ graph, focus, onFocus, live, reduced, onFail, 
         let d = labelEls.get(l.id);
         if (!d) {
           d = document.createElement("div");
-          d.className = l.kind === "focus" ? "pointer-events-none absolute left-0 top-0 z-10 max-w-[260px] rounded-md bg-white px-2.5 py-1.5 text-xs leading-4 text-slate-900 shadow-pop"
+          d.className = l.kind === "focus" ? "pointer-events-none absolute left-0 top-0 z-10 max-w-[260px] rounded-md bg-sheet px-2.5 py-1.5 text-xs leading-4 text-fg shadow-pop"
             : l.kind === "island" ? "pointer-events-none absolute left-0 top-0 text-center text-xs font-medium text-slate-200"
             : l.kind === "ring" ? "pointer-events-none absolute left-0 top-0 font-mono text-[10px] text-ink-muted"
             : l.kind === "hub" ? "pointer-events-none absolute left-0 top-0 max-w-[200px] truncate rounded bg-ink/80 px-1.5 py-0.5 text-xs font-medium text-white"

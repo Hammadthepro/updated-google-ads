@@ -9,8 +9,8 @@ export function PageHeader({ title, subtitle, actions, meta }: { title: string; 
   return (
     <div className="mb-7 flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
       <div className="min-w-0">
-        <h1 className="truncate text-title font-semibold text-slate-900">{title}</h1>
-        {subtitle && <p className="mt-1 max-w-3xl text-[13px] leading-5 text-slate-500">{subtitle}</p>}
+        <h1 className="truncate font-display text-display font-bold text-fg">{title}</h1>
+        {subtitle && <p className="mt-1 max-w-3xl text-[13px] leading-5 text-muted">{subtitle}</p>}
         {meta && <div className="mt-2 flex flex-wrap items-center gap-2">{meta}</div>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -25,8 +25,8 @@ export function Section({ title, description, actions, children, className }: { 
       {(title || actions) && (
         <header className="mb-3 flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
-            {title && <h2 className="text-sm font-semibold text-slate-900">{title}</h2>}
-            {description && <p className="mt-0.5 text-xs text-slate-500">{description}</p>}
+            {title && <h2 className="text-sm font-semibold text-fg">{title}</h2>}
+            {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
           </div>
           {actions && <div className="flex items-center gap-2">{actions}</div>}
         </header>
@@ -38,60 +38,89 @@ export function Section({ title, description, actions, children, className }: { 
 
 export function Card({ title, actions, children, className, flush, description }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; flush?: boolean; description?: ReactNode }) {
   return (
-    <section className={cx("min-w-0 rounded-lg border border-slate-200 bg-white", className)}>
+    <section className={cx("min-w-0 rounded-panel border border-rule bg-sheet", className)}>
       {(title || actions) && (
-        <header className="flex min-h-[46px] flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-slate-100 px-5 py-2.5">
+        <header className="flex min-h-[48px] flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-rule px-5 py-3">
           <div className="min-w-0">
-            <h2 className="text-[13px] font-semibold text-slate-900">{title}</h2>
-            {description && <p className="text-xs text-slate-500">{description}</p>}
+            <h2 className="text-sm font-semibold text-fg">{title}</h2>
+            {description && <p className="text-xs text-muted">{description}</p>}
           </div>
           {actions && <div className="flex flex-wrap items-center gap-2 text-xs">{actions}</div>}
         </header>
       )}
-      <div className={flush ? "" : "p-5"}>{children}</div>
+      <div className={flush ? "" : "p-6"}>{children}</div>
     </section>
   );
 }
 export const Panel = Card;
 
-/* ------------------------------------------------------------------------------------------------------------- badges */
-const tones: Record<string, string> = {
-  green: "bg-emerald-50 text-emerald-800 ring-emerald-600/20",
-  amber: "bg-amber-50 text-amber-900 ring-amber-600/25",
-  red: "bg-rose-50 text-rose-800 ring-rose-600/20",
-  blue: "bg-brand-50 text-brand-800 ring-brand-600/20",
-  slate: "bg-slate-100 text-slate-700 ring-slate-500/15",
-  violet: "bg-plum-50 text-plum-700 ring-plum-500/25",
+/* ------------------------------------------------------------------------------------------------------------- stamps */
+/** Countersign status stamps: a fixed set, each with a fixed colour and glyph (docs/brand design-system §03). Don't add a sixth colour.
+ *  Legacy tone names are kept as aliases so callers keep working: green→signed, amber→hold, red→brake, blue→run, slate/violet→paused. */
+export type StampKind = "signed" | "countersigned" | "hold" | "brake" | "run" | "paused" | "draft";
+const STAMP: Record<StampKind, string> = {
+  signed: "bg-signed-soft text-signed",
+  countersigned: "bg-sign text-ink",
+  hold: "bg-hold-soft text-hold-text",
+  brake: "bg-brake-soft text-brake",
+  run: "bg-run-soft text-run",
+  paused: "bg-paused-soft text-paused",
+  draft: "bg-transparent text-muted ring-1 ring-inset ring-rule",
 };
-const dots: Record<string, string> = { green: "bg-emerald-500", amber: "bg-amber-500", red: "bg-rose-500", blue: "bg-brand-500", slate: "bg-slate-400", violet: "bg-plum-500" };
+const TONE_ALIAS: Record<string, StampKind> = { green: "signed", amber: "hold", red: "brake", blue: "run", slate: "paused", violet: "paused" };
+const kindOf = (tone: string): StampKind => (tone in STAMP ? (tone as StampKind) : TONE_ALIAS[tone] ?? "paused");
 
-export function Badge({ tone = "slate", children, title, dot }: { tone?: keyof typeof tones | string; children: ReactNode; title?: string; dot?: boolean }) {
+function Glyph({ kind }: { kind: StampKind }) {
+  if (kind === "paused") return <span aria-hidden className="inline-flex h-1.5 w-[7px] justify-between"><span className="w-0.5 bg-current" /><span className="w-0.5 bg-current" /></span>;
+  return <span aria-hidden className={cx("h-1.5 w-1.5 bg-current", kind === "run" ? "animate-stamp-pulse rounded-full" : "rounded-[1px]")} />;
+}
+
+/** A mono uppercase status stamp. */
+export function Stamp({ kind, children, title }: { kind: StampKind; children: ReactNode; title?: string }) {
   return (
-    <span title={title} className={cx("inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-px text-2xs font-medium leading-4 ring-1 ring-inset", tones[tone] ?? tones.slate)}>
-      {dot && <span aria-hidden className={cx("h-1.5 w-1.5 rounded-full", dots[tone] ?? dots.slate)} />}
-      {children}
+    <span title={title} className={cx("inline-flex h-[22px] items-center gap-1.5 whitespace-nowrap rounded-stamp px-2 font-mono text-[11px] font-medium uppercase leading-none tracking-[0.04em]", STAMP[kind])}>
+      <Glyph kind={kind} />{children}
     </span>
   );
 }
 
-const STATUS_TONE: Record<string, string> = {
-  ENABLED: "green", PAUSED: "slate", APPROVED: "blue", EXECUTED: "green",
-  PENDING_APPROVAL: "amber", REJECTED: "red", CHANGES_REQUESTED: "amber", INVALIDATED: "slate", EXPIRED: "slate",
-  VALIDATION_FAILED: "red", EXECUTION_FAILED: "red", EXECUTION_BLOCKED: "red", SUCCEEDED: "green", FAILED: "red", UNKNOWN: "amber",
-  NOT_APPLIED: "slate", RECONCILE_CONFLICT: "red", COMPLETED: "green", RUNNING: "blue", QUEUED: "slate",
-  AWAITING_APPROVAL: "amber", EXECUTED_PAUSED: "blue", OPEN: "amber", RESOLVED: "green",
-  IN_PROGRESS: "blue", HELD: "slate", SHADOW: "violet", PROPOSED: "blue", APPLIED: "green", GO: "green", HOLD: "slate",
-  FEASIBLE: "green", PARTIALLY_FEASIBLE: "amber", UNREALISTIC: "red", CONNECTED: "green", ERROR: "red", NOT_CONFIGURED: "slate", AUTH_FAILED: "red", RATE_LIMITED: "amber",
-  AWAITING_WINNER: "amber", HIGH: "red", MEDIUM: "amber", LOW: "slate", CRITICAL: "red", SIMULATED: "violet", INTERNAL: "blue",
-  APPROVE: "green", REVISE: "amber", REJECT: "red", PASS: "green", FAIL: "red", WARN: "amber",
+/** Small label in a stamp colour. `dot` keeps the old API; stamps always carry their glyph. */
+export function Badge({ tone = "slate", children, title }: { tone?: StampKind | "green" | "amber" | "red" | "blue" | "slate" | "violet" | string; children: ReactNode; title?: string; dot?: boolean }) {
+  return <Stamp kind={kindOf(tone)} title={title}>{children}</Stamp>;
+}
+
+/** Every backend state maps to one stamp (design-system §03). */
+const STATUS_STAMP: Record<string, StampKind> = {
+  PENDING_APPROVAL: "hold", AWAITING_APPROVAL: "hold", AWAITING_BUDGET_DECISION: "hold", WARN: "hold", QUESTION: "hold", OPEN: "hold",
+  AWAITING_WINNER: "hold", UNKNOWN: "hold", RATE_LIMITED: "hold", PARTIALLY_FEASIBLE: "hold", REVISE: "hold", MEDIUM: "hold",
+  APPROVED: "countersigned",
+  EXECUTED: "signed", DONE: "signed", RESOLVED: "signed", PASS: "signed", SUCCEEDED: "signed", COMPLETED: "signed", APPLIED: "signed",
+  ENABLED: "signed", CONNECTED: "signed", GO: "signed", FEASIBLE: "signed", APPROVE: "signed",
+  QUEUED: "run", RUNNING: "run", LIVE: "run", IN_PROGRESS: "run", PROPOSED: "run", INTERNAL: "run",
+  PAUSED: "paused", AUDIT_ONLY: "paused", SHADOW: "paused", SIMULATED: "paused", EXECUTED_PAUSED: "paused", HELD: "paused", HOLD: "paused",
+  INVALIDATED: "paused", EXPIRED: "paused", NOT_APPLIED: "paused", NOT_CONFIGURED: "paused", LOW: "paused",
+  FAILED: "brake", EXECUTION_FAILED: "brake", VALIDATION_FAILED: "brake", FAIL: "brake", EXECUTION_BLOCKED: "brake", REJECTED: "brake",
+  RECONCILE_CONFLICT: "brake", ERROR: "brake", AUTH_FAILED: "brake", UNREALISTIC: "brake", HIGH: "brake", CRITICAL: "brake", REJECT: "brake",
+  DRAFT: "draft", CHANGES_REQUESTED: "draft", MIXED: "draft",
 };
-export const statusTone = (v?: string | null) => (v ? STATUS_TONE[v] ?? "slate" : "slate");
+export const statusStamp = (v?: string | null): StampKind => (v ? STATUS_STAMP[v] ?? "paused" : "paused");
+/** Legacy tone name for a status (kept for callers that colour their own elements). */
+export const statusTone = (v?: string | null) => ({ signed: "green", countersigned: "green", hold: "amber", brake: "red", run: "blue", paused: "slate", draft: "slate" })[statusStamp(v)];
 
 export function StatusBadge({ value }: { value?: string | null }) {
-  if (!value) return <span className="text-slate-400">—</span>;
+  if (!value) return <span className="text-muted">—</span>;
   const text = value.replace(/_/g, " ").toLowerCase();
-  const tone = STATUS_TONE[value] ?? "slate";
-  return <Badge tone={tone} dot>{text.charAt(0).toUpperCase() + text.slice(1)}</Badge>;
+  return <Stamp kind={statusStamp(value)} title={value}>{text.charAt(0).toUpperCase() + text.slice(1)}</Stamp>;
+}
+
+/** "Based on" evidence line: required under every AI-generated finding; names the recorded event or stored result. */
+export function Evidence({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <p className={cx("flex items-baseline gap-2 font-mono text-[11.5px] text-muted", className)}>
+      <span className="shrink-0 rounded-stamp border border-rule px-1.5 py-px text-[10.5px] tracking-[0.03em]">Based on</span>
+      <span className="min-w-0">{children}</span>
+    </p>
+  );
 }
 
 /** Every result shows where its data came from. Only data retrieved from a real service is labelled LIVE. */
@@ -123,18 +152,22 @@ export function DataStatusNotice({ status }: { status?: DataStatus | null }) {
 }
 
 /* ------------------------------------------------------------------------------------------------------------ buttons */
-type BtnProps = { children: ReactNode; onClick?: () => void; variant?: "primary" | "secondary" | "danger" | "ghost"; disabled?: boolean; type?: "button" | "submit"; title?: string; size?: "sm" | "md" };
+/** Each action group gets ONE solid button. `sign` (lime) is only for countersign/approve; `primary` (ink) for everything else. */
+export type ButtonVariant = "sign" | "primary" | "secondary" | "danger" | "ghost";
+export const buttonCls = (variant: ButtonVariant = "secondary", size: "sm" | "md" | "lg" = "md") => cx(
+  "inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-ctrl border font-medium leading-none transition-[background-color,border-color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 disabled:active:translate-y-0",
+  { sm: "min-h-8 px-3 text-[13px]", md: "min-h-10 px-4 text-sm", lg: "min-h-12 px-[22px] text-base" }[size],
+  {
+    sign: "border-ink bg-sign font-semibold text-ink hover:bg-sign-hover",
+    primary: "border-ink bg-ink text-ink-fg hover:border-ink-3 hover:bg-ink-3",
+    secondary: "border-rule bg-sheet text-fg hover:border-subtle-2 hover:bg-subtle",
+    danger: "border-brake bg-brake text-sheet hover:border-brake-hover hover:bg-brake-hover",
+    ghost: "border-transparent bg-transparent px-2.5 text-fg hover:bg-subtle",
+  }[variant]);
+type BtnProps = { children: ReactNode; onClick?: () => void; variant?: ButtonVariant; disabled?: boolean; type?: "button" | "submit"; title?: string; size?: "sm" | "md" | "lg" };
 export function Button({ children, onClick, variant = "secondary", disabled, type = "button", title, size = "md" }: BtnProps) {
-  const v = {
-    primary: "bg-brand-600 text-white shadow-[inset_0_-1px_0_rgb(0_0_0/0.18)] hover:bg-brand-700 active:bg-brand-800",
-    secondary: "bg-white text-slate-800 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 hover:ring-slate-400/70 active:bg-slate-100",
-    danger: "bg-rose-700 text-white hover:bg-rose-800 active:bg-rose-900",
-    ghost: "text-slate-600 hover:bg-slate-900/[0.05] hover:text-slate-900",
-  }[variant];
   return (
-    <button type={type} title={title} onClick={onClick} disabled={disabled}
-      className={cx("inline-flex select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-[background-color,box-shadow,color] duration-100 disabled:cursor-not-allowed disabled:opacity-45",
-        size === "sm" ? "h-7 px-2.5 text-xs" : "h-8 px-3.5 text-[13px]", v)}>
+    <button type={type} title={title} onClick={onClick} disabled={disabled} className={buttonCls(variant, size)}>
       {children}
     </button>
   );
@@ -144,9 +177,9 @@ export function Button({ children, onClick, variant = "secondary", disabled, typ
 export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
     <label className="block text-sm">
-      <span className="mb-1.5 block text-xs font-medium text-slate-700">{label}</span>
+      <span className="mb-1.5 block text-[13px] font-medium text-fg">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs leading-4 text-slate-500">{hint}</span>}
+      {hint && <span className="mt-1 block text-xs leading-4 text-muted">{hint}</span>}
     </label>
   );
 }
@@ -155,14 +188,15 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
 export function FieldGroup({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <fieldset className="block text-sm">
-      <legend className="mb-1.5 block text-xs font-medium text-slate-700">{label}</legend>
+      <legend className="mb-1.5 block text-[13px] font-medium text-fg">{label}</legend>
       {children}
       {hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
     </fieldset>
   );
 }
 
-export const inputCls = "block w-full rounded-md border-0 bg-white px-2.5 py-[7px] text-[13px] leading-5 text-slate-900 shadow-[0_1px_0_rgb(14_23_32/0.03)] ring-1 ring-inset ring-slate-300 transition-shadow placeholder:text-slate-400 hover:ring-slate-400/80 focus:ring-2 focus:ring-inset focus:ring-brand-500 disabled:bg-slate-50 disabled:text-slate-500 aria-[invalid=true]:ring-rose-400";
+/** Inputs: label above, focus darkens the border to ink and adds a lime halo; errors are brake red. */
+export const inputCls = "block min-h-10 w-full rounded-ctrl border border-rule bg-sheet px-3 py-2 text-sm leading-5 text-fg transition-[border-color,box-shadow] placeholder:text-muted hover:border-subtle-2 focus:border-fg focus:shadow-halo focus:outline-none focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-subtle disabled:text-muted aria-[invalid=true]:border-brake aria-[invalid=true]:shadow-[0_0_0_3px_oklch(0.95_0.035_27)]";
 
 export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cx(inputCls, props.className)} />;
@@ -173,7 +207,7 @@ export function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement
 export function Select({ options, ...props }: React.SelectHTMLAttributes<HTMLSelectElement> & { options: { value: string; label: string }[] }) {
   return (
     <select {...props} className={cx(inputCls, "appearance-none bg-[length:16px] bg-[right_0.5rem_center] bg-no-repeat pr-8", props.className)}
-      style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2364737f' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 6.5l3 3 3-3'/%3E%3C/svg%3E\")", ...props.style }}>
+      style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235c6470' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 6.5l3 3 3-3'/%3E%3C/svg%3E\")", ...props.style }}>
       {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select>
   );
@@ -185,21 +219,21 @@ export function Table({ columns, rows, empty = "Nothing here yet.", onRowClick }
   rows: any[]; empty?: string; onRowClick?: (row: any) => void;
 }) {
   // tables live inside a panel already: the empty message sits in it, without a second box
-  if (!rows?.length) return <p className="py-7 text-center text-[13px] leading-5 text-slate-500">{empty}</p>;
+  if (!rows?.length) return <p className="py-7 text-center text-[13px] leading-5 text-muted">{empty}</p>;
   return (
     <div className="-mx-5 overflow-x-auto">
       <table className="min-w-full text-[13px]">
         <thead>
-          <tr className="border-y border-slate-200 bg-slate-50/70 first:border-t-0">
-            {columns.map((c) => <th key={c.key} scope="col" className={cx("whitespace-nowrap px-5 py-2 text-left text-xs font-medium text-slate-500", c.className)}>{c.label}</th>)}
+          <tr className="border-b border-rule">
+            {columns.map((c) => <th key={c.key} scope="col" className={cx("whitespace-nowrap px-5 py-2.5 text-left font-mono text-[11px] font-medium uppercase tracking-[0.04em] text-muted", c.className)}>{c.label}</th>)}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100">
+        <tbody className="divide-y divide-rule">
           {rows.map((r, i) => (
             <tr key={r.id ?? i} onClick={onRowClick ? () => onRowClick(r) : undefined} tabIndex={onRowClick ? 0 : undefined}
               onKeyDown={onRowClick ? (e) => { if (e.key === "Enter") onRowClick(r); } : undefined}
-              className={cx("transition-colors", onRowClick ? "cursor-pointer hover:bg-brand-50/40 focus-visible:bg-brand-50/60" : "hover:bg-slate-50/60")}>
-              {columns.map((c) => <td key={c.key} className={cx("px-5 py-2.5 align-top text-slate-700", c.className)}>{c.render ? c.render(r) : fmt(r[c.key])}</td>)}
+              className={cx("transition-colors", onRowClick ? "cursor-pointer hover:bg-subtle focus-visible:bg-subtle focus-visible:shadow-[inset_2px_0_0_theme(colors.ink.DEFAULT)]" : "hover:bg-subtle/60")}>
+              {columns.map((c) => <td key={c.key} className={cx("px-5 py-3 align-top text-fg", c.className)}>{c.render ? c.render(r) : fmt(r[c.key])}</td>)}
             </tr>
           ))}
         </tbody>
@@ -209,7 +243,7 @@ export function Table({ columns, rows, empty = "Nothing here yet.", onRowClick }
 }
 
 function fmt(v: unknown): ReactNode {
-  if (v === null || v === undefined || v === "") return <span className="text-slate-400">—</span>;
+  if (v === null || v === undefined || v === "") return <span className="text-muted">—</span>;
   if (typeof v === "boolean") return v ? "Yes" : "No";
   if (typeof v === "number") return <span className="tabular">{Number.isInteger(v) ? v.toLocaleString() : v.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>;
   if (typeof v === "object") return <code className="font-mono text-xs">{JSON.stringify(v)}</code>;
@@ -233,9 +267,9 @@ export function since(v?: string | null): string {
 /* ------------------------------------------------------------------------------------------------------ feedback/state */
 export function EmptyState({ message, title, action }: { message: string; title?: string; action?: ReactNode }) {
   return (
-    <div className="rounded-md border border-dashed border-slate-300/80 px-4 py-8 text-center">
-      {title && <div className="text-[13px] font-medium text-slate-800">{title}</div>}
-      <div className={cx("mx-auto max-w-md text-[13px] text-slate-500", title && "mt-0.5")}>{message}</div>
+    <div className="rounded-panel border border-dashed border-rule px-4 py-8 text-center">
+      {title && <div className="text-sm font-medium text-fg">{title}</div>}
+      <div className={cx("mx-auto max-w-md text-[13px] text-muted", title && "mt-0.5")}>{message}</div>
       {action && <div className="mt-3 flex justify-center">{action}</div>}
     </div>
   );
@@ -248,7 +282,7 @@ export function ErrorBox({ error }: { error: unknown }) {
   const errs: any[] = (error as any)?.details?.errors ?? [];
   const notConfigured = (error as any)?.code === "integration_not_configured";
   return (
-    <div role="alert" className={cx("rounded-md border-l-[3px] px-3.5 py-2.5 text-[13px] leading-5", notConfigured ? "border-amber-500 bg-amber-50 text-amber-950" : "border-rose-600 bg-rose-50 text-rose-900")}>
+    <div role="alert" className={cx("rounded-ctrl px-3.5 py-3 text-[13px] leading-5 text-fg", notConfigured ? "bg-hold-soft" : "bg-brake-soft")}>
       <div className="font-medium">{msg}</div>
       {notConfigured && <a className="mt-1 inline-block underline" href="/integrations">Open the Integrations page</a>}
       {reasons.length > 0 && <ul className="mt-1 list-disc pl-5">{reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
@@ -257,19 +291,24 @@ export function ErrorBox({ error }: { error: unknown }) {
   );
 }
 
-export function Notice({ tone = "blue", children }: { tone?: "blue" | "amber" | "violet" | "green" | "red"; children: ReactNode }) {
-  const t = {
-    blue: "border-brand-500 bg-brand-50/70 text-slate-800", amber: "border-amber-500 bg-amber-50 text-amber-950",
-    violet: "border-plum-500 bg-plum-50 text-plum-700", green: "border-emerald-500 bg-emerald-50 text-emerald-900",
-    red: "border-rose-600 bg-rose-50 text-rose-900",
-  }[tone];
-  return <div className={cx("rounded-md border-l-[3px] px-3.5 py-2.5 text-[13px] leading-5", t)}>{children}</div>;
+/** Notices are tinted panels in a stamp tone (hold / brake / run / signed); legacy tone names map onto them. */
+export function Notice({ tone = "blue", children }: { tone?: "blue" | "amber" | "violet" | "green" | "red" | "hold" | "brake" | "run" | "signed"; children: ReactNode }) {
+  const t = { blue: "bg-run-soft", run: "bg-run-soft", amber: "bg-hold-soft", hold: "bg-hold-soft", violet: "bg-subtle", green: "bg-signed-soft",
+    signed: "bg-signed-soft", red: "bg-brake-soft", brake: "bg-brake-soft" }[tone];
+  const bar = { blue: "bg-run", run: "bg-run", amber: "bg-hold-text", hold: "bg-hold-text", violet: "bg-paused", green: "bg-signed", signed: "bg-signed",
+    red: "bg-brake", brake: "bg-brake" }[tone];
+  return (
+    <div className={cx("flex gap-2.5 rounded-ctrl px-3.5 py-3 text-[13px] leading-5 text-fg", t)}>
+      <span aria-hidden className={cx("mt-[7px] h-1.5 w-1.5 shrink-0 rounded-[1px]", bar)} />
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  );
 }
 
 export function Spinner({ label = "Loading…" }: { label?: string }) {
   return (
-    <div role="status" className="flex items-center gap-2 py-6 text-[13px] text-slate-500">
-      <span aria-hidden className="h-3.5 w-3.5 animate-spin rounded-full border-[1.5px] border-slate-300 border-t-brand-600" />
+    <div role="status" className="flex items-center gap-2 py-6 text-[13px] text-muted">
+      <span aria-hidden className="h-3.5 w-3.5 animate-spin rounded-full border-[1.5px] border-rule border-t-ink" />
       {label}
     </div>
   );
@@ -287,10 +326,10 @@ export function Skeleton({ lines = 4, className }: { lines?: number; className?:
 /* -------------------------------------------------------------------------------------------------------------- stats */
 export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return (
-    <div className="min-w-0 rounded-lg border border-slate-200 bg-white px-4 py-3">
-      <div className="truncate text-xs text-slate-500">{label}</div>
-      <div className="tabular mt-1 text-xl font-semibold tracking-tight text-slate-900">{value}</div>
-      {sub && <div className="mt-0.5 truncate text-xs text-slate-500">{sub}</div>}
+    <div className="min-w-0 rounded-panel border border-rule bg-sheet px-5 py-4">
+      <div className="eyebrow truncate">{label}</div>
+      <div className="num mt-1.5 font-display text-[26px] font-bold leading-none tracking-[-0.025em] text-fg">{value}</div>
+      {sub && <div className="meta mt-1.5 truncate">{sub}</div>}
     </div>
   );
 }
@@ -298,20 +337,20 @@ export function Stat({ label, value, sub }: { label: string; value: ReactNode; s
 /** One divided strip of figures. Reads as a single instrument panel rather than a row of separate boxes. */
 export function MetricStrip({ items, className }: { items: { label: string; value: ReactNode; sub?: ReactNode; emphasis?: boolean }[]; className?: string }) {
   return (
-    <dl className={cx("grid overflow-hidden rounded-lg border border-slate-200 bg-white", className)}
+    <dl className={cx("grid overflow-hidden rounded-panel border border-rule bg-sheet", className)}
       style={{ gridTemplateColumns: `repeat(auto-fit, minmax(${items.length > 4 ? 150 : 180}px, 1fr))` }}>
       {items.map((m) => (
-        <div key={m.label} className="-ml-px -mt-px min-w-0 border-l border-t border-slate-200 px-4 py-3.5">
-          <dt className="truncate text-xs text-slate-500">{m.label}</dt>
-          <dd className={cx("tabular mt-1 font-semibold tracking-tight text-slate-900", m.emphasis ? "text-display" : "text-xl")}>{m.value}</dd>
-          {m.sub && <dd className="mt-0.5 truncate text-xs text-slate-500">{m.sub}</dd>}
+        <div key={m.label} className="-ml-px -mt-px min-w-0 border-l border-t border-rule px-5 py-4">
+          <dt className="eyebrow truncate">{m.label}</dt>
+          <dd className={cx("num mt-1.5 font-display font-bold leading-none tracking-[-0.025em] text-fg", m.emphasis ? "text-[34px]" : "text-[26px]")}>{m.value}</dd>
+          {m.sub && <dd className="meta mt-1.5 truncate">{m.sub}</dd>}
         </div>))}
     </dl>
   );
 }
 
 export function JsonBlock({ value, maxHeight = 360 }: { value: unknown; maxHeight?: number }) {
-  return <pre className="pane-scroll-dark overflow-auto rounded-lg bg-ink p-3.5 font-mono text-xs leading-relaxed text-slate-200" style={{ maxHeight }}>{JSON.stringify(value, null, 2)}</pre>;
+  return <pre className="pane-scroll-dark overflow-auto rounded-panel bg-ink p-3.5 font-mono text-xs leading-relaxed text-ink-fg" style={{ maxHeight }}>{JSON.stringify(value, null, 2)}</pre>;
 }
 
 /* -------------------------------------------------------------------------------------------------------------- tabs */
@@ -319,11 +358,11 @@ export function Tabs({ tabs }: { tabs: { key: string; label: string; content: Re
   const [active, setActive] = useState(tabs[0]?.key);
   return (
     <div>
-      <div className="pane-scroll mb-5 flex gap-5 overflow-x-auto border-b border-slate-200">
+      <div className="pane-scroll mb-5 flex gap-1 overflow-x-auto border-b border-rule">
         {tabs.map((t) => (
           <button key={t.key} type="button" onClick={() => setActive(t.key)} aria-pressed={active === t.key}
-            className={cx("-mb-px whitespace-nowrap border-b-2 pb-2.5 pt-1 text-[13px] font-medium transition-colors",
-              active === t.key ? "border-brand-600 text-slate-900" : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800")}>
+            className={cx("-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-[13px] font-medium transition-colors",
+              active === t.key ? "border-fg text-fg" : "border-transparent text-muted hover:rounded-t-ctrl hover:bg-subtle hover:text-fg")}>
             {t.label}
           </button>
         ))}
@@ -351,7 +390,7 @@ export function useDialogKeys(open: boolean, onClose: () => void) {
 }
 
 export function ConfirmDialog({ open, title, body, confirmLabel = "Confirm", tone = "primary", onConfirm, onCancel, children }: {
-  open: boolean; title: string; body?: ReactNode; confirmLabel?: string; tone?: "primary" | "danger"; onConfirm: () => void; onCancel: () => void; children?: ReactNode;
+  open: boolean; title: string; body?: ReactNode; confirmLabel?: string; tone?: "primary" | "danger" | "sign"; onConfirm: () => void; onCancel: () => void; children?: ReactNode;
 }) {
   const id = useId();
   const ref = useDialogKeys(open, onCancel);
@@ -359,14 +398,14 @@ export function ConfirmDialog({ open, title, body, confirmLabel = "Confirm", ton
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 p-0 backdrop-blur-[1px] sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby={id}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
-      <div ref={ref} className="w-full max-w-lg animate-dialog-in rounded-t-xl bg-white shadow-pop sm:rounded-xl">
-        <div className={cx("px-5 pt-5", tone === "danger" && "border-t-[3px] border-rose-600 sm:rounded-t-xl")}>
-          <h3 id={id} className="text-base font-semibold text-slate-900">{title}</h3>
-          {body && <div className="mt-2 text-[13px] leading-5 text-slate-600">{body}</div>}
+      <div ref={ref} className="w-full max-w-lg animate-dialog-in rounded-t-panel bg-sheet shadow-pop sm:rounded-panel">
+        <div className={cx("px-5 pt-5", tone === "danger" && "border-t-[3px] border-brake sm:rounded-t-panel")}>
+          <h3 id={id} className="font-display text-xl font-bold text-fg">{title}</h3>
+          {body && <div className="mt-2 text-[13px] leading-5 text-muted">{body}</div>}
           {children && <div className="mt-3">{children}</div>}
         </div>
-        <div className="mt-5 flex justify-end gap-2 rounded-b-xl border-t border-slate-100 bg-slate-50/70 px-5 py-3">
-          <Button onClick={onCancel}>Cancel</Button>
+        <div className="mt-5 flex justify-end gap-2 rounded-b-panel border-t border-rule bg-subtle/60 px-5 py-3">
+          <Button variant="ghost" onClick={onCancel}>Cancel</Button>
           <Button variant={tone} onClick={onConfirm}>{confirmLabel}</Button>
         </div>
       </div>
@@ -378,9 +417,9 @@ export function KV({ items }: { items: [string, ReactNode][] }) {
   return (
     <dl className="grid grid-cols-1 gap-x-8 text-[13px] sm:grid-cols-2">
       {items.map(([k, v]) => (
-        <div key={k} className="flex items-baseline justify-between gap-4 border-b border-slate-100 py-2">
-          <dt className="shrink-0 text-slate-500">{k}</dt>
-          <dd className="min-w-0 break-words text-right font-medium text-slate-800">{v}</dd>
+        <div key={k} className="flex items-baseline justify-between gap-4 border-b border-rule py-2">
+          <dt className="shrink-0 text-muted">{k}</dt>
+          <dd className="min-w-0 break-words text-right font-medium text-fg">{v}</dd>
         </div>
       ))}
     </dl>

@@ -28,10 +28,10 @@ function Kpi({ label, value, change, invert = false }: { label: string; value: s
   const up = typeof change === "number" && change > 0;
   const good = typeof change === "number" && change !== 0 ? (invert ? !up : up) : null;
   return (
-    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-      <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className="text-lg font-semibold text-slate-900">{value}</dd>
-      <dd className={`text-2xs ${good === null ? "text-slate-400" : good ? "text-emerald-700" : "text-rose-700"}`}>
+    <div className="rounded-lg border border-rule bg-sheet px-3 py-2">
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="text-lg font-semibold text-fg">{value}</dd>
+      <dd className={`text-2xs ${good === null ? "text-muted" : good ? "text-signed" : "text-brake"}`}>
         {typeof change === "number" ? `${up ? "▲" : change < 0 ? "▼" : "■"} ${Math.abs(change * 100).toFixed(0)}% vs previous period` : "no previous data"}</dd>
     </div>
   );
@@ -49,16 +49,16 @@ function SyncDiagnostics({ t }: { t: any }) {
   if (!t) return null;
   const f = t.failed_operation;
   return (
-    <details className="rounded border border-slate-200 px-3 py-2 text-xs" open={!!f}>
-      <summary className="cursor-pointer font-medium text-slate-700">Sync diagnostics{f ? ` — failed at ${f.operation}` : ""}</summary>
+    <details className="rounded border border-rule px-3 py-2 text-xs" open={!!f}>
+      <summary className="cursor-pointer font-medium text-fg">Sync diagnostics{f ? ` — failed at ${f.operation}` : ""}</summary>
       {f && <dl className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-[10rem_1fr]" aria-label="Failed request">
-        <dt className="text-slate-500">Operation</dt><dd>{f.operation}</dd>
-        <dt className="text-slate-500">Google error code</dt><dd>{f.code || (f.google_errors ?? [])[0]?.code || "not returned"}</dd>
-        {(f.google_errors ?? []).map((e: any, i: number) => <Fragment key={i}><dt className="text-slate-500">Google message</dt><dd>{e.message}{e.field_path ? ` [field ${e.field_path}]` : ""}{e.trigger ? ` (trigger ${e.trigger})` : ""}</dd></Fragment>)}
-        <dt className="text-slate-500">Request ID</dt><dd>{f.request_id || "not returned"}</dd>
-        <dt className="text-slate-500">Advertiser / manager</dt><dd>{f.customer_id || "—"} / {f.login_customer_id || "direct"}</dd>
-        <dt className="text-slate-500">Resource</dt><dd>{f.resource || "—"}</dd>
-        {f.query && <><dt className="text-slate-500">Query (GAQL)</dt><dd><code className="break-all">{f.query}</code></dd></>}
+        <dt className="text-muted">Operation</dt><dd>{f.operation}</dd>
+        <dt className="text-muted">Google error code</dt><dd>{f.code || (f.google_errors ?? [])[0]?.code || "not returned"}</dd>
+        {(f.google_errors ?? []).map((e: any, i: number) => <Fragment key={i}><dt className="text-muted">Google message</dt><dd>{e.message}{e.field_path ? ` [field ${e.field_path}]` : ""}{e.trigger ? ` (trigger ${e.trigger})` : ""}</dd></Fragment>)}
+        <dt className="text-muted">Request ID</dt><dd>{f.request_id || "not returned"}</dd>
+        <dt className="text-muted">Advertiser / manager</dt><dd>{f.customer_id || "—"} / {f.login_customer_id || "direct"}</dd>
+        <dt className="text-muted">Resource</dt><dd>{f.resource || "—"}</dd>
+        {f.query && <><dt className="text-muted">Query (GAQL)</dt><dd><code className="break-all">{f.query}</code></dd></>}
       </dl>}
       <ul className="mt-2 space-y-0.5" aria-label="Sync steps">{(t.operations ?? []).map((o: any, i: number) => (
         <li key={i}><Badge tone={o.status === "ok" ? "green" : o.status === "incomplete" ? "amber" : "red"}>{o.status}</Badge> {o.operation}
@@ -83,7 +83,7 @@ function AccountDetail({ customerId, days, onClose }: { customerId: string; days
         {d.sync_error && <Notice tone={d.sync_status === "PARTIAL" ? "amber" : "red"}>{d.sync_status_label}: {d.sync_error}</Notice>}
         {!d.eligible && <Notice tone="amber">Not monitored: {d.not_eligible_reason}</Notice>}
         {(d.alerts ?? []).length > 0 && <ul className="space-y-1 text-sm" aria-label="Alerts">{d.alerts.map((a: any, i: number) => (
-          <li key={i} className="flex gap-2"><Badge tone={a.level}>{a.level === "red" ? "Problem" : a.level === "amber" ? "Attention" : "Note"}</Badge><span className="text-slate-700">{a.text}</span></li>))}</ul>}
+          <li key={i} className="flex gap-2"><Badge tone={a.level}>{a.level === "red" ? "Problem" : a.level === "amber" ? "Attention" : "Note"}</Badge><span className="text-fg">{a.text}</span></li>))}</ul>}
         {d.stale && <Notice tone="amber">The latest sync failed. The figures below are the last successfully stored data{d.data_as_of ? ` (as of ${dt(d.data_as_of)})` : ""}, not current.</Notice>}
         {d.empty_state && <Notice tone={d.empty_state === "sync_failed" ? "red" : "blue"}>{EMPTY[d.empty_state]}</Notice>}
         <SyncDiagnostics t={d.sync_trace} />
@@ -101,30 +101,30 @@ function AccountDetail({ customerId, days, onClose }: { customerId: string; days
           <TrendChart title={`Spend per day (${cur})`} points={pts("cost")} format={(v) => money(v, cur)} />
           <TrendChart title="Conversions per day" points={pts("conversions")} format={(v) => num(v, 1)} />
           <TrendChart title="Clicks per day" points={pts("clicks")} format={(v) => num(v)} />
-          <div className="rounded-lg border border-slate-200 bg-white p-3 text-sm" aria-label="Budget pacing">
-            <div className="text-xs font-medium text-slate-700">Budget pacing (this month)</div>
+          <div className="rounded-lg border border-rule bg-sheet p-3 text-sm" aria-label="Budget pacing">
+            <div className="text-xs font-medium text-fg">Budget pacing (this month)</div>
             {d.pacing?.expected_to_date ? <>
-              <div className="mt-2 h-2 w-full rounded bg-slate-100"><div className="h-2 rounded bg-brand-600" style={{ width: `${Math.min(100, (d.pacing.pace ?? 0) * 100)}%` }} /></div>
-              <p className="mt-1 text-xs text-slate-600">{money(d.pacing.month_to_date_spend, cur)} spent of {money(d.pacing.expected_to_date, cur)} expected after {d.pacing.days_elapsed} day(s) ({pct(d.pacing.pace)}). Daily budgets: {money(d.pacing.daily_budget_total, cur)}.</p>
-            </> : <p className="mt-2 text-xs text-slate-500">No enabled campaign budget to pace against.</p>}
-            <div className="mt-3 text-xs font-medium text-slate-700">Conversion tracking</div>
-            <p className="text-xs text-slate-600">{({ configured: "Configured", no_primary: "No primary conversion action", none: "No conversion action enabled", not_read: "Not read yet" } as any)[d.tracking?.status] ?? d.tracking?.status}
+              <div className="mt-2 h-2 w-full rounded bg-subtle"><div className="h-2 rounded bg-brand-600" style={{ width: `${Math.min(100, (d.pacing.pace ?? 0) * 100)}%` }} /></div>
+              <p className="mt-1 text-xs text-muted">{money(d.pacing.month_to_date_spend, cur)} spent of {money(d.pacing.expected_to_date, cur)} expected after {d.pacing.days_elapsed} day(s) ({pct(d.pacing.pace)}). Daily budgets: {money(d.pacing.daily_budget_total, cur)}.</p>
+            </> : <p className="mt-2 text-xs text-muted">No enabled campaign budget to pace against.</p>}
+            <div className="mt-3 text-xs font-medium text-fg">Conversion tracking</div>
+            <p className="text-xs text-muted">{({ configured: "Configured", no_primary: "No primary conversion action", none: "No conversion action enabled", not_read: "Not read yet" } as any)[d.tracking?.status] ?? d.tracking?.status}
               {" · "}{d.tracking?.enabled ?? 0} enabled action(s){d.tracking?.auto_tagging === false ? " · auto-tagging off" : ""}</p>
           </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-sm" aria-label="Campaigns of the account">
-            <thead className="text-xs text-slate-500"><tr><th className="py-1">Campaign</th><th>Status</th><th>Type</th><th className="text-right">Budget/day</th><th className="text-right">Spend</th>
+            <thead className="text-xs text-muted"><tr><th className="py-1">Campaign</th><th>Status</th><th>Type</th><th className="text-right">Budget/day</th><th className="text-right">Spend</th>
               <th className="text-right">Clicks</th><th className="text-right">CTR</th><th className="text-right">Avg CPC</th><th className="text-right">Conv.</th><th className="text-right">CPA</th></tr></thead>
-            <tbody className="divide-y divide-slate-100">{d.campaigns.map((c: any) => (
+            <tbody className="divide-y divide-rule">{d.campaigns.map((c: any) => (
               <tr key={c.id}><td className="py-1.5">{c.name}</td><td><Badge tone={c.status === "ENABLED" ? "green" : "slate"}>{c.status === "ENABLED" ? "Active" : c.status === "PAUSED" ? "Paused" : c.status}</Badge></td>
                 <td className="text-xs">{c.type}</td><td className="text-right">{money(c.daily_budget, cur)}</td><td className="text-right">{c.has_data ? money(c.cost, cur) : "no data"}</td>
                 <td className="text-right">{c.has_data ? num(c.clicks) : "—"}</td><td className="text-right">{pct(c.ctr)}</td><td className="text-right">{c.avg_cpc ? money(c.avg_cpc, cur) : "—"}</td>
                 <td className="text-right">{c.has_data ? num(c.conversions, 1) : "—"}</td><td className="text-right">{c.cpa ? money(c.cpa, cur) : "—"}</td></tr>))}
-              {d.campaigns.length === 0 && <tr><td colSpan={10} className="py-3 text-slate-500">No campaigns were read from this account.</td></tr>}</tbody>
+              {d.campaigns.length === 0 && <tr><td colSpan={10} className="py-3 text-muted">No campaigns were read from this account.</td></tr>}</tbody>
           </table>
         </div>
-        <p className="text-xs text-slate-500">{d.period.start} – {d.period.end} ({d.time_zone}; compared with {d.period.previous.start} – {d.period.previous.end}) · last synced {d.last_synced_at ? dt(d.last_synced_at) : "never"}</p>
+        <p className="text-xs text-muted">{d.period.start} – {d.period.end} ({d.time_zone}; compared with {d.period.previous.start} – {d.period.previous.end}) · last synced {d.last_synced_at ? dt(d.last_synced_at) : "never"}</p>
       </div>
     </Card>
   );
@@ -142,7 +142,7 @@ function AgencySummary({ d }: { d: any }) {
   return (
     <section className="space-y-3" aria-label="Agency performance">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-slate-800">Agency performance · {c} ({k.accounts} account{k.accounts === 1 ? "" : "s"})</h3>
+        <h3 className="text-sm font-semibold text-fg">Agency performance · {c} ({k.accounts} account{k.accounts === 1 ? "" : "s"})</h3>
         {curs.length > 1 && <div className="w-40"><Select aria-label="Currency" value={c} onChange={(e) => setCur(e.target.value)} options={curs.map((x) => ({ value: x, label: x }))} /></div>}
       </div>
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
@@ -158,9 +158,9 @@ function AgencySummary({ d }: { d: any }) {
         <TrendChart title={`Conversions per day (${c} accounts)`} points={pts("conversions")} format={(v) => num(v, 1)} />
       </div>
       {(d.attention ?? []).length > 0 && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50/40 p-3" aria-label="Accounts requiring attention">
-          <div className="text-xs font-semibold text-slate-800">Accounts requiring attention ({d.attention.length})</div>
-          <ul className="mt-1 space-y-0.5 text-xs text-slate-700">{d.attention.slice(0, 10).map((a: any) => <li key={a.customer_id}><b>{a.name}</b> — {a.reason}</li>)}</ul>
+        <div className="rounded-lg border border-hold bg-hold-soft p-3" aria-label="Accounts requiring attention">
+          <div className="text-xs font-semibold text-fg">Accounts requiring attention ({d.attention.length})</div>
+          <ul className="mt-1 space-y-0.5 text-xs text-fg">{d.attention.slice(0, 10).map((a: any) => <li key={a.customer_id}><b>{a.name}</b> — {a.reason}</li>)}</ul>
         </div>)}
     </section>
   );
@@ -187,7 +187,7 @@ export function MccMonitor() {
   const pages = Math.max(1, Math.ceil(d.total / per));
   return (
     <div className="space-y-4" aria-label="MCC overview">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
         <span>{d.manager?.customer_id ? <>Manager <b>{d.manager.name || d.manager.customer_id}</b> ({d.manager.customer_id})</> : "No manager account selected"} · last refresh {d.last_refresh ? dt(d.last_refresh) : "never"}</span>
         <div className="w-40"><Select aria-label="Date range" value={String(days)} onChange={(e) => { setDays(Number(e.target.value)); setPage(1); }} options={RANGES} /></div>
         {can("monitor.run") && <Button size="sm" disabled={sync.isPending} onClick={() => sync.mutate({}, { onSuccess: () => setTimeout(() => qc.invalidateQueries({ queryKey: ["mcc-overview"] }), 1500) })}>{sync.isPending ? "Starting…" : "Sync all accounts"}</Button>}
@@ -197,14 +197,14 @@ export function MccMonitor() {
       {banner && <Notice tone={banner[1]}>{banner[0]}</Notice>}
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {[["Discovered", c.discovered], ["Eligible", c.eligible], ["Synced", c.synced], ["Failed syncs", c.failed], ["Not synced yet", c.never_synced], ["Linked to a client", c.linked]].map(([k, v]) => (
-          <div key={String(k)} className="rounded-lg border border-slate-200 bg-white px-3 py-2"><dt className="text-xs text-slate-500">{k}</dt><dd className="text-lg font-semibold text-slate-900">{v}</dd></div>))}
+          <div key={String(k)} className="rounded-lg border border-rule bg-sheet px-3 py-2"><dt className="text-xs text-muted">{k}</dt><dd className="text-lg font-semibold text-fg">{v}</dd></div>))}
       </dl>
       <AgencySummary d={d} />
       {d.totals_by_currency.length > 0 && (
         <div className="space-y-1 text-sm" aria-label="Totals by currency">
           {d.totals_by_currency.map((t: any) => <p key={t.currency}><b>{t.currency}</b> ({t.accounts} accounts, {d.period.days} days): spend {money(t.cost, t.currency)} · {t.clicks.toLocaleString()} clicks · {t.impressions.toLocaleString()} impressions · {t.conversions} conversions</p>)}
-          {d.mixed_currencies && <p className="text-xs text-amber-700">Accounts use different currencies, so spend is shown per currency and never added together.</p>}
-          <p className="text-xs text-slate-500">{d.attribution_note}</p>
+          {d.mixed_currencies && <p className="text-xs text-hold-text">Accounts use different currencies, so spend is shown per currency and never added together.</p>}
+          <p className="text-xs text-muted">{d.attribution_note}</p>
         </div>)}
       <div className="flex flex-wrap gap-2">
         <Input aria-label="Search accounts" placeholder="Search name, customer ID or client" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className="w-full sm:w-72" />
@@ -213,24 +213,24 @@ export function MccMonitor() {
           { value: "access_denied", label: "No API access" }, { value: "auth_failed", label: "Authentication failed" }, { value: "not_eligible", label: "Not monitored" }, { value: "unlinked", label: "Not linked to a client" }]} /></div>
       </div>
       <Card flush>
-        <ul className="divide-y divide-slate-100" aria-label="Advertiser accounts">
+        <ul className="divide-y divide-rule" aria-label="Advertiser accounts">
           {d.accounts.map((r: any) => {
             const [label, tone] = STATE[r.state] ?? STATE.not_synced;
             return (
               <li key={r.customer_id}>
                 <button type="button" onClick={() => setOpen(open === r.customer_id ? "" : r.customer_id)} aria-expanded={open === r.customer_id}
-                  className="grid w-full grid-cols-1 gap-1 px-4 py-3 text-left text-sm hover:bg-slate-50 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-center sm:gap-3">
-                  <span className="min-w-0"><span className="block truncate font-medium text-slate-900">{r.name}</span>
-                    <span className="block text-xs text-slate-500">{r.customer_id.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3")} · {r.currency} · {r.time_zone}{r.level > 1 ? " · under a sub-manager" : ""}</span></span>
-                  <span className="text-xs text-slate-600">{r.client_name ? <>Client: {r.client_name}</> : <span className="text-slate-400">No client linked</span>}</span>
-                  <span className="text-xs text-slate-600">{r.metrics ? `${money(r.metrics.cost, r.currency)} · ${r.metrics.clicks} clicks · ${r.metrics.conversions} conv.` : "—"}</span>
+                  className="grid w-full grid-cols-1 gap-1 px-4 py-3 text-left text-sm hover:bg-subtle sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-center sm:gap-3">
+                  <span className="min-w-0"><span className="block truncate font-medium text-fg">{r.name}</span>
+                    <span className="block text-xs text-muted">{r.customer_id.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3")} · {r.currency} · {r.time_zone}{r.level > 1 ? " · under a sub-manager" : ""}</span></span>
+                  <span className="text-xs text-muted">{r.client_name ? <>Client: {r.client_name}</> : <span className="text-muted">No client linked</span>}</span>
+                  <span className="text-xs text-muted">{r.metrics ? `${money(r.metrics.cost, r.currency)} · ${r.metrics.clicks} clicks · ${r.metrics.conversions} conv.` : "—"}</span>
                   <span className="flex flex-col items-start gap-0.5 sm:items-end"><Badge tone={tone}>{label}</Badge>
-                    <span className="text-2xs text-slate-400">{r.last_synced_at ? `synced ${dt(r.last_synced_at)}` : r.not_eligible_reason || r.sync_error || ""}</span></span>
+                    <span className="text-2xs text-muted">{r.last_synced_at ? `synced ${dt(r.last_synced_at)}` : r.not_eligible_reason || r.sync_error || ""}</span></span>
                 </button>
                 {open === r.customer_id && <div className="px-4 pb-4"><AccountDetail customerId={r.customer_id} days={days} onClose={() => setOpen("")} /></div>}
               </li>);
           })}
-          {d.accounts.length === 0 && <li className="px-4 py-6 text-sm text-slate-500">{d.total === 0 && (q || state) ? "No account matches the search or filter." : "No accounts to show."}</li>}
+          {d.accounts.length === 0 && <li className="px-4 py-6 text-sm text-muted">{d.total === 0 && (q || state) ? "No account matches the search or filter." : "No accounts to show."}</li>}
         </ul>
       </Card>
       {pages > 1 && <div className="flex items-center gap-2 text-sm"><Button size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button><span>Page {page} of {pages}</span><Button size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button></div>}

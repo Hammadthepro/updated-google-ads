@@ -27,7 +27,7 @@ function Ga4Control({ a, canEdit }: { a: any; canEdit: boolean }) {
   return (
     <div className="space-y-2" aria-label="GA4 property">
       <div className="text-sm">{g.property_id ? <>GA4 property <b>{g.property_name || g.property_id}</b> ({g.property_id}) <Badge tone={g.association === "CONFIRMED" ? "green" : "amber"}>{g.association === "CONFIRMED" ? "confirmed" : "suggested from the Ads link"}</Badge></>
-        : <span className="text-slate-500">No GA4 property associated. GA4 is optional: Google Ads monitoring works without it.</span>}</div>
+        : <span className="text-muted">No GA4 property associated. GA4 is optional: Google Ads monitoring works without it.</span>}</div>
       {canEdit && <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={() => (look ? q.refetch() : setLook(true))} disabled={q.isFetching}>{q.isFetching ? "Looking in GA4…" : "Find GA4 property"}</Button>
         {g.property_id && <Button size="sm" variant="ghost" onClick={() => clear.mutate({})}>Remove</Button>}</div>}
@@ -84,7 +84,7 @@ export default function AccountManager() {
   const groups: [string, any[]][] = group ? Object.entries(items.reduce((acc: Record<string, any[]>, a) => { (acc[a.parent_customer_id || ""] ||= []).push(a); return acc; }, {})) : [["", items]];
   const reset = (fn: (v: string) => void) => (e: any) => { fn(e.target.value); setPage(0); };
   const sortBy = (k: string) => { if (sort === k) setDir(dir === "asc" ? "desc" : "asc"); else { setSort(k); setDir("asc"); } setPage(0); };
-  const head = (k: string, label: string) => <button type="button" className="text-left hover:text-slate-800" onClick={() => sortBy(k)} aria-label={`Sort by ${label}`}>{label}{sort === k ? (dir === "asc" ? " ↑" : " ↓") : ""}</button>;
+  const head = (k: string, label: string) => <button type="button" className="text-left hover:text-fg" onClick={() => sortBy(k)} aria-label={`Sort by ${label}`}>{label}{sort === k ? (dir === "asc" ? " ↑" : " ↓") : ""}</button>;
 
   const row = (a: any) => {
     const isOpen = open === a.customer_id;
@@ -92,43 +92,43 @@ export default function AccountManager() {
     return (
       <li key={a.customer_id}>
         <button type="button" onClick={() => setOpen(isOpen ? "" : a.customer_id)} aria-expanded={isOpen}
-          className={`grid w-full grid-cols-1 gap-1 px-4 py-3 text-left text-sm hover:bg-slate-50 sm:items-center sm:gap-3 ${COLS}`}>
-          <span className="min-w-0"><span className="block truncate font-medium text-slate-900">{a.name || "(unnamed account)"} {a.is_test_account && <Badge tone="violet">test account</Badge>} {sel?.customer_id === a.customer_id && <Badge tone="blue">selected</Badge>}</span>
-            <span className="block text-xs text-slate-500"><span className="font-mono">{a.customer_id_display ?? fmt(a.customer_id)}</span> · {a.currency_code} · {a.time_zone}{a.parent_customer_id && a.parent_customer_id !== ws?.manager_customer_id ? ` · under ${a.parent_customer_id}` : ""}</span>
-            {a.unavailable_reason && <span className="block text-xs text-slate-500">{a.unavailable_reason}</span>}</span>
+          className={`grid w-full grid-cols-1 gap-1 px-4 py-3 text-left text-sm hover:bg-subtle sm:items-center sm:gap-3 ${COLS}`}>
+          <span className="min-w-0"><span className="block truncate font-medium text-fg">{a.name || "(unnamed account)"} {a.is_test_account && <Badge tone="violet">test account</Badge>} {sel?.customer_id === a.customer_id && <Badge tone="blue">selected</Badge>}</span>
+            <span className="block text-xs text-muted"><span className="font-mono">{a.customer_id_display ?? fmt(a.customer_id)}</span> · {a.currency_code} · {a.time_zone}{a.parent_customer_id && a.parent_customer_id !== ws?.manager_customer_id ? ` · under ${a.parent_customer_id}` : ""}</span>
+            {a.unavailable_reason && <span className="block text-xs text-muted">{a.unavailable_reason}</span>}</span>
           <span className="flex flex-wrap gap-1"><Badge tone={STATUS_TONE[a.status] ?? "slate"}>{a.status}</Badge>{a.discovery_state === "NOT_SEEN" && <Badge tone="amber">not seen in last refresh</Badge>}</span>
-          <span className="text-xs text-slate-600">{a.client_name ? <>Client: {a.client_name}</> : <span className="text-slate-400">No client linked (optional)</span>}</span>
+          <span className="text-xs text-muted">{a.client_name ? <>Client: {a.client_name}</> : <span className="text-muted">No client linked (optional)</span>}</span>
           <span className="flex flex-col items-start gap-0.5"><Badge tone={MON_TONE[m.state] ?? "slate"}>{m.label ?? "—"}</Badge>
-            <span className="text-2xs text-slate-400">{a.last_synced_at ? `synced ${dt(a.last_synced_at)}` : m.reason || m.error || "never synced"}</span></span>
-          <span className="text-xs text-slate-600">{a.ga4?.property_id ? <>GA4 {a.ga4.property_name || a.ga4.property_id}{a.ga4.association !== "CONFIRMED" ? " (suggested)" : ""}</> : <span className="text-slate-400">GA4 not associated</span>}</span>
+            <span className="text-2xs text-muted">{a.last_synced_at ? `synced ${dt(a.last_synced_at)}` : m.reason || m.error || "never synced"}</span></span>
+          <span className="text-xs text-muted">{a.ga4?.property_id ? <>GA4 {a.ga4.property_name || a.ga4.property_id}{a.ga4.association !== "CONFIRMED" ? " (suggested)" : ""}</> : <span className="text-muted">GA4 not associated</span>}</span>
           <span>{a.writes_allowed ? <Badge tone="amber">Writes allowed</Badge> : <Badge>Read-only</Badge>}</span>
         </button>
         {isOpen && (
-          <div className="grid gap-4 border-t border-slate-100 bg-slate-50/50 px-4 py-4 text-sm lg:grid-cols-2" aria-label={`Details of ${a.customer_id_display ?? a.customer_id}`}>
+          <div className="grid gap-4 border-t border-rule bg-subtle/50 px-4 py-4 text-sm lg:grid-cols-2" aria-label={`Details of ${a.customer_id_display ?? a.customer_id}`}>
             <div className="space-y-3">
-              <div><div className="mb-1 text-xs font-medium text-slate-500">Hierarchy</div>
+              <div><div className="mb-1 text-xs font-medium text-muted">Hierarchy</div>
                 {managerName(ws?.manager_customer_id) || ws?.manager_customer_id} {a.parent_customer_id && a.parent_customer_id !== ws?.manager_customer_id ? <>→ {managerName(a.parent_customer_id) || "sub-manager"} ({fmt(a.parent_customer_id)})</> : null} → {a.name || a.customer_id}</div>
-              <div><div className="mb-1 text-xs font-medium text-slate-500">Working account (your own selection)</div>
+              <div><div className="mb-1 text-xs font-medium text-muted">Working account (your own selection)</div>
                 {sel?.customer_id === a.customer_id ? <Badge tone="blue">selected</Badge>
                   : <Button size="sm" disabled={!a.selectable || select.isPending} onClick={() => select.mutate(a.customer_id)}>Select</Button>}</div>
-              <div><div className="mb-1 text-xs font-medium text-slate-500">Linked client (optional; monitoring does not need it)</div>
+              <div><div className="mb-1 text-xs font-medium text-muted">Linked client (optional; monitoring does not need it)</div>
                 {can("clients.edit") ? <div className="max-w-xs"><Select aria-label={`Change the client linked to ${a.customer_id_display ?? a.customer_id}`} value={a.client_id ?? ""} onChange={(e) => changeLink(a, e.target.value)}
                   options={[{ value: "", label: a.client_id ? "Unlink…" : "Link to a client…" }, ...clientOptions(clients.data)]} /></div> : (a.client_name ?? "None")}
                 {!a.client_id && <Link className="mt-1 block text-xs text-brand-700 underline" to={`/clients/new?customer_id=${a.customer_id}`}>Create a client for this account</Link>}</div>
-              <div><div className="mb-1 text-xs font-medium text-slate-500">Monitoring</div>
+              <div><div className="mb-1 text-xs font-medium text-muted">Monitoring</div>
                 {m.error && <div className="mb-1"><Notice tone="red">{m.error}</Notice></div>}
-                {!m.eligible && m.reason && <p className="mb-1 text-xs text-slate-500">{m.reason}</p>}
-                {m.eligible && <p className="mb-1 text-xs text-slate-500">Monitored automatically by the daily read-only sync{a.last_synced_at ? `; last synced ${dt(a.last_synced_at)}` : "; not synced yet"}.</p>}
+                {!m.eligible && m.reason && <p className="mb-1 text-xs text-muted">{m.reason}</p>}
+                {m.eligible && <p className="mb-1 text-xs text-muted">Monitored automatically by the daily read-only sync{a.last_synced_at ? `; last synced ${dt(a.last_synced_at)}` : "; not synced yet"}.</p>}
                 {can("monitor.run") && m.eligible && <Button size="sm" disabled={sync.isPending} onClick={() => sync.mutate(a.customer_id)}>Sync now (read-only)</Button>}</div>
             </div>
             <div className="space-y-3">
               <Ga4Control a={a} canEdit={can("clients.edit")} />
-              <div><div className="mb-1 text-xs font-medium text-slate-500">Write authorization (separate from monitoring and linking)</div>
+              <div><div className="mb-1 text-xs font-medium text-muted">Write authorization (separate from monitoring and linking)</div>
                 <div className="flex flex-wrap items-center gap-2">{a.writes_allowed ? <Badge tone="amber">on the write allowlist</Badge> : <Badge>not allowed</Badge>}
                   {can("real_writes.authorize") && (a.writes_allowed
                     ? <Button size="sm" onClick={() => allow.mutate({ id: a.id, allowed: false, reason: "" })}>Remove</Button>
                     : a.status === "ENABLED" && <Button size="sm" onClick={() => { setReason(""); setAllowFor(a); }}>Allow writes…</Button>)}</div>
-                <p className="mt-1 text-xs text-slate-500">Every change still needs its own approval, the deployment permit, execution mode and the Super Admin key.</p></div>
+                <p className="mt-1 text-xs text-muted">Every change still needs its own approval, the deployment permit, execution mode and the Super Admin key.</p></div>
             </div>
           </div>)}
       </li>);
@@ -141,14 +141,14 @@ export default function AccountManager() {
           <ErrorBox error={refresh.error || select.error || status_.error || list.error || link.error || sync.error || allow.error} />
           {ws && !ws.manager_customer_id && <Notice tone="amber">No manager (MCC) account is selected yet. Open the <Link className="underline" to="/integrations">Google Ads card on the Integrations page</Link>, connect Google Ads and choose your manager account.</Notice>}
           {ws?.manager_customer_id && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-700">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
               <span>Manager <b>{ws.manager_name || ws.manager_customer_id}</b> <span className="font-mono text-xs">({fmt(ws.manager_customer_id)})</span></span>
               <Badge tone={oauth[1]}>{oauth[0]}</Badge>
               <span>{ws.client_accounts} client account(s)</span>
-              <span className="text-xs text-slate-500">{ws.accounts_discovered_at ? `last refreshed ${dt(ws.accounts_discovered_at)}` : "never refreshed"}</span>
+              <span className="text-xs text-muted">{ws.accounts_discovered_at ? `last refreshed ${dt(ws.accounts_discovered_at)}` : "never refreshed"}</span>
               {ws.discovery_status === "PARTIAL" && <Badge tone="amber">partial: {ws.discovery_message}</Badge>}
               {ws.discovery_status === "FAILED" && <Badge tone="red">last refresh failed</Badge>}
-              {ws.manager_source === "integration_setting" && <span className="text-xs text-slate-500">from the manager ID saved on the Google Ads integration</span>}
+              {ws.manager_source === "integration_setting" && <span className="text-xs text-muted">from the manager ID saved on the Google Ads integration</span>}
             </div>)}
           {ws?.discovery_status === "FAILED" && ws.discovery_message && <Notice tone="red">{ws.discovery_message}</Notice>}
           {done && (done.client_accounts_found > 0
@@ -156,22 +156,22 @@ export default function AccountManager() {
             : <Notice tone="amber">No client accounts were found. {done.no_clients_reason}</Notice>)}
           {!done && noClients && ws.discovery_status !== "FAILED" && <Notice tone="amber">{ws.discovery_message || "The last refresh found no client accounts below this manager."}</Notice>}
           {managers.length > 0 && (
-            <details className="text-sm"><summary className="cursor-pointer text-xs font-medium text-slate-600">Manager accounts ({managers.length})</summary>
-              <ul className="mt-1 divide-y divide-slate-100 rounded-lg border border-slate-200" aria-label="Google Ads manager accounts">
+            <details className="text-sm"><summary className="cursor-pointer text-xs font-medium text-muted">Manager accounts ({managers.length})</summary>
+              <ul className="mt-1 divide-y divide-rule rounded-lg border border-rule" aria-label="Google Ads manager accounts">
                 {managers.map((m) => (
                   <li key={m.customer_id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
-                    <div className="min-w-0"><span className="font-medium text-slate-900">{m.name || "(unnamed manager)"}</span> <span className="font-mono text-xs text-slate-500">{m.customer_id_display}</span>
-                      <span className="text-xs text-slate-500">{m.customer_id === ws?.manager_customer_id ? " · selected manager" : m.parent_customer_id ? ` · sub-manager under ${m.parent_customer_id}` : ""}</span></div>
+                    <div className="min-w-0"><span className="font-medium text-fg">{m.name || "(unnamed manager)"}</span> <span className="font-mono text-xs text-muted">{m.customer_id_display}</span>
+                      <span className="text-xs text-muted">{m.customer_id === ws?.manager_customer_id ? " · selected manager" : m.parent_customer_id ? ` · sub-manager under ${m.parent_customer_id}` : ""}</span></div>
                     <div className="flex items-center gap-2"><Badge tone="blue">Manager</Badge><Badge tone={STATUS_TONE[m.status] ?? "slate"}>{m.status}</Badge></div>
                   </li>))}
               </ul>
-              <div className="mt-1 text-xs text-slate-400">Manager accounts hold no campaigns and cannot be selected or linked to a client.</div>
+              <div className="mt-1 text-xs text-muted">Manager accounts hold no campaigns and cannot be selected or linked to a client.</div>
             </details>)}
           {sel && (
             <div className="rounded-lg border border-brand-100 bg-brand-50 px-4 py-3 text-sm" aria-label="Selected account">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div><span className="text-xs font-medium text-brand-700">Working in</span><div className="font-semibold">{sel.name || "(unnamed)"} <span className="font-mono text-xs font-normal">{sel.customer_id_display ?? sel.customer_id}</span></div>
-                  {!sel.selectable && <div className="text-xs text-amber-800">{sel.unavailable_reason}</div>}</div>
+                  {!sel.selectable && <div className="text-xs text-hold-text">{sel.unavailable_reason}</div>}</div>
                 {sel.client_id ? <Link to={`/clients/${sel.client_id}`}><Button>Open workspace</Button></Link> : <Link to={`/clients/new?customer_id=${sel.customer_id}`}><Button>Create a client for it</Button></Link>}
               </div>
             </div>)}
@@ -188,26 +188,26 @@ export default function AccountManager() {
           <div className="w-full sm:w-48"><Select aria-label="Filter by monitoring" value={monitoring} onChange={reset(setMonitoring)}
             options={[{ value: "", label: "Any monitoring status" }, { value: "synced", label: "Synced" }, { value: "not_synced", label: "Not synced yet" }, { value: "sync_failed", label: "Sync failed" },
               { value: "access_denied", label: "No API access" }, { value: "auth_failed", label: "Authentication failed" }, { value: "not_eligible", label: "Not monitored" }]} /></div>
-          <label className="flex items-center gap-1.5 text-sm text-slate-600"><input type="checkbox" checked={group} onChange={(e) => { setGroup(e.target.checked); setPage(0); }} /> Group by manager</label>
+          <label className="flex items-center gap-1.5 text-sm text-muted"><input type="checkbox" checked={group} onChange={(e) => { setGroup(e.target.checked); setPage(0); }} /> Group by manager</label>
         </div>
-        <div className={`hidden gap-3 border-y border-slate-100 bg-slate-50 px-4 py-2 text-xs font-medium text-slate-500 sm:grid ${COLS}`} aria-hidden={false}>
+        <div className={`hidden gap-3 border-y border-rule bg-subtle px-4 py-2 text-xs font-medium text-muted sm:grid ${COLS}`} aria-hidden={false}>
           {head("name", "Account")}{head("status", "Status")}{head("client", "Linked client")}{head("monitoring", "Monitoring · last sync")}<span>GA4 property</span><span>Write authorization</span>
         </div>
         {list.isLoading ? <div className="p-4"><Spinner /></div> : (
-          <ul className="divide-y divide-slate-100" aria-label="Google Ads client accounts">
+          <ul className="divide-y divide-rule" aria-label="Google Ads client accounts">
             {groups.map(([parent, rows]) => (
               <Fragment key={parent || "root"}>
                 {group && (
-                  <li className="bg-slate-50 px-4 py-1.5 text-xs font-medium text-slate-600">
+                  <li className="bg-subtle px-4 py-1.5 text-xs font-medium text-muted">
                     <button type="button" aria-expanded={!collapsed[parent]} onClick={() => setCollapsed({ ...collapsed, [parent]: !collapsed[parent] })}>
                       {collapsed[parent] ? "▸" : "▾"} {managerName(parent) || "Manager"} ({fmt(parent) || "—"}) · {rows.length} account(s)</button>
                   </li>)}
                 {!collapsed[parent] && rows.map(row)}
               </Fragment>))}
-            {items.length === 0 && <li className="px-4 py-6 text-center text-sm text-slate-500">{q || status || linked || monitoring ? "No accounts match this search." : !ws?.manager_customer_id ? "No client accounts yet. Choose a manager account and refresh accounts."
+            {items.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted">{q || status || linked || monitoring ? "No accounts match this search." : !ws?.manager_customer_id ? "No client accounts yet. Choose a manager account and refresh accounts."
               : !ws.accounts_discovered_at ? "Accounts have not been read yet. Use Refresh accounts." : "No client accounts below this manager."}</li>}
           </ul>)}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-slate-500">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-muted">
           <span>{total} client account(s){pages > 1 ? ` · page ${page + 1} of ${pages}` : ""}</span>
           {pages > 1 && <div className="flex gap-2"><Button size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button><Button size="sm" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</Button></div>}
         </div>

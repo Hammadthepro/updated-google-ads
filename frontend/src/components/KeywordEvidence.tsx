@@ -14,7 +14,7 @@ export function useKeywordEvidence(planId?: string) {
   return { get: (text: string) => map.get(norm(text)), loading: q.isLoading, available: !!q.data };
 }
 
-const NR = <span className="text-slate-400">Not returned</span>;
+const NR = <span className="text-muted">Not returned</span>;
 const SCOPE: Record<string, string> = { national: " (US-wide: not demand in the targeted area)", other_area: " (another area)" };
 
 /** One keyword with its measurements. Opens on hover, keyboard focus or click/tap (Escape closes): never hover-only. */
@@ -27,28 +27,28 @@ export function KeywordChip({ text, matchType, ev, tone }: { text: string; match
   return (
     <span className="relative inline-block" onMouseEnter={() => setOpen(true)} onMouseLeave={() => { if (!pinned.current) setOpen(false); }}>
       <button type="button" aria-describedby={open ? id : undefined} aria-expanded={open}
-        className={`rounded px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${tone}`}
+        className={`rounded px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset focus:outline-none focus-visible:ring-2 focus-visible:ring-fg ${tone}`}
         onFocus={() => setOpen(true)} onBlur={() => { pinned.current = false; setOpen(false); }}
         onClick={() => { pinned.current = !pinned.current || !open; setOpen(pinned.current); }}
         onKeyDown={(e) => { if (e.key === "Escape") { pinned.current = false; setOpen(false); } }}>{label}</button>
       {open && (
-        <span role="tooltip" id={id} className="absolute left-0 top-full z-30 mt-1 block w-72 max-w-[85vw] rounded-md border border-slate-200 bg-white p-3 text-left text-xs text-slate-700 shadow-lg">
-          <span className="mb-1 block font-semibold text-slate-900">{text}</span>
+        <span role="tooltip" id={id} className="absolute left-0 top-full z-30 mt-1 block w-72 max-w-[85vw] rounded-md border border-rule bg-sheet p-3 text-left text-xs text-fg shadow-lg">
+          <span className="mb-1 block font-semibold text-fg">{text}</span>
           <dl className="grid grid-cols-[8.5rem_1fr] gap-x-2 gap-y-0.5">
-            <dt className="text-slate-500">Match type</dt><dd>{matchType}</dd>
-            <dt className="text-slate-500">Volume</dt><dd>{typeof ev?.search_volume === "number" ? `${compact(ev.search_volume)}/month` : NR}</dd>
-            <dt className="text-slate-500">Historical Avg CPC</dt><dd>{typeof ev?.avg_cpc === "number" ? usd(ev.avg_cpc) : NR}</dd>
-            <dt className="text-slate-500">Planning CPC</dt><dd>{typeof ev?.planning_cpc === "number"
-              ? <>{usd(ev.planning_cpc)}{typeof ev?.avg_cpc !== "number" && <span className="text-slate-400"> (bid midpoint, estimate)</span>}</> : NR}</dd>
-            <dt className="text-slate-500">Top-of-page bid</dt><dd>{bid ?? NR}</dd>
-            <dt className="text-slate-500">Competition</dt><dd>{ev?.competition ?? NR}</dd>
-            <dt className="text-slate-500">Location</dt><dd>{ev?.geo ? <>{ev.geo}{SCOPE[ev.volume_scope] ?? ""}</> : NR}</dd>
-            <dt className="text-slate-500">Source</dt><dd>{ev?.metric_source ?? (ev?.providers ?? [])[0] ?? NR}{ev?.retrieved_at ? ` · ${String(ev.retrieved_at).slice(0, 10)}` : ""}</dd>
-            <dt className="text-slate-500">Campaign</dt><dd>{ev?.selection_status ? String(ev.selection_status).replace(/_/g, " ") : "in the plan"}</dd>
-            <dt className="text-slate-500">Forecast</dt><dd>{ev ? (ev.forecast_eligible ? "used in the budget forecast" : "not used in the forecast") : "not used in the forecast"}</dd>
-            <dt className="text-slate-500">Measurement</dt><dd>{ev ? (ev.measurement_status ?? (typeof ev.search_volume === "number" ? "measured" : "unmeasured")) : "not in the stored research"}</dd>
+            <dt className="text-muted">Match type</dt><dd>{matchType}</dd>
+            <dt className="text-muted">Volume</dt><dd>{typeof ev?.search_volume === "number" ? `${compact(ev.search_volume)}/month` : NR}</dd>
+            <dt className="text-muted">Historical Avg CPC</dt><dd>{typeof ev?.avg_cpc === "number" ? usd(ev.avg_cpc) : NR}</dd>
+            <dt className="text-muted">Planning CPC</dt><dd>{typeof ev?.planning_cpc === "number"
+              ? <>{usd(ev.planning_cpc)}{typeof ev?.avg_cpc !== "number" && <span className="text-muted"> (bid midpoint, estimate)</span>}</> : NR}</dd>
+            <dt className="text-muted">Top-of-page bid</dt><dd>{bid ?? NR}</dd>
+            <dt className="text-muted">Competition</dt><dd>{ev?.competition ?? NR}</dd>
+            <dt className="text-muted">Location</dt><dd>{ev?.geo ? <>{ev.geo}{SCOPE[ev.volume_scope] ?? ""}</> : NR}</dd>
+            <dt className="text-muted">Source</dt><dd>{ev?.metric_source ?? (ev?.providers ?? [])[0] ?? NR}{ev?.retrieved_at ? ` · ${String(ev.retrieved_at).slice(0, 10)}` : ""}</dd>
+            <dt className="text-muted">Campaign</dt><dd>{ev?.selection_status ? String(ev.selection_status).replace(/_/g, " ") : "in the plan"}</dd>
+            <dt className="text-muted">Forecast</dt><dd>{ev ? (ev.forecast_eligible ? "used in the budget forecast" : "not used in the forecast") : "not used in the forecast"}</dd>
+            <dt className="text-muted">Measurement</dt><dd>{ev ? (ev.measurement_status ?? (typeof ev.search_volume === "number" ? "measured" : "unmeasured")) : "not in the stored research"}</dd>
           </dl>
-          {ev?.avg_cpc_note && typeof ev?.avg_cpc !== "number" && <span className="mt-1 block text-2xs text-slate-500">{ev.avg_cpc_note}</span>}
+          {ev?.avg_cpc_note && typeof ev?.avg_cpc !== "number" && <span className="mt-1 block text-2xs text-muted">{ev.avg_cpc_note}</span>}
         </span>)}
     </span>
   );

@@ -23,7 +23,7 @@ export function Businesses() {
             { key: "website_url", label: "Website" },
             { key: "services", label: "Services", render: (b) => b.services.filter((s: any) => !s.is_excluded).length },
             { key: "competitors", label: "Competitors", render: (b) => b.competitors.length },
-            { key: "measurement", label: "Measurement", render: (b) => !b.measurement?.evaluated_at ? <span className="text-slate-400">not audited</span> : b.measurement.counts.issue ? `${b.measurement.counts.issue} problem(s)` : "no problems found" },
+            { key: "measurement", label: "Measurement", render: (b) => !b.measurement?.evaluated_at ? <span className="text-muted">not audited</span> : b.measurement.counts.issue ? `${b.measurement.counts.issue} problem(s)` : "no problems found" },
           ]} />
         )}
       </Card>
@@ -78,7 +78,7 @@ function ProfileEditor({ b, onSaved }: { b: any; onSaved: () => void }) {
               <div key={i} className="mb-2 flex gap-2">
                 <Input placeholder="Service" value={s.name} onChange={(e) => { const n = [...f.services]; n[i] = { ...s, name: e.target.value }; set("services", n); }} />
                 <Input placeholder="Landing page URL" value={s.landing_page_url} onChange={(e) => { const n = [...f.services]; n[i] = { ...s, landing_page_url: e.target.value }; set("services", n); }} />
-                <label className="flex items-center gap-1 whitespace-nowrap text-xs text-slate-600">
+                <label className="flex items-center gap-1 whitespace-nowrap text-xs text-muted">
                   <input type="checkbox" checked={s.is_excluded} onChange={(e) => { const n = [...f.services]; n[i] = { ...s, is_excluded: e.target.checked }; set("services", n); }} />excluded</label>
                 <Button size="sm" variant="ghost" onClick={() => set("services", f.services.filter((_: any, j: number) => j !== i))}>✕</Button>
               </div>

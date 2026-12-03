@@ -21,10 +21,10 @@ const FEATURE_LABEL: Record<string, string> = {
 
 export function IntervalToggle({ value, onChange }: { value: Interval; onChange: (v: Interval) => void }) {
   return (
-    <div role="radiogroup" aria-label="Billing period" className="inline-flex rounded-md bg-slate-100 p-0.5 text-[13px]">
+    <div role="radiogroup" aria-label="Billing period" className="inline-flex rounded-ctrl bg-subtle p-0.5 text-[13px]">
       {(["month", "year"] as Interval[]).map((v) => (
         <button key={v} role="radio" aria-checked={value === v} onClick={() => onChange(v)}
-          className={cx("rounded px-3 py-1.5 font-medium", value === v ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900")}>
+          className={cx("rounded-[6px] px-3 py-1.5 font-medium", value === v ? "bg-sheet text-fg ring-1 ring-rule" : "text-muted hover:text-fg")}>
           {v === "month" ? "Monthly" : "Yearly"}
         </button>))}
     </div>
@@ -42,19 +42,19 @@ export function PlanCards({ plans, interval, currentPlanId, action }: {
         const current = p.id === currentPlanId;
         const categories = Array.from(new Set(p.models.map((m) => m.category_label)));
         return (
-          <div key={p.id} className={cx("flex flex-col rounded-xl border bg-white p-5", current ? "border-brand-500 ring-1 ring-brand-500" : "border-slate-200")}>
+          <div key={p.id} className={cx("flex flex-col rounded-panel border bg-sheet p-5", current ? "border-ink ring-1 ring-ink" : "border-rule")}>
             <div className="flex items-baseline justify-between">
-              <h3 className="text-base font-semibold text-slate-900">{p.name}</h3>
-              {current && <span className="text-2xs font-medium text-brand-700">Current plan</span>}
+              <h3 className="eyebrow !text-fg">{p.name}</h3>
+              {current && <span className="eyebrow">Current plan</span>}
             </div>
-            <p className="mt-1 min-h-[2.5rem] text-[13px] text-slate-600">{p.description}</p>
-            <div className="mt-3">
-              {p.is_free ? <span className="text-2xl font-semibold text-slate-900">Free</span> : (
-                <><span className="text-2xl font-semibold text-slate-900">{cents(price, p.currency)}</span>
-                  <span className="text-[13px] text-slate-500"> / {interval === "month" ? "month" : "year"}</span></>)}
-              {!p.is_free && p.trial_days > 0 && <div className="text-xs text-emerald-700">{p.trial_days}-day free trial</div>}
+            <p className="mt-1 min-h-[2.5rem] text-[13px] text-muted">{p.description}</p>
+            <div className="mt-4">
+              {p.is_free ? <span className="font-display text-[34px] font-bold leading-none tracking-tight text-fg">Free</span> : (
+                <><span className="font-display text-[34px] font-bold leading-none tracking-tight text-fg">{cents(price, p.currency)}</span>
+                  <span className="meta"> / {interval === "month" ? "month" : "year"}</span></>)}
+              {!p.is_free && p.trial_days > 0 && <div className="meta mt-1">{p.trial_days}-day free trial</div>}
             </div>
-            <ul className="mt-4 flex-1 space-y-1.5 text-[13px] text-slate-700">
+            <ul className="mt-4 flex-1 space-y-1.5 border-t border-rule pt-4 text-[13px] text-fg">
               <li>{limitText(p.limits.campaigns, "campaign builds")} / {p.usage_period}</li>
               <li>{limitText(p.limits.ai_runs, "AI runs")} / {p.usage_period}</li>
               {categories.length > 0 && <li>Models: {categories.join(", ")}</li>}

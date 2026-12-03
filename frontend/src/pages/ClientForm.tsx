@@ -27,9 +27,9 @@ const SECTIONS = [
 
 function Card({ id, title, hint, children }: { id: string; title: string; hint?: string; children: ReactNode }) {
   return (
-    <section id={`sec-${id}`} className="scroll-mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-      {hint && <p className="mt-1 text-sm text-slate-500">{hint}</p>}
+    <section id={`sec-${id}`} className="scroll-mt-6 rounded-xl border border-rule bg-sheet p-6 shadow-sm">
+      <h2 className="text-base font-semibold text-fg">{title}</h2>
+      {hint && <p className="mt-1 text-sm text-muted">{hint}</p>}
       <div className="mt-4 space-y-4">{children}</div>
     </section>
   );
@@ -38,9 +38,9 @@ function Card({ id, title, hint, children }: { id: string; title: string; hint?:
 function Field({ label, required, note, error, children }: { label: string; required?: boolean; note?: string; error?: string; children: ReactNode }) {
   return (
     <label className="block text-sm">
-      <span className="mb-1 block font-medium text-slate-800">{label}{required && <span className="text-rose-600"> *</span>}{note && <span className="font-normal text-slate-500"> · {note}</span>}</span>
+      <span className="mb-1 block font-medium text-fg">{label}{required && <span className="text-brake"> *</span>}{note && <span className="font-normal text-muted"> · {note}</span>}</span>
       {children}
-      {error && <span role="alert" className="mt-1 block text-xs text-rose-700">{error}</span>}
+      {error && <span role="alert" className="mt-1 block text-xs text-brake">{error}</span>}
     </label>
   );
 }
@@ -65,29 +65,29 @@ function TagInput({ label, required, note, hint, placeholder, values, onChange, 
   };
   return (
     <div className="block text-sm">
-      <label className="mb-1 block font-medium text-slate-800">{label}{required && <span className="text-rose-600"> *</span>}{note && <span className="font-normal text-slate-500"> · {note}</span>}
-        <div className={cx("mt-1 flex min-h-[2.5rem] flex-wrap items-center gap-1.5 rounded-lg px-2 py-1.5 ring-1 ring-inset focus-within:ring-2 focus-within:ring-brand-500", error ? "ring-rose-400" : "ring-slate-300")}>
+      <label className="mb-1 block font-medium text-fg">{label}{required && <span className="text-brake"> *</span>}{note && <span className="font-normal text-muted"> · {note}</span>}
+        <div className={cx("mt-1 flex min-h-[2.5rem] flex-wrap items-center gap-1.5 rounded-lg px-2 py-1.5 ring-1 ring-inset focus-within:ring-2 focus-within:ring-brand-500", error ? "ring-brake" : "ring-rule")}>
           {values.map((v, i) => (
             <span key={v} className="inline-flex items-center gap-1 rounded-md bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
               {v}<button type="button" aria-label={`Remove ${v}`} className="text-brand-700/70 hover:text-brand-900" onClick={() => onChange(values.filter((_, j) => j !== i))}>×</button>
             </span>))}
-          <input aria-label={`${label} input`} className="min-w-[10rem] flex-1 border-0 bg-transparent p-1 text-sm font-normal outline-none placeholder:text-slate-400" value={text} placeholder={values.length ? "" : placeholder}
+          <input aria-label={`${label} input`} className="min-w-[10rem] flex-1 border-0 bg-transparent p-1 text-sm font-normal outline-none placeholder:text-muted" value={text} placeholder={values.length ? "" : placeholder}
             onChange={(e) => setText(e.target.value)} onKeyDown={key} onBlur={() => { add(text); onBlur?.(); }}
             onPaste={(e) => { const t = e.clipboardData.getData("text"); if (/[\n,;]/.test(t) && !commaInside || t.includes("\n")) { e.preventDefault(); add(t); } }} />
         </div>
       </label>
-      {hint && <span className="block text-xs text-slate-500">{hint}</span>}
-      {error && <span role="alert" className="mt-1 block text-xs text-rose-700">{error}</span>}
+      {hint && <span className="block text-xs text-muted">{hint}</span>}
+      {error && <span role="alert" className="mt-1 block text-xs text-brake">{error}</span>}
     </div>
   );
 }
 
 function Toggle({ options, value, onChange, label }: { options: { value: any; label: string }[]; value: any; onChange: (v: any) => void; label: string }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex overflow-hidden rounded-lg ring-1 ring-inset ring-slate-300">
+    <div role="group" aria-label={label} className="inline-flex overflow-hidden rounded-lg ring-1 ring-inset ring-rule">
       {options.map((o, i) => (
         <button type="button" key={String(o.value)} aria-pressed={value === o.value} onClick={() => onChange(o.value)}
-          className={cx("px-4 py-2 text-sm font-medium", i > 0 && "border-l border-slate-300", value === o.value ? "bg-brand-50 text-brand-700" : "bg-white text-slate-600 hover:bg-slate-50")}>{o.label}</button>))}
+          className={cx("px-4 py-2 text-sm font-medium", i > 0 && "border-l border-rule", value === o.value ? "bg-brand-50 text-brand-700" : "bg-sheet text-muted hover:bg-subtle")}>{o.label}</button>))}
     </div>
   );
 }
@@ -155,11 +155,11 @@ export function ClientForm({ mode }: { mode: "new" | "edit" }) {
 
   return (
     <div className="-mx-4 -my-6 sm:-mx-6">
-      <div className="flex items-center gap-3 border-b border-slate-200 bg-white px-6 py-3 text-sm">
-        <span className="font-semibold text-brand-700">Google Ads <span className="font-normal text-slate-800">· client</span></span>
-        <div className="inline-flex rounded-full bg-slate-100 p-0.5">
-          <Link to="/clients/new" className={cx("rounded-full px-3 py-1 text-xs font-medium", mode === "new" ? "bg-brand-600 text-white" : "text-slate-600")}>New client</Link>
-          <span className={cx("rounded-full px-3 py-1 text-xs font-medium", mode === "edit" ? "bg-brand-600 text-white" : "text-slate-600")}>
+      <div className="flex items-center gap-3 border-b border-rule bg-sheet px-6 py-3 text-sm">
+        <span className="font-semibold text-brand-700">Google Ads <span className="font-normal text-fg">· client</span></span>
+        <div className="inline-flex rounded-full bg-subtle p-0.5">
+          <Link to="/clients/new" className={cx("rounded-full px-3 py-1 text-xs font-medium", mode === "new" ? "bg-brand-600 text-white" : "text-muted")}>New client</Link>
+          <span className={cx("rounded-full px-3 py-1 text-xs font-medium", mode === "edit" ? "bg-brand-600 text-white" : "text-muted")}>
             {mode === "edit" ? "Edit client" : <EditPicker clients={clients.data ?? []} onPick={(cid) => nav(`/clients/${cid}/edit`)} />}</span>
         </div>
         <Link to="/clients" className="ml-auto text-brand-700">All clients</Link>
@@ -170,18 +170,18 @@ export function ClientForm({ mode }: { mode: "new" | "edit" }) {
             {SECTIONS.map((s, i) => (
               <li key={s.id}>
                 <a href={`#sec-${s.id}`} onClick={(ev) => { ev.preventDefault(); document.getElementById(`sec-${s.id}`)?.scrollIntoView({ behavior: "smooth" }); }}
-                  className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-white">
-                  <span className={cx("flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold", sectionDone[i] ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-600")}>{sectionDone[i] ? "✓" : i + 1}</span>{s.label}
+                  className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-fg hover:bg-sheet">
+                  <span className={cx("flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold", sectionDone[i] ? "bg-signed text-white" : "bg-subtle-2 text-muted")}>{sectionDone[i] ? "✓" : i + 1}</span>{s.label}
                 </a>
               </li>))}
-            <li className="px-3 pt-3 text-xs text-slate-500">{doneCount} of {SECTIONS.length} sections complete
-              <div className="mt-1 h-1 rounded bg-slate-200"><div className="h-1 rounded bg-brand-600 transition-all" style={{ width: `${(doneCount / SECTIONS.length) * 100}%` }} /></div></li>
+            <li className="px-3 pt-3 text-xs text-muted">{doneCount} of {SECTIONS.length} sections complete
+              <div className="mt-1 h-1 rounded bg-subtle-2"><div className="h-1 rounded bg-brand-600 transition-all" style={{ width: `${(doneCount / SECTIONS.length) * 100}%` }} /></div></li>
           </ul>
         </nav>
         <div className="space-y-5 pb-24">
           <header>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{mode === "new" ? "New client" : "Edit client"}</h1>
-            <p className="mt-1 text-sm text-slate-500">{mode === "new" ? "Fill this in after the client call. Fields with * are required. Everything is checked as you type."
+            <h1 className="text-2xl font-semibold tracking-tight text-fg">{mode === "new" ? "New client" : "Edit client"}</h1>
+            <p className="mt-1 text-sm text-muted">{mode === "new" ? "Fill this in after the client call. Fields with * are required. Everything is checked as you type."
               : <>Changes are saved to the profile of client <b>{existing.data?.client_code}</b>. Run a new audit afterwards to refresh the findings; earlier audits are kept.</>}</p>
           </header>
 
@@ -204,10 +204,10 @@ export function ClientForm({ mode }: { mode: "new" | "edit" }) {
           </Card>
 
           <Card id="gbp" title="Google Business Profile" hint="The public profile is used as a research input (reviews, services, location). No Google Business Profile API connection is needed.">
-            <div><div className="mb-1 text-sm font-medium text-slate-800">Does this business have a Google Business Profile? <span className="text-rose-600">*</span></div>
+            <div><div className="mb-1 text-sm font-medium text-fg">Does this business have a Google Business Profile? <span className="text-brake">*</span></div>
               <Toggle label="Has Google Business Profile" options={[{ value: true, label: "Yes" }, { value: false, label: "No" }]} value={p.has_gbp}
                 onChange={(v) => { setP((x) => ({ ...x, has_gbp: v, gbp_url: v ? x.gbp_url : "" })); touch("has_gbp"); }} />
-              {e("has_gbp") && <span role="alert" className="mt-1 block text-xs text-rose-700">{e("has_gbp")}</span>}</div>
+              {e("has_gbp") && <span role="alert" className="mt-1 block text-xs text-brake">{e("has_gbp")}</span>}</div>
             {p.has_gbp === true && (
               <Field label="Google Business Profile URL" required error={e("gbp_url")}>
                 <input className={inputCls} type="url" inputMode="url" placeholder="Paste the Google Maps or Google Business Profile link" value={p.gbp_url}
@@ -225,7 +225,7 @@ export function ClientForm({ mode }: { mode: "new" | "edit" }) {
               <TagInput label="Service areas: cities or zip codes" required placeholder="City or zip, press Enter" commaInside values={p.service_areas} onChange={(v) => set("service_areas", v)} error={e("service_areas")} onBlur={() => touch("service_areas")} />
               <TagInput label="State(s)" note="empty = nationwide" placeholder="Texas or TX, press Enter" values={p.states} onChange={(v) => set("states", v)} error={e("states")} />
             </div>
-            <div><div className="mb-1 text-sm font-medium text-slate-800">Location targeting <span className="text-rose-600">*</span></div>
+            <div><div className="mb-1 text-sm font-medium text-fg">Location targeting <span className="text-brake">*</span></div>
               <Toggle label="Location targeting" options={[{ value: "AREAS", label: "Specific areas" }, { value: "RADIUS", label: "Radius around a location" }]} value={p.targeting_mode} onChange={(v) => set("targeting_mode", v)} />
               {p.targeting_mode === "RADIUS" && (
                 <div className="mt-3 max-w-xs"><Field label="Radius (miles) around the first area" error={e("radius_miles")}><input className={inputCls} type="number" min={1} max={500} value={p.radius_miles} onChange={(ev) => set("radius_miles", Number(ev.target.value))} /></Field></div>)}</div>
@@ -239,9 +239,9 @@ export function ClientForm({ mode }: { mode: "new" | "edit" }) {
 
           <Card id="competitors" title="Competitors" hint="Every competitor needs a name and a website: both feed the website crawl, service comparison and keyword research. The Google Maps link is optional.">
             {p.competitors.map((c, i) => (
-              <div key={i} className="space-y-3 rounded-lg border border-slate-200 p-4">
-                <div className="flex items-center justify-between text-sm"><span className="font-medium text-slate-800">Competitor {i + 1}</span>
-                  <button type="button" className="text-slate-500 hover:text-rose-700" onClick={() => set("competitors", p.competitors.length > 1 ? p.competitors.filter((_, j) => j !== i) : [{ name: "", website: "", maps_url: "" }])}>Remove</button></div>
+              <div key={i} className="space-y-3 rounded-lg border border-rule p-4">
+                <div className="flex items-center justify-between text-sm"><span className="font-medium text-fg">Competitor {i + 1}</span>
+                  <button type="button" className="text-muted hover:text-brake" onClick={() => set("competitors", p.competitors.length > 1 ? p.competitors.filter((_, j) => j !== i) : [{ name: "", website: "", maps_url: "" }])}>Remove</button></div>
                 <div className="grid gap-3 md:grid-cols-2">
                   <Field label="Name" required error={e(`competitors.${i}`)}><input className={inputCls} placeholder="e.g. Ace Plumbing" value={c.name} onChange={(ev) => setComp(i, { name: ev.target.value })} /></Field>
                   <Field label="Website" required error={e(`competitors.${i}.website`)}><input className={inputCls} placeholder="aceplumbing.com" value={c.website} onChange={(ev) => setComp(i, { website: ev.target.value })} /></Field>
@@ -250,7 +250,7 @@ export function ClientForm({ mode }: { mode: "new" | "edit" }) {
               </div>))}
             {p.competitors.length < 10 && <button type="button" onClick={() => set("competitors", [...p.competitors, { name: "", website: "", maps_url: "" }])}
               className="w-full rounded-lg border border-dashed border-brand-300 py-2.5 text-sm font-medium text-brand-700 hover:bg-brand-50">+ Add competitor</button>}
-            {e("competitors") && <span role="alert" className="block text-xs text-rose-700">{e("competitors")}</span>}
+            {e("competitors") && <span role="alert" className="block text-xs text-brake">{e("competitors")}</span>}
           </Card>
 
           <Card id="notes" title="Notes">
@@ -259,9 +259,9 @@ export function ClientForm({ mode }: { mode: "new" | "edit" }) {
           {save.error && !Object.keys(serverFieldErrors).length && <ErrorBox error={save.error} />}
         </div>
       </div>
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-6 py-3 backdrop-blur lg:left-60">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-sheet/95 px-6 py-3 backdrop-blur lg:left-60">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
-          <span className={cx("text-sm font-medium", toFix ? "text-rose-700" : "text-emerald-700")} aria-live="polite">{toFix ? `${toFix} field(s) to fix` : "Ready to save"}</span>
+          <span className={cx("text-sm font-medium", toFix ? "text-brake" : "text-signed")} aria-live="polite">{toFix ? `${toFix} field(s) to fix` : "Ready to save"}</span>
           <div className="flex gap-2">
             <Button onClick={() => { setP(mode === "edit" && existing.data ? { ...EMPTY, ...existing.data, monthly_budget: existing.data.monthly_budget ? String(existing.data.monthly_budget) : "", weekly_conversion_target: existing.data.weekly_conversion_target ? String(existing.data.weekly_conversion_target) : "", gbp_url: existing.data.gbp_url ?? "", competitors: existing.data.competitors?.length ? existing.data.competitors : EMPTY.competitors } : EMPTY); setTouched({}); setSubmitted(false); save.reset(); }}>{mode === "edit" ? "Reset" : "Clear"}</Button>
             <Button variant="primary" disabled={save.isPending} onClick={submit}>{save.isPending ? "Saving…" : mode === "new" ? "Save client" : "Save changes"}</Button>

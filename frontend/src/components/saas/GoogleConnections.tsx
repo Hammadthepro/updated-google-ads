@@ -2,15 +2,15 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { checkAuthorizationUrl } from "../../lib/oauth";
-import { Badge, Button, ErrorBox, Notice, Select, Skeleton } from "../ui";
+import { Button, ErrorBox, Notice, Select, Skeleton, Stamp, type StampKind } from "../ui";
 
 type Product = { provider: string; label: string; selects: string; help: string; state: string; connected: boolean; selected: string;
   error: string; reauthorize: boolean; last_checked_at: string | null; scopes: string[] };
 type Status = { oauth_client_configured: boolean; products: Product[] };
 type Option = { value: string; label: string; kind: string; selectable: boolean; note?: string };
 
-const STATE: Record<string, [string, string]> = {
-  not_connected: ["Not connected", "slate"], needs_selection: ["Choose an item", "amber"], connected: ["Connected", "green"], error: ["Needs attention", "red"],
+const STATE: Record<string, [string, StampKind]> = {
+  not_connected: ["Not connected", "paused"], needs_selection: ["Choose an item", "hold"], connected: ["Connected", "signed"], error: ["Needs attention", "brake"],
 };
 
 export const useGoogleStatus = () => useQuery<Status>({ queryKey: ["google-connect"], queryFn: () => api.get("/connect/google") });
@@ -31,7 +31,7 @@ function Picker({ product, onDone }: { product: Product; onDone: () => void }) {
   if (opts.isLoading) return <Skeleton lines={1} />;
   if (opts.error) return <ErrorBox error={opts.error} />;
   const items = (opts.data?.items ?? []).filter((i) => i.selectable);
-  if (!items.length) return <Notice tone="amber">No {product.selects} is available to the connected Google user{opts.data?.error ? `: ${opts.data.error.detail}` : "."}</Notice>;
+  if (!items.length) return <Notice tone="hold">No {product.selects} is available to the connected Google user{opts.data?.error ? `: ${opts.data.error.detail}` : "."}</Notice>;
   const save = async () => {
     setBusy(true);
     setError(null);
@@ -58,13 +58,13 @@ function ProductRow({ p, canManage, refresh }: { p: Product; canManage: boolean;
     setError(null);
     try { await fn(); refresh(); } catch (e) { setError(e); } finally { setBusy(""); }
   };
-  const [label, tone] = STATE[p.state] ?? [p.state, "slate"];
+  const [label, tone] = STATE[p.state] ?? [p.state, "paused" as StampKind];
   return (
-    <li className="py-4">
+    <li className="py-4 first:pt-0">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2"><span className="text-sm font-medium text-slate-900">{p.label}</span><Badge tone={tone}>{label}</Badge></div>
-          <p className="mt-0.5 text-xs text-slate-500">{p.selected ? <>Using <span className="font-mono">{p.selected}</span></> : p.help}</p>
+          <div className="flex items-center gap-2"><span className="font-display text-[15px] font-bold tracking-[-0.02em] text-fg">{p.label}</span><Stamp kind={tone}>{label}</Stamp></div>
+          <p className="mt-0.5 text-xs text-muted">{p.selected ? <>Using <span className="font-mono text-fg">{p.selected}</span></> : p.help}</p>
         </div>
         {canManage && (
           <div className="flex gap-2">
@@ -74,7 +74,7 @@ function ProductRow({ p, canManage, refresh }: { p: Product; canManage: boolean;
             {p.connected && <Button variant="ghost" disabled={!!busy} onClick={() => act("disconnect", () => api.post(`/connect/google/${p.provider}/disconnect`))}>Disconnect</Button>}
           </div>)}
       </div>
-      {p.error && <div className="mt-2"><Notice tone="red">{p.reauthorize ? "Google access expired or was revoked. Reconnect to continue. " : ""}{p.error}</Notice></div>}
+      {p.error && <div className="mt-2"><Notice tone="brake">{p.reauthorize ? "Google access expired or was revoked. Reconnect to continue. " : ""}{p.error}</Notice></div>}
       {canManage && p.connected && (picking || p.state === "needs_selection") && (
         <div className="mt-3"><Picker product={p} onDone={() => { setPicking(false); refresh(); }} /></div>)}
       {error ? <div className="mt-2"><ErrorBox error={error} /></div> : null}
@@ -92,9 +92,9 @@ export function GoogleConnections({ canManage }: { canManage: boolean }) {
   const data = q.data!;
   return (
     <div>
-      {!data.oauth_client_configured && <Notice tone="amber">Google connections are not available yet: the platform's Google OAuth client is not configured. Contact support.</Notice>}
-      <ul className="divide-y divide-slate-200">{data.products.map((p) => <ProductRow key={p.provider} p={p} canManage={canManage && data.oauth_client_configured} refresh={refresh} />)}</ul>
-      <p className="mt-2 text-2xs text-slate-500">Each connection asks Google only for its own permission (Google Ads API, Analytics read-only, Search Console read-only).
+      {!data.oauth_client_configured && <Notice tone="hold">Google connections are not available yet: the platform's Google OAuth client is not configured. Contact support.</Notice>}
+      <ul className="divide-y divide-rule">{data.products.map((p) => <ProductRow key={p.provider} p={p} canManage={canManage && data.oauth_client_configured} refresh={refresh} />)}</ul>
+      <p className="meta mt-3">Each connection asks Google only for its own permission (Google Ads API, Analytics read-only, Search Console read-only).
         Disconnecting forgets the token here; you can also remove access at myaccount.google.com/permissions.</p>
     </div>
   );

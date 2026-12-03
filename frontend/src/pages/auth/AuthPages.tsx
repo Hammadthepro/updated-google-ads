@@ -71,13 +71,13 @@ export function SignIn() {
     });
   };
   return (
-    <AuthShell title="Sign in" subtitle="Welcome back." footer={<>New here? <Link className="font-medium text-brand-700 hover:underline" to="/signup">Create an account</Link></>}>
+    <AuthShell title="Sign in" subtitle="Welcome back." footer={<>New here? <Link className="font-medium text-fg underline underline-offset-2 hover:decoration-2" to="/signup">Create an account</Link></>}>
       {params.get("verified") && <div className="mb-4"><Notice tone="green">Your email is confirmed. Sign in to continue.</Notice></div>}
       {params.get("error") && <div className="mb-4"><Notice tone="red">Sign-in with Google did not complete ({params.get("error")}). Try again.</Notice></div>}
       <GoogleOption next={loc.state?.from || "/"} />
       <form className="space-y-4" onSubmit={submit}>
         <Field label="Email"><Input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-        <Field label="Password" hint={<Link className="text-brand-700 hover:underline" to="/forgot-password">Forgot your password?</Link>}>
+        <Field label="Password" hint={<Link className="text-fg underline underline-offset-2 hover:decoration-2" to="/forgot-password">Forgot your password?</Link>}>
           <Input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <Button type="submit" variant="primary" disabled={s.busy}>{s.busy ? "Signing in…" : "Sign in"}</Button>
@@ -105,14 +105,14 @@ export function SignUp() {
   };
   if (done) return (
     <AuthShell title="Confirm your email" subtitle="One more step.">
-      <p className="text-[13px] text-slate-700">We sent a confirmation link to <b>{form.email}</b>. Open it to activate your account; it is valid for 24 hours.</p>
+      <p className="text-[13px] text-fg">We sent a confirmation link to <b>{form.email}</b>. Open it to activate your account; it is valid for 24 hours.</p>
       <ResendVerification email={form.email.trim()} />
-      <p className="mt-4 text-[13px]"><Link className="text-brand-700 hover:underline" to="/login">Back to sign in</Link></p>
+      <p className="mt-4 text-[13px]"><Link className="text-fg underline underline-offset-2 hover:decoration-2" to="/login">Back to sign in</Link></p>
     </AuthShell>
   );
   return (
     <AuthShell title="Create your account" subtitle={params.get("plan") ? "Start free, then choose your plan inside the app." : "Start on the free plan. No card required."}
-      footer={<>Already have an account? <Link className="font-medium text-brand-700 hover:underline" to="/login">Sign in</Link></>}>
+      footer={<>Already have an account? <Link className="font-medium text-fg underline underline-offset-2 hover:decoration-2" to="/login">Sign in</Link></>}>
       <GoogleOption next="/get-started" />
       <form className="space-y-4" onSubmit={submit}>
         <Field label="Your name"><Input autoComplete="name" required maxLength={200} value={form.name} onChange={set("name")} /></Field>
@@ -124,7 +124,7 @@ export function SignUp() {
         <Button type="submit" variant="primary" disabled={s.busy}>{s.busy ? "Creating account…" : "Create account"}</Button>
       </form>
       {s.error ? <div className="mt-4"><ErrorBox error={s.error} /></div> : null}
-      <p className="mt-4 text-2xs text-slate-500">By creating an account you agree to the terms of service. Google sign-in only shares your name and email; Google Ads, Analytics and Search Console are connected separately, later, if you choose.</p>
+      <p className="mt-4 text-2xs text-muted">By creating an account you agree to the terms of service. Google sign-in only shares your name and email; Google Ads, Analytics and Search Console are connected separately, later, if you choose.</p>
     </AuthShell>
   );
 }
@@ -135,12 +135,12 @@ export function ForgotPassword() {
   const [sent, setSent] = useState(false);
   const s = useSubmit();
   return (
-    <AuthShell title="Reset your password" footer={<Link className="text-brand-700 hover:underline" to="/login">Back to sign in</Link>}>
+    <AuthShell title="Reset your password" footer={<Link className="text-fg underline underline-offset-2 hover:decoration-2" to="/login">Back to sign in</Link>}>
       {sent ? (
         <Notice tone="green">If an account exists for <b>{email}</b>, a reset link is on its way. It is valid for one hour.</Notice>
       ) : (
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); s.run(async () => { await authClient.requestPasswordReset(email.trim()); setSent(true); }); }}>
-          <p className="text-[13px] text-slate-600">Enter the email you signed up with and we will send you a link to choose a new password.</p>
+          <p className="text-[13px] text-muted">Enter the email you signed up with and we will send you a link to choose a new password.</p>
           <Field label="Email"><Input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
           <Button type="submit" variant="primary" disabled={s.busy}>{s.busy ? "Sending…" : "Send reset link"}</Button>
         </form>
@@ -160,14 +160,14 @@ export function ResetPassword() {
   if (!token || params.get("error")) return (
     <AuthShell title="Link expired">
       <Notice tone="red">This reset link is invalid or has expired.</Notice>
-      <p className="mt-4 text-[13px]"><Link className="text-brand-700 hover:underline" to="/forgot-password">Request a new link</Link></p>
+      <p className="mt-4 text-[13px]"><Link className="text-fg underline underline-offset-2 hover:decoration-2" to="/forgot-password">Request a new link</Link></p>
     </AuthShell>
   );
   return (
-    <AuthShell title="Choose a new password" footer={<Link className="text-brand-700 hover:underline" to="/login">Back to sign in</Link>}>
+    <AuthShell title="Choose a new password" footer={<Link className="text-fg underline underline-offset-2 hover:decoration-2" to="/login">Back to sign in</Link>}>
       {done ? (
         <><Notice tone="green">Your password was changed and every other session was signed out.</Notice>
-          <p className="mt-4 text-[13px]"><Link className="font-medium text-brand-700 hover:underline" to="/login">Sign in</Link></p></>
+          <p className="mt-4 text-[13px]"><Link className="font-medium text-fg underline underline-offset-2 hover:decoration-2" to="/login">Sign in</Link></p></>
       ) : (
         <form className="space-y-4" onSubmit={(e) => {
           e.preventDefault();
@@ -185,5 +185,5 @@ export function ResetPassword() {
 }
 
 export function AuthLoading() {
-  return <div className="flex min-h-screen items-center justify-center"><Spinner /></div>;
+  return <div className="flex min-h-screen items-center justify-center bg-paper"><Spinner /></div>;
 }

@@ -19,7 +19,7 @@ export function Clients() {
         {isLoading ? <Spinner /> : (
           <Table rows={data ?? []} onRowClick={(c) => nav(`/clients/${c.id}`)} empty="No clients yet — create the first one." columns={[
             { key: "client_code", label: "Client ID", render: (c) => <code className="text-xs">{c.client_code}</code> },
-            { key: "name", label: "Client", render: (c) => <span className="font-medium text-slate-900">{c.name}</span> },
+            { key: "name", label: "Client", render: (c) => <span className="font-medium text-fg">{c.name}</span> },
             { key: "businesses", label: "Businesses", render: (c) => c.businesses.map((b: any) => b.name).join(", ") || "—" },
             { key: "owner_contact", label: "Owner" },
             { key: "tag_access_contact", label: "Tag access", className: "max-w-xs truncate" },
@@ -39,7 +39,7 @@ function AuditReports({ clientId, canRun, highlight }: { clientId: string; canRu
   return (
     <Card title="Audits" actions={canRun && <Button size="sm" variant="primary" disabled={run.isPending || (list.data ?? []).some((r: any) => r.status === "RUNNING")}
       onClick={() => run.mutate({}, { onSuccess: (r: any) => nav(`/audit-reports/${r.id}`) })}>{run.isPending ? "Starting…" : "Run new audit"}</Button>}>
-      <p className="mb-3 text-sm text-slate-600">{last ? <>Last audit: <b>{dt(last.finished_at)}</b> (v{last.version}).{last.profile_changed_since && <span className="ml-1 text-amber-700"> The profile was edited since — run a new audit to refresh.</span>}</> : "No completed audit yet."} Earlier audits are always kept.</p>
+      <p className="mb-3 text-sm text-muted">{last ? <>Last audit: <b>{dt(last.finished_at)}</b> (v{last.version}).{last.profile_changed_since && <span className="ml-1 text-hold-text"> The profile was edited since — run a new audit to refresh.</span>}</> : "No completed audit yet."} Earlier audits are always kept.</p>
       <ErrorBox error={run.error} />
       <Table rows={list.data ?? []} onRowClick={(r) => nav(`/audit-reports/${r.id}`)} empty="No audits yet." columns={[
         { key: "version", label: "Version", render: (r) => <span className={r.id === highlight ? "font-semibold text-brand-700" : ""}>v{r.version}</span> },
@@ -70,17 +70,17 @@ export function ClientDetail() {
   return (
     <div className="space-y-6">
       {params.get("created") && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4" role="status">
-          <div className="font-semibold text-emerald-900">Client created · {c.client_code}</div>
-          <p className="mt-1 text-sm text-emerald-800">{params.get("report") ? "The analysis has started. Watch it run, or come back to the results here." : "The profile is saved. Run an audit when you are ready."}</p>
+        <div className="rounded-xl border border-signed bg-signed-soft px-5 py-4" role="status">
+          <div className="font-semibold text-signed">Client created · {c.client_code}</div>
+          <p className="mt-1 text-sm text-signed">{params.get("report") ? "The analysis has started. Watch it run, or come back to the results here." : "The profile is saved. Run an audit when you are ready."}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {params.get("report") && <Link to={`/audit-reports/${params.get("report")}`}><Button variant="primary">Watch the analysis live</Button></Link>}
             <Link to={`/?client=${c.id}`}><Button>Ask the agent about this client</Button></Link>
             <Link to="/clients/new"><Button>Add another client</Button></Link>
           </div>
         </div>)}
-      {params.get("saved") && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-3 text-sm text-emerald-900">Profile saved. Earlier audits are kept — run a new audit to refresh the findings.</div>}
-      <PageHeader title={c.name} subtitle={<>Client ID <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">{c.client_code}</code> · created {dt(c.created_at)}</>} actions={<>
+      {params.get("saved") && <div role="status" className="rounded-xl border border-signed bg-signed-soft px-5 py-3 text-sm text-signed">Profile saved. Earlier audits are kept — run a new audit to refresh the findings.</div>}
+      <PageHeader title={c.name} subtitle={<>Client ID <code className="rounded bg-subtle px-1.5 py-0.5 text-xs">{c.client_code}</code> · created {dt(c.created_at)}</>} actions={<>
         {can("clients.edit") && <Link to={`/clients/${c.id}/edit`}><Button>Edit client information</Button></Link>}
         {c.automation_frozen && <Badge tone="red">automation frozen by emergency brake</Badge>}
         {c.automation_frozen && can("killswitch.client") && <Button size="sm" onClick={() => unfreeze.mutate({})}>Unfreeze automation</Button>}
@@ -93,7 +93,7 @@ export function ClientDetail() {
             { key: "name", label: "Business", render: (x) => <Link className="font-medium text-brand-700 hover:underline" to={`/businesses/${x.id}`}>{x.name}</Link> },
             { key: "website_url", label: "Website" },
             { key: "services", label: "Services", render: (x) => x.services.filter((s: any) => !s.is_excluded).map((s: any) => s.name).join(", ") },
-            { key: "measurement", label: "Measurement", render: (x) => { const m = c.measurement?.[x.id]; return !m?.evaluated_at ? <span className="text-slate-400">not audited</span> : m.counts.issue ? `${m.counts.issue} problem(s)` : "no problems found"; } },
+            { key: "measurement", label: "Measurement", render: (x) => { const m = c.measurement?.[x.id]; return !m?.evaluated_at ? <span className="text-muted">not audited</span> : m.counts.issue ? `${m.counts.issue} problem(s)` : "no problems found"; } },
           ]} />
         </Card>
         <IntelligencePanel clientId={c.id} canRun={can("audits.run")} />
@@ -114,7 +114,7 @@ export function ClientDetail() {
         </div>
         <aside className="space-y-5 xl:sticky xl:top-[76px]" aria-label="Client facts">
         <Card title="Weekly lead target & budget">
-          <p className="mb-3 text-xs text-slate-500">Client-level target for all campaigns combined. Weekly reports compare against this and against each campaign's own target.</p>
+          <p className="mb-3 text-xs text-muted">Client-level target for all campaigns combined. Weekly reports compare against this and against each campaign's own target.</p>
           <div className="grid gap-3">
             <Field label="Weekly conversion target (leads)"><Input type="number" disabled={!can("clients.edit")} value={tg.weekly ?? String(c.weekly_conversion_target ?? 0)} onChange={(e) => setTg({ ...tg, weekly: e.target.value })} /></Field>
             <Field label="Agreed monthly ad budget ($)" hint="Optional: leave 0 to use the recommended budget"><Input type="number" disabled={!can("clients.edit")} value={tg.budget ?? String(c.monthly_budget_usd ?? 0)} onChange={(e) => setTg({ ...tg, budget: e.target.value })} /></Field>
@@ -128,15 +128,15 @@ export function ClientDetail() {
         </Card>
         <Card title="Google Ads accounts" actions={<Link className="font-medium text-brand-700 hover:underline" to="/accounts">Manage →</Link>}>
           {c.accounts?.length ? (
-            <ul className="-my-1 divide-y divide-slate-100">{c.accounts.map((a: any) => (
+            <ul className="-my-1 divide-y divide-rule">{c.accounts.map((a: any) => (
               <li key={a.id ?? a.customer_id} className="py-2.5 text-[13px]">
-                <div className="flex items-center justify-between gap-2"><span className="truncate font-medium text-slate-900">{a.descriptive_name || "Unnamed account"}</span><Badge tone="violet">{a.integration_mode}</Badge></div>
-                <div className="mt-0.5 flex justify-between gap-2 text-xs text-slate-500"><code className="font-mono">{a.customer_id}</code><span>Auto-tagging {a.auto_tagging_enabled === true ? "on" : a.auto_tagging_enabled === false ? "off" : "unknown"}</span></div>
+                <div className="flex items-center justify-between gap-2"><span className="truncate font-medium text-fg">{a.descriptive_name || "Unnamed account"}</span><Badge tone="violet">{a.integration_mode}</Badge></div>
+                <div className="mt-0.5 flex justify-between gap-2 text-xs text-muted"><code className="font-mono">{a.customer_id}</code><span>Auto-tagging {a.auto_tagging_enabled === true ? "on" : a.auto_tagging_enabled === false ? "off" : "unknown"}</span></div>
               </li>))}</ul>
           ) : <EmptyState message="No Google Ads account linked yet — link one on the Google Ads Accounts page." />}
         </Card>
         <Card title="Contacts">
-          <dl className="-my-1 divide-y divide-slate-100 text-[13px]">{([["Owner", c.owner_contact], ["Backup", c.backup_contact], ["Website / tag access", c.tag_access_contact]] as [string, string][]).map(([k, v]) => <div key={k} className="flex justify-between gap-4 py-2"><dt className="text-slate-500">{k}</dt><dd className="min-w-0 break-words text-right font-medium text-slate-800">{v || "—"}</dd></div>)}</dl>
+          <dl className="-my-1 divide-y divide-rule text-[13px]">{([["Owner", c.owner_contact], ["Backup", c.backup_contact], ["Website / tag access", c.tag_access_contact]] as [string, string][]).map(([k, v]) => <div key={k} className="flex justify-between gap-4 py-2"><dt className="text-muted">{k}</dt><dd className="min-w-0 break-words text-right font-medium text-fg">{v || "—"}</dd></div>)}</dl>
         </Card>
         </aside>
       </div>

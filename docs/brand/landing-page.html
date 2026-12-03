@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Countersign — Google Ads campaigns that go live only when signed</title>
+  <meta name="description" content="A Google Ads agent that researches, drafts and challenges every campaign, then waits for a human signature before anything reaches your account." />
+  <link rel="icon" href="favicon.svg" />
+  <link rel="stylesheet" href="assets/countersign.css" />
+  <style>
+    /* ─── nav ─── */
+    .lp-nav { position: sticky; top: 0; z-index: 20; background: color-mix(in oklch, var(--ink) 92%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--ink-line); }
+    .lp-nav-inner { display: flex; align-items: center; justify-content: space-between; gap: var(--s-6); height: 64px; }
+    .lp-nav nav { display: flex; gap: var(--s-1); }
+    .lp-nav nav a { color: var(--ink-muted); text-decoration: none; font-size: 14px; padding: 8px 12px; border-radius: var(--r-ctrl); }
+    .lp-nav nav a:hover { color: var(--ink-fg); background: var(--ink-2); }
+    .lp-nav .actions { display: flex; gap: var(--s-2); align-items: center; }
+
+    /* ─── hero ─── */
+    .hero { padding-block: clamp(64px, 9vw, 120px) clamp(64px, 8vw, 112px); }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: clamp(40px, 6vw, 80px); align-items: center; }
+    .hero .display { font-size: clamp(44px, 5.6vw, 80px); }
+    .hero .lead { margin-top: var(--s-6); }
+    .hero-cta { display: flex; flex-wrap: wrap; gap: var(--s-3); margin-top: var(--s-8); }
+    .hero-foot { margin-top: var(--s-6); font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted); }
+
+    /* product vignette — light sheet on ink */
+    .vignette { position: relative; }
+    .vignette-label { font-family: var(--font-mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-muted); margin-bottom: var(--s-3); }
+    .sheet { background: var(--surface); color: var(--fg); border-radius: var(--r-panel); box-shadow: var(--shadow-pop); overflow: hidden; font-size: 13px; }
+    .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s-3); padding: 18px 20px 14px; border-bottom: 1px solid var(--border); }
+    .sheet-head h3 { font-family: var(--font-display); font-size: 19px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+    .sheet-head .meta { margin-top: 4px; }
+    .sheet-body { padding: 16px 20px; display: grid; gap: 14px; }
+    .diff { border: 1px solid var(--border); border-radius: var(--r-ctrl); overflow: hidden; }
+    .diff-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 8px; padding: 8px 12px; font-family: var(--font-mono); font-size: 12px; border-top: 1px solid var(--border); align-items: center; }
+    .diff-row:first-child { border-top: 0; }
+    .diff-row .sign { color: var(--signed); font-weight: 500; }
+    .diff-row .mt { color: var(--muted); font-size: 11px; }
+    .finding { display: grid; gap: 4px; padding: 10px 12px; background: var(--hold-soft); border-radius: var(--r-ctrl); }
+    .finding b { font-weight: 600; font-size: 13px; }
+    .sheet-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); padding: 14px 20px; border-top: 1px solid var(--border); background: var(--bg); flex-wrap: wrap; }
+    .sheet-foot .who { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+
+    /* ─── gates ─── */
+    .sec-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-8); align-items: end; margin-bottom: var(--s-14); }
+    .sec-head .lead { justify-self: end; }
+    .gates { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); counter-reset: gate; border-top: 2px solid var(--fg); }
+    .gate { padding: var(--s-6) var(--s-6) 0 0; position: relative; }
+    .gate + .gate { padding-left: var(--s-6); border-left: 1px solid var(--border); }
+    .gate .n { font-family: var(--font-display); font-weight: 750; font-size: 56px; line-height: 1; letter-spacing: -0.04em; color: var(--fg); }
+    .gate .n small { font-family: var(--font-mono); font-size: 11px; font-weight: 400; letter-spacing: .06em; color: var(--muted); vertical-align: top; margin-left: 6px; }
+    .gate h3 { margin-top: var(--s-5); }
+    .gate p { margin-top: var(--s-2); color: var(--muted); font-size: 15px; }
+    .gate .stamp { margin-top: var(--s-5); }
+
+    /* ─── never list ─── */
+    .never { background: var(--surface); }
+    .never-grid { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: clamp(40px, 6vw, 96px); align-items: start; }
+    .never-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--fg); }
+    .never-list li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: var(--s-4); padding: var(--s-5) 0; border-bottom: 1px solid var(--border); }
+    .never-list .idx { font-family: var(--font-mono); font-size: 12px; color: var(--muted); padding-top: 4px; }
+    .never-list h3 { font-family: var(--font-body); font-size: 17px; font-weight: 600; letter-spacing: -0.005em; }
+    .never-list p { color: var(--muted); font-size: 15px; margin-top: 4px; }
+
+    /* ─── roles ─── */
+    .roles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface); }
+    .role { padding: var(--s-6); border-left: 1px solid var(--border); }
+    .role:first-child { border-left: 0; }
+    .role .eyebrow { display: block; margin-bottom: var(--s-4); }
+    .role h3 { font-size: 20px; }
+    .role p { margin-top: var(--s-2); color: var(--muted); font-size: 14px; }
+    .role ul { margin: var(--s-4) 0 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 13px; }
+    .role li { display: flex; gap: 8px; }
+    .role li::before { content: "—"; color: var(--muted); }
+
+    /* ─── monitoring ─── */
+    .mon-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: clamp(40px, 6vw, 88px); align-items: center; }
+    .mon-points { margin-top: var(--s-8); display: grid; gap: var(--s-5); }
+    .mon-points div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--border); }
+    .mon-points dt { font-family: var(--font-mono); font-size: 12px; color: var(--muted); padding-top: 2px; }
+    .mon-points dd { margin: 0; font-size: 15px; }
+    .chart { padding: var(--s-6); }
+    .chart-legend { display: flex; gap: var(--s-4); font-size: 12px; color: var(--muted); }
+    .chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .chart-legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+    .bars { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px; align-items: end; height: 200px; margin-top: var(--s-6); padding-bottom: 1px; border-bottom: 1px solid var(--fg); }
+    .bar { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; height: 100%; }
+    .bar i { display: block; border-radius: 3px 3px 0 0; }
+    .bar i + i { border-radius: 0; }
+    .bar .a { background: var(--series-1); }
+    .bar .b { background: var(--series-3); }
+    .bar.brake { position: relative; }
+    .bar.brake::after { content: ""; position: absolute; left: 50%; top: -14px; width: 8px; height: 8px; transform: translateX(-50%); background: var(--brake); border-radius: 2px; }
+    .axis { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px; margin-top: 8px; font-family: var(--font-mono); font-size: 11px; color: var(--muted); text-align: center; }
+
+    /* ─── cta ─── */
+    .cta { text-align: center; }
+    .cta .h1 { max-width: 16ch; margin-inline: auto; }
+    .cta .lead { margin: var(--s-5) auto var(--s-8); }
+    .cta-links { margin-top: var(--s-5); font-size: 14px; color: var(--ink-muted); }
+    .cta-links a { color: var(--ink-fg); text-underline-offset: 3px; }
+    .cta-links a:hover { text-decoration-thickness: 2px; }
+
+    .lp-foot { padding-block: var(--s-10); border-top: 1px solid var(--ink-line); }
+    .lp-foot .row-between { flex-wrap: wrap; font-size: 13px; }
+    .lp-foot a { color: var(--ink-muted); text-decoration: none; margin-left: var(--s-5); }
+    .lp-foot a:hover { color: var(--ink-fg); }
+
+    @media (max-width: 920px) {
+      .lp-nav nav { display: none; }
+      .hero-grid, .never-grid, .mon-grid, .sec-head { grid-template-columns: 1fr; }
+      .sec-head .lead { justify-self: start; }
+      .gates { grid-template-columns: 1fr 1fr; }
+      .gate:nth-child(3) { border-left: 0; padding-left: 0; }
+      .gate:nth-child(n+3) { margin-top: var(--s-8); border-top: 1px solid var(--border); }
+      .roles { grid-template-columns: 1fr 1fr; }
+      .role:nth-child(3) { border-left: 0; }
+      .role:nth-child(n+3) { border-top: 1px solid var(--border); }
+      .mon-points div { grid-template-columns: 1fr; gap: 4px; }
+    }
+    @media (max-width: 560px) {
+      .gates, .roles { grid-template-columns: 1fr; }
+      .gate + .gate { border-left: 0; padding-left: 0; margin-top: var(--s-8); border-top: 1px solid var(--border); }
+      .role { border-left: 0; } .role + .role { border-top: 1px solid var(--border); }
+      .lp-nav .actions .btn-ghost { display: none; }
+      .bars, .axis { gap: 6px; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="lp-nav on-ink" data-od-id="topnav">
+  <div class="container lp-nav-inner">
+    <a class="brand" href="landing-page.html" aria-label="Countersign home">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--ink-2)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-fg)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--accent)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      countersign
+    </a>
+    <nav aria-label="Primary">
+      <a href="#gates">Product</a>
+      <a href="#safety">Safety</a>
+      <a href="#pricing" data-od-id="nav-pricing">Pricing</a>
+    </nav>
+    <div class="actions">
+      <a class="btn btn-ghost btn-sm" href="#" data-od-id="nav-signin">Sign in</a>
+      <a class="btn btn-secondary btn-sm" href="#" data-od-id="nav-open-app">Create account</a>
+    </div>
+  </div>
+</header>
+
+<main id="content">
+
+  <!-- 1 · HERO -->
+  <section class="on-ink hero" data-od-id="hero">
+    <div class="container hero-grid">
+      <div>
+        <p class="eyebrow" style="margin-bottom: var(--s-5);">Google Ads agent · every change countersigned</p>
+        <h1 class="display" data-od-id="hero-headline">Search campaigns that go live <span class="mark-sign">only when signed.</span></h1>
+        <p class="lead">The agent researches your market, drafts the campaign and has a second AI challenge it. Then it waits for your signature before anything reaches your Google Ads account.</p>
+        <div class="hero-cta">
+          <a class="btn btn-sign btn-lg" href="#" data-od-id="hero-cta-start">Start free</a>
+          <a class="btn btn-secondary btn-lg" href="#gates" data-od-id="hero-cta-how">See how a change is signed</a>
+        </div>
+        <p class="hero-foot">Connect Google Ads, Analytics and Search Console when you're ready.</p>
+      </div>
+
+      <div class="vignette" data-od-id="hero-preview">
+        <p class="vignette-label">Product preview · approval request</p>
+        <article class="sheet" aria-label="Example approval request">
+          <div class="sheet-head">
+            <div>
+              <h3>Add 6 keywords to “Emergency plumbing”</h3>
+              <p class="meta">APR-0412 · Sample client · Search campaign</p>
+            </div>
+            <span class="stamp stamp-hold">Pending</span>
+          </div>
+          <div class="sheet-body">
+            <div>
+              <div class="row-between" style="margin-bottom: 8px;">
+                <span class="label">Exact payload</span>
+                <span class="stamp stamp-draft">Add_keywords</span>
+              </div>
+              <div class="diff">
+                <div class="diff-row"><span class="sign">+</span><span>[emergency plumber near me]</span><span class="mt">EXACT</span></div>
+                <div class="diff-row"><span class="sign">+</span><span>"24 hour plumber"</span><span class="mt">PHRASE</span></div>
+                <div class="diff-row"><span class="sign">+</span><span>"burst pipe repair"</span><span class="mt">PHRASE</span></div>
+                <div class="diff-row"><span class="mt">…</span><span class="mt">3 more terms</span><span></span></div>
+              </div>
+            </div>
+            <div class="finding">
+              <b>Challenger: overlap with an existing ad group</b>
+              <span class="evidence">keyword_discovery · seed “plumber”</span>
+            </div>
+            <div class="row-between" style="flex-wrap: wrap;">
+              <span class="evidence">website audit · 14 pages read</span>
+              <span class="stamp stamp-paused">Publishes paused</span>
+            </div>
+          </div>
+          <div class="sheet-foot">
+            <span class="who"><span class="avatar">CM</span>Requested by a campaign manager</span>
+            <button class="btn btn-secondary btn-sm" disabled aria-disabled="true">Awaiting your signature</button>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 · FOUR GATES -->
+  <section class="section" id="gates" data-od-id="gates">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <p class="eyebrow" style="margin-bottom: var(--s-4);">How a change goes live</p>
+          <h2 class="h2">Four gates. No shortcuts between them.</h2>
+        </div>
+        <p class="lead">Every campaign, edit and budget change goes through the same sequence. You can see which gate it's at and what it was based on.</p>
+      </div>
+      <ol class="gates" style="list-style: none; margin: 0; padding: 0;">
+        <li class="gate" data-od-id="gate-research">
+          <div class="n">01<small>Research</small></div>
+          <h3 class="h3">Research</h3>
+          <p>Website, competitors, keywords and conversion tracking are audited first, with every figure's source shown.</p>
+          <span class="stamp stamp-run">Running</span>
+        </li>
+        <li class="gate" data-od-id="gate-draft">
+          <div class="n">02<small>Draft</small></div>
+          <h3 class="h3">Draft &amp; challenge</h3>
+          <p>An AI drafts the campaign. An independent AI reviewer challenges it, and you compare the versions.</p>
+          <span class="stamp stamp-draft">Draft</span>
+        </li>
+        <li class="gate" data-od-id="gate-sign">
+          <div class="n">03<small>Sign</small></div>
+          <h3 class="h3">Countersign</h3>
+          <p>A second person approves the exact payload. Approving your own request is blocked.</p>
+          <span class="stamp stamp-hold">Pending approval</span>
+        </li>
+        <li class="gate" data-od-id="gate-publish">
+          <div class="n">04<small>Publish</small></div>
+          <h3 class="h3">Publish paused</h3>
+          <p>Campaigns are created paused, read back from Google Ads and verified before anyone turns them on.</p>
+          <span class="stamp stamp-paused">Paused</span>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- 3 · WHAT IT WILL NEVER DO -->
+  <section class="section never" id="safety" data-od-id="safety">
+    <div class="container never-grid">
+      <div>
+        <p class="eyebrow" style="margin-bottom: var(--s-4);">Safety, by construction</p>
+        <h2 class="h2">What it will never do.</h2>
+        <p class="lead" style="margin-top: var(--s-5);">These rules are built into the workflow, so a setting can't switch them off.</p>
+      </div>
+      <ul class="never-list">
+        <li data-od-id="rule-approval"><span class="idx">R-01</span><div><h3>Change your account without approval</h3><p>Nothing changes in Google Ads without a signed approval. The one exception is safe negative keywords after every check passes, and those also run in shadow mode first.</p></div></li>
+        <li data-od-id="rule-self"><span class="idx">R-02</span><div><h3>Let you sign your own request</h3><p>The person who asked for a change can't approve it. Someone else signs, and they see the exact payload.</p></div></li>
+        <li data-od-id="rule-paused"><span class="idx">R-03</span><div><h3>Publish a campaign live</h3><p>New campaigns are created paused. Each one is read back from Google Ads and verified before anyone turns it on.</p></div></li>
+        <li data-od-id="rule-brake"><span class="idx">R-04</span><div><h3>Hand the emergency brake to an AI</h3><p>The brake runs deterministic rules every hour, with no model involved. By default it freezes automation inside the app.</p></div></li>
+        <li data-od-id="rule-real"><span class="idx">R-05</span><div><h3>Show you made-up data</h3><p>There's no demo mode. If Google Ads, Places or PageSpeed isn't connected, the screen says so instead of filling the gap.</p></div></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 4 · ROLES -->
+  <section class="section" data-od-id="roles">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <p class="eyebrow" style="margin-bottom: var(--s-4);">Built for teams</p>
+          <h2 class="h2">Four roles. Clear lines between them.</h2>
+        </div>
+        <p class="lead">Invite teammates and give each person the role that matches the job. Every action lands in the activity log.</p>
+      </div>
+      <div class="roles">
+        <div class="role" data-od-id="role-analyst">
+          <span class="eyebrow">Read &amp; report</span>
+          <h3 class="h3">Analyst</h3>
+          <p>Follows audits, monitoring and weekly reports without touching campaigns.</p>
+          <ul><li>Research &amp; audits</li><li>Reports</li><li>Experiments</li></ul>
+        </div>
+        <div class="role" data-od-id="role-manager">
+          <span class="eyebrow">Draft &amp; request</span>
+          <h3 class="h3">Campaign Manager</h3>
+          <p>Onboards clients, works the plans and sends changes for approval.</p>
+          <ul><li>Campaign plans</li><li>Work queue</li><li>Approval requests</li></ul>
+        </div>
+        <div class="role" data-od-id="role-admin">
+          <span class="eyebrow">Sign &amp; manage</span>
+          <h3 class="h3">Admin</h3>
+          <p>Signs other people's requests and manages the team, billing and Google connections.</p>
+          <ul><li>Approvals</li><li>Users &amp; roles</li><li>Billing</li></ul>
+        </div>
+        <div class="role" data-od-id="role-super-admin">
+          <span class="eyebrow">Run the platform</span>
+          <h3 class="h3">Super Admin</h3>
+          <p>Oversees every workspace, plan, payment and AI model. Secrets are write-only.</p>
+          <ul><li>Platform admin</li><li>Integrations</li><li>Settings</li></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 · MONITORING -->
+  <section class="section" style="background: var(--surface); border-top: 1px solid var(--border);" data-od-id="monitoring">
+    <div class="container mon-grid">
+      <div>
+        <p class="eyebrow" style="margin-bottom: var(--s-4);">After it's live</p>
+        <h2 class="h2">Watched every day, reviewed every week.</h2>
+        <dl class="mon-points">
+          <div><dt>Daily</dt><dd>Monitoring across every connected account, including manager accounts.</dd></div>
+          <div><dt>Hourly</dt><dd>Emergency brake rules check spend and delivery. They're deterministic, with no AI.</dd></div>
+          <div><dt>Weekly</dt><dd>Reports, A/B experiments and optimization proposals. You decide on each one.</dd></div>
+          <div><dt>Always</dt><dd>A playbook that learns from the decisions your team has signed.</dd></div>
+        </dl>
+      </div>
+      <figure class="panel chart" style="margin: 0;" data-od-id="monitoring-chart">
+        <div class="row-between" style="flex-wrap: wrap;">
+          <div>
+            <p class="label">Weekly review · conversions by source</p>
+            <p class="meta">Illustrative · not customer data</p>
+          </div>
+          <div class="chart-legend">
+            <span><i style="background: var(--series-1);"></i>Search</span>
+            <span><i style="background: var(--series-3);"></i>Brand</span>
+          </div>
+        </div>
+        <div class="bars" role="img" aria-label="Illustrative stacked bar chart of eight weeks, with a brake event in week 5">
+          <div class="bar"><i class="b" style="height: 14%"></i><i class="a" style="height: 30%"></i></div>
+          <div class="bar"><i class="b" style="height: 16%"></i><i class="a" style="height: 36%"></i></div>
+          <div class="bar"><i class="b" style="height: 15%"></i><i class="a" style="height: 41%"></i></div>
+          <div class="bar"><i class="b" style="height: 18%"></i><i class="a" style="height: 47%"></i></div>
+          <div class="bar brake"><i class="b" style="height: 12%"></i><i class="a" style="height: 22%"></i></div>
+          <div class="bar"><i class="b" style="height: 17%"></i><i class="a" style="height: 44%"></i></div>
+          <div class="bar"><i class="b" style="height: 19%"></i><i class="a" style="height: 52%"></i></div>
+          <div class="bar"><i class="b" style="height: 21%"></i><i class="a" style="height: 58%"></i></div>
+        </div>
+        <div class="axis"><span>W1</span><span>W2</span><span>W3</span><span>W4</span><span>W5</span><span>W6</span><span>W7</span><span>W8</span></div>
+        <p class="meta" style="margin-top: var(--s-4); display: flex; gap: 8px; align-items: center;"><span class="stamp stamp-brake">Brake</span> W5: spend rule tripped and automation froze until a person reviewed it.</p>
+      </figure>
+    </div>
+  </section>
+
+  <!-- 6 · CTA -->
+  <section class="section on-ink cta" id="pricing" data-od-id="cta-strip">
+    <div class="container">
+      <h2 class="h1">Put a second signature on every change.</h2>
+      <p class="lead">Every plan includes the full safety workflow: approvals, paused-first publishing and read-back.</p>
+      <a class="btn btn-sign btn-lg" href="#" data-od-id="cta-start">Start free</a>
+      <p class="cta-links"><a href="#" data-od-id="cta-plans">See plans</a> · billed per workspace</p>
+    </div>
+  </section>
+</main>
+
+<footer class="on-ink lp-foot" data-od-id="footer">
+  <div class="container row-between">
+    <span class="muted">© 2026 Countersign · Nothing goes live unsigned.</span>
+    <span><a href="#gates">Product</a><a href="#safety">Safety</a><a href="#pricing">Pricing</a><a href="#">Sign in</a></span>
+  </div>
+</footer>
+
+</body>
+</html>

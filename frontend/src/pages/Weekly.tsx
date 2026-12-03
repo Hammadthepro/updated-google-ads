@@ -31,20 +31,20 @@ export default function Weekly() {
       {clientId && <ReportingPreferences clientId={clientId} />}
       {!r ? (list.isLoading || rep.isLoading ? <Spinner /> : <Notice>No report yet — generate one.</Notice>) : (
         <>
-          <div className="flex items-center gap-2 text-sm text-slate-500">Week {r.week_start} → {r.week_end} <DataSourceBadge source={r.source_type} /></div>
+          <div className="flex items-center gap-2 text-sm text-muted">Week {r.week_start} → {r.week_end} <DataSourceBadge source={r.source_type} /></div>
           <MetricStrip items={[
             { label: "Campaign targets (sum)", value: t.target, sub: t.client_target ? `Client target ${t.client_target}${t.client_gap !== null && t.client_gap !== undefined ? ` · ${t.client_gap < 0 ? Math.abs(t.client_gap) + " short" : "on target"}` : ""}` : "No client-level target set" },
             { label: "Actual conversions", value: t.conversions, emphasis: true },
-            { label: "Gap", value: <span className={t.gap < 0 ? "text-rose-600" : "text-emerald-600"}>{t.gap < 0 ? `${Math.abs(t.gap)} short` : `+${t.gap}`}</span>, emphasis: true },
+            { label: "Gap", value: <span className={t.gap < 0 ? "text-brake" : "text-signed"}>{t.gap < 0 ? `${Math.abs(t.gap)} short` : `+${t.gap}`}</span>, emphasis: true },
             { label: "Forms / calls", value: `${t.forms} / ${t.calls}` }, { label: "Spend", value: money(t.cost) }, { label: "Wasted spend (30d)", value: money(t.wasted_spend) },
           ]} />
           {s.weekly_intelligence && <WeeklyIntelligence w={s.weekly_intelligence} onChanged={() => qc.invalidateQueries({ queryKey: ["report", reportId] })} />}
-          <Card title="Summary (AI-written, figures from the app)"><p className="max-w-read whitespace-pre-wrap text-sm leading-6 text-slate-700">{r.ai_summary}</p></Card>
+          <Card title="Summary (AI-written, figures from the app)"><p className="max-w-read whitespace-pre-wrap text-sm leading-6 text-fg">{r.ai_summary}</p></Card>
           {(s.warnings ?? []).length > 0 && <Notice tone="amber"><b>Warnings:</b> {s.warnings.join(" · ")}</Notice>}
           {r.metrics.campaigns.map((c: any) => (
             <Card key={c.campaign_id} title={<span className="flex items-center gap-2">{c.name}</span>}
-              actions={<span className="text-sm">{c.actual} / {c.target} {c.gap !== null && <span className={c.gap < 0 ? "text-rose-600" : "text-emerald-600"}>({c.gap < 0 ? `${Math.abs(c.gap)} short` : "on target"})</span>}</span>}>
-              <div className="mb-3 flex flex-wrap items-center gap-4 text-sm text-slate-600">
+              actions={<span className="text-sm">{c.actual} / {c.target} {c.gap !== null && <span className={c.gap < 0 ? "text-brake" : "text-signed"}>({c.gap < 0 ? `${Math.abs(c.gap)} short` : "on target"})</span>}</span>}>
+              <div className="mb-3 flex flex-wrap items-center gap-4 text-sm text-muted">
                 <span>4-week trend: {c.trend.join(" → ")}</span><span>Forms {c.forms} · Calls {c.calls}</span><span>CPC {money(c.metrics.cpc)} · CPL {money(c.metrics.cpl)}</span>
               </div>
               <Table rows={c.diagnosis} columns={[{ key: "step", label: "#" }, { key: "question", label: "Diagnosis" },
@@ -63,10 +63,10 @@ export default function Weekly() {
             <Card title="Small changes & holds">
               <div className="text-sm"><b>Applied automatically:</b> {s.recommendations.small_changes_made.length || "none"}</div>
               <div className="mt-1 text-sm"><b>Shadow-mode proposals:</b> {s.recommendations.proposed_shadow.length}</div>
-              <ul className="mt-2 list-disc pl-5 text-xs text-slate-600">{s.recommendations.held.map((h: any) => <li key={h.title}><b>Held:</b> {h.title} — {h.reason}</li>)}</ul>
+              <ul className="mt-2 list-disc pl-5 text-xs text-muted">{s.recommendations.held.map((h: any) => <li key={h.title}><b>Held:</b> {h.title} — {h.reason}</li>)}</ul>
             </Card>
             <Card title="Approved & rejected this week">
-              <ul className="space-y-1 text-sm">{s.approved_changes.map((x: any) => <li key={x.at}>✓ {x.title}</li>)}{s.rejected_changes.map((x: any) => <li key={x.title}>✕ {x.title} — <span className="text-slate-500">{x.reason}</span></li>)}</ul>
+              <ul className="space-y-1 text-sm">{s.approved_changes.map((x: any) => <li key={x.at}>✓ {x.title}</li>)}{s.rejected_changes.map((x: any) => <li key={x.title}>✕ {x.title} — <span className="text-muted">{x.reason}</span></li>)}</ul>
             </Card>
             <Card title="Experiments"><Table rows={s.experiments} empty="None active." columns={[{ key: "name", label: "Experiment" }, { key: "status", label: "Status", render: (x) => <StatusBadge value={x.status} /> }]} /></Card>
           </div>

@@ -23,22 +23,22 @@ export function ResearchAccount({ businessId }: { businessId: string }) {
   return (
     <Card title="Keyword research account">
       {r.status === "resolved" ? (
-        <p className="text-sm text-slate-700">Keyword Planner research runs under <b>{r.account?.name || fmt(r.customer_id)}</b> ({fmt(r.customer_id)}), {SOURCE[r.source] ?? r.source}
+        <p className="text-sm text-fg">Keyword Planner research runs under <b>{r.account?.name || fmt(r.customer_id)}</b> ({fmt(r.customer_id)}), {SOURCE[r.source] ?? r.source}
           {r.login_customer_id ? <>, with manager {fmt(r.login_customer_id)} as login customer</> : null}. <Badge tone="green">Automatic</Badge></p>
       ) : <Notice tone={r.status === "ambiguous" ? "amber" : "blue"}>{r.message}</Notice>}
       {canSet && r.status === "ambiguous" && r.candidates?.length > 0 && (
         <div className="mt-3 max-w-md"><Select aria-label="Research account" value="" onChange={(e) => e.target.value && save.mutate({ customer_id: e.target.value })}
           options={[{ value: "", label: "Choose the account…" }, ...r.candidates.map((c: any) => ({ value: c.customer_id, label: `${c.name || "Account"} (${fmt(c.customer_id)})` }))]} /></div>)}
       {canSet && r.status !== "ambiguous" && (
-        <details className="mt-3 text-sm"><summary className="cursor-pointer text-slate-600">Use a different account for this business</summary>
+        <details className="mt-3 text-sm"><summary className="cursor-pointer text-muted">Use a different account for this business</summary>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Input aria-label="Google Ads customer ID" placeholder="123-456-7890" value={manual} onChange={(e) => setManual(e.target.value)} className="w-44" />
-            <label className="flex items-center gap-1 text-xs text-slate-600"><input type="checkbox" checked={override} onChange={(e) => setOverride(e.target.checked)} />
+            <label className="flex items-center gap-1 text-xs text-muted"><input type="checkbox" checked={override} onChange={(e) => setOverride(e.target.checked)} />
               Confirm: use it even though it is not linked to this client</label>
             <Button size="sm" disabled={!manual || save.isPending} onClick={() => save.mutate({ customer_id: manual, confirm_override: override })}>Save</Button>
           </div></details>)}
       <div className="mt-2"><ErrorBox error={save.error} /></div>
-      <p className="mt-2 text-xs text-slate-500">Choosing an account does not grant Keyword Planner access; that depends on the Google Ads API access level. Without it, research uses DataForSEO and says so.</p>
+      <p className="mt-2 text-xs text-muted">Choosing an account does not grant Keyword Planner access; that depends on the Google Ads API access level. Without it, research uses DataForSEO and says so.</p>
     </Card>
   );
 }

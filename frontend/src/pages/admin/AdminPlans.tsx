@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { cents } from "../../components/saas/PlanCards";
-import { Badge, Button, Card, ErrorBox, Field, Input, Select, Skeleton, Table, Textarea } from "../../components/ui";
+import { Button, Card, ErrorBox, Field, Input, Select, Skeleton, Stamp, Table, Textarea } from "../../components/ui";
 import { numOrNull, useAdminAction } from "./useAdminAction";
 
 const FEATURES = ["basic_reporting", "advanced_reporting", "advanced_monitoring", "optimization", "priority_processing"];
@@ -55,24 +55,24 @@ function PlanEditor({ plan, models, onDone }: { plan: any | null; models: any[];
       </div>
       <div className="mt-4 flex flex-wrap gap-4 text-[13px]">
         {(["is_active", "is_public", "is_free"] as const).map((k) => (
-          <label key={k} className="flex items-center gap-1.5"><input type="checkbox" checked={f[k]} onChange={(e) => set(k, e.target.checked)} />{{ is_active: "Active", is_public: "On the pricing page", is_free: "Free plan (new workspaces start here)" }[k]}</label>))}
+          <label key={k} className="flex items-center gap-1.5"><input type="checkbox" className="accent-ink" checked={f[k]} onChange={(e) => set(k, e.target.checked)} />{{ is_active: "Active", is_public: "On the pricing page", is_free: "Free plan (new workspaces start here)" }[k]}</label>))}
       </div>
-      <h4 className="mt-5 text-xs font-medium text-slate-700">Limits per period (blank = unlimited)</h4>
+      <h4 className="mt-5 eyebrow">Limits per period (blank = unlimited)</h4>
       <div className="mt-1 grid gap-3 md:grid-cols-4">{LIMITS.map(([k, label]) => (
         <Field key={k} label={label}><Input type="number" min={0} value={f.limits[k]} onChange={(e) => set("limits", { ...f.limits, [k]: e.target.value })} /></Field>))}</div>
-      <h4 className="mt-5 text-xs font-medium text-slate-700">Features</h4>
+      <h4 className="mt-5 eyebrow">Features</h4>
       <div className="mt-1 flex flex-wrap gap-4 text-[13px]">{FEATURES.map((k) => (
-        <label key={k} className="flex items-center gap-1.5"><input type="checkbox" checked={f.features[k]} onChange={(e) => set("features", { ...f.features, [k]: e.target.checked })} />{k.replace(/_/g, " ")}</label>))}</div>
-      <h4 className="mt-5 text-xs font-medium text-slate-700">AI models on this plan (per-model limits optional)</h4>
+        <label key={k} className="flex items-center gap-1.5"><input type="checkbox" className="accent-ink" checked={f.features[k]} onChange={(e) => set("features", { ...f.features, [k]: e.target.checked })} />{k.replace(/_/g, " ")}</label>))}</div>
+      <h4 className="mt-5 eyebrow">AI models on this plan (per-model limits optional)</h4>
       <ul className="mt-1 space-y-1.5">{models.filter((m) => !m.is_challenger).map((m) => {
         const on = m.id in f.access;
         return (
           <li key={m.id} className="flex flex-wrap items-center gap-3 text-[13px]">
-            <label className="flex w-64 items-center gap-1.5"><input type="checkbox" checked={on} onChange={(e) => {
+            <label className="flex w-64 items-center gap-1.5"><input type="checkbox" className="accent-ink" checked={on} onChange={(e) => {
               const next = { ...f.access };
               if (e.target.checked) next[m.id] = { campaign_limit: "", token_limit: "" }; else delete next[m.id];
               set("access", next);
-            }} />{m.display_name} <Badge>{m.category}</Badge></label>
+            }} />{m.display_name} <Stamp kind="paused">{m.category}</Stamp></label>
             {on && <><Input aria-label="Campaign limit" placeholder="Campaign limit" type="number" min={0} value={f.access[m.id].campaign_limit}
               onChange={(e) => set("access", { ...f.access, [m.id]: { ...f.access[m.id], campaign_limit: e.target.value } })} />
               <Input aria-label="Token limit" placeholder="Token limit" type="number" min={0} value={f.access[m.id].token_limit}
@@ -90,11 +90,11 @@ function CreditPacks() {
   const a = useAdminAction();
   const [n, setN] = useState({ code: "", name: "", metric: "campaigns", amount: "", price: "", creem_product_id: "" });
   return (
-    <Card title="Extra usage packs" flush>
+    <Card title="Extra usage packs">
       <Table rows={q.data?.credit_packs ?? []} columns={[{ key: "name", label: "Pack" }, { key: "metric", label: "Adds" }, { key: "amount", label: "Amount" },
         { key: "price", label: "Price", render: (r) => cents(r.price_cents, r.currency) }, { key: "creem_product_id", label: "Creem product" },
         { key: "is_active", label: "", render: (r) => <Button size="sm" variant="ghost" onClick={() => a.run(r.id, () => api.patch(`/admin/credit-packs/${r.id}`, { is_active: !r.is_active }))}>{r.is_active ? "Disable" : "Enable"}</Button> }]} />
-      <div className="flex flex-wrap items-end gap-2 border-t border-slate-100 p-4">
+      <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-rule pt-4">
         <Input placeholder="code" value={n.code} onChange={(e) => setN({ ...n, code: e.target.value })} />
         <Input placeholder="Name" value={n.name} onChange={(e) => setN({ ...n, name: e.target.value })} />
         <Select value={n.metric} onChange={(e) => setN({ ...n, metric: e.target.value })} options={["campaigns", "ai_runs", "tokens"].map((m) => ({ value: m, label: m }))} />
@@ -104,7 +104,7 @@ function CreditPacks() {
         <Button disabled={!!a.busy} onClick={() => a.run("new", () => api.post("/admin/credit-packs", { code: n.code, name: n.name, metric: n.metric, amount: Number(n.amount),
           price_cents: Math.round(Number(n.price) * 100), creem_product_id: n.creem_product_id }))}>Add pack</Button>
       </div>
-      {a.error ? <div className="p-4"><ErrorBox error={a.error} /></div> : null}
+      {a.error ? <div className="mt-3"><ErrorBox error={a.error} /></div> : null}
     </Card>
   );
 }
@@ -118,13 +118,13 @@ export function AdminPlans() {
   return (
     <div className="space-y-4">
       {editing !== undefined && <PlanEditor key={editing?.id ?? "new"} plan={editing} models={ai.data?.models ?? []} onDone={() => setEditing(undefined)} />}
-      <Card title="Plans" flush actions={<Button size="sm" onClick={() => setEditing(null)}>New plan</Button>}>
+      <Card title="Plans" actions={<Button size="sm" variant="primary" onClick={() => setEditing(null)}>New plan</Button>}>
         <Table onRowClick={(r) => setEditing(r)} rows={plans.data.plans} columns={[
           { key: "name", label: "Plan" }, { key: "monthly", label: "Monthly", render: (r) => r.is_free ? "Free" : cents(r.price_monthly_cents, r.currency) },
           { key: "yearly", label: "Yearly", render: (r) => r.is_free ? "—" : cents(r.price_yearly_cents, r.currency) },
           { key: "campaigns", label: "Campaigns", render: (r) => r.limits.campaigns ?? "∞" }, { key: "models", label: "Models", render: (r) => r.model_access.length },
           { key: "buyable", label: "Purchasable", render: (r) => r.is_free ? "—" : `${r.purchasable.month ? "M" : "–"}/${r.purchasable.year ? "Y" : "–"}` },
-          { key: "state", label: "", render: (r) => <>{!r.is_active && <Badge tone="red">inactive</Badge>}{!r.is_public && <Badge>hidden</Badge>}</> }]} />
+          { key: "state", label: "", render: (r) => <>{!r.is_active && <Stamp kind="paused">inactive</Stamp>}{!r.is_public && <Stamp kind="draft">hidden</Stamp>}</> }]} />
       </Card>
       <CreditPacks />
     </div>

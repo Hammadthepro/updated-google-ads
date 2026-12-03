@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Social kit · Countersign</title>
+<link rel="icon" href="favicon.svg" />
+<link rel="stylesheet" href="assets/countersign.css" />
+<style>
+  :root { --k: 1; }
+  @media (max-width: 1100px) { :root { --k: .8; } }
+  @media (max-width: 720px)  { :root { --k: .55; } }
+
+  .kit-head { padding-block: 64px 40px; }
+  .kit-head .h1 { margin-top: 12px; }
+  .kit-head .lead { margin-top: 16px; }
+
+  .rules { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .rules > div { padding: 20px 22px; border-left: 1px solid var(--border); }
+  .rules > div:first-child { border-left: 0; }
+  .rules h3 { font-family: var(--font-body); font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+  .rules p { font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .rules .row { margin-top: 12px; gap: 10px; font-size: 13px; }
+  @media (max-width: 920px) { .rules { grid-template-columns: 1fr 1fr; } .rules > div:nth-child(3) { border-left: 0; } .rules > div:nth-child(n+3) { border-top: 1px solid var(--border); } }
+  @media (max-width: 560px) { .rules { grid-template-columns: 1fr; } .rules > div { border-left: 0 !important; border-top: 1px solid var(--border); } .rules > div:first-child { border-top: 0; } }
+
+  .group { padding-block: 48px; border-top: 1px solid var(--border); }
+  .group > header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 28px; flex-wrap: wrap; }
+  .gallery { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+
+  /* scaled frame mechanics */
+  figure.tpl { margin: 0; display: flex; flex-direction: column; gap: 12px; }
+  .fw { width: calc(var(--w) * var(--s) * var(--k) * 1px); height: calc(var(--h) * var(--s) * var(--k) * 1px); overflow: hidden; border-radius: 10px; border: 1px solid var(--border); position: relative; }
+  .frame { width: calc(var(--w) * 1px); height: calc(var(--h) * 1px); transform: scale(calc(var(--s) * var(--k))); transform-origin: 0 0; position: relative; overflow: hidden; --safe: 64px; }
+  .frame::after { content: ""; position: absolute; inset: var(--safe); border: 3px dashed var(--brake); border-radius: 6px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  body.guides .frame::after { opacity: .85; }
+  figcaption { display: flex; flex-direction: column; gap: 2px; max-width: calc(var(--w) * var(--s) * var(--k) * 1px); min-width: 200px; }
+  figcaption b { font-size: 14px; font-weight: 600; }
+  figcaption .meta { font-size: 11.5px; }
+  figcaption p { font-size: 13px; color: var(--muted); }
+
+  /* frame surfaces */
+  .f-ink { background: var(--ink); color: var(--ink-fg); }
+  .f-paper { background: var(--bg); color: var(--fg); }
+  .f-lime { background: var(--accent); color: var(--ink); }
+  .f-pad { padding: 96px; display: flex; flex-direction: column; height: 100%; }
+  .bd { font-family: var(--font-display); font-weight: 750; letter-spacing: -0.035em; line-height: .98; }
+
+  .lockup { display: inline-flex; align-items: center; gap: .32em; font-family: var(--font-display); font-weight: 720; letter-spacing: -0.03em; line-height: 1; }
+  .lockup svg { width: 1.3em; height: 1.3em; flex: none; }
+  .foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; font-size: 30px; }
+  .foot .handle { font-family: var(--font-mono); font-size: 24px; opacity: .72; }
+
+  .bigstamp { display: inline-flex; align-items: center; gap: 14px; height: 52px; padding: 0 20px; border-radius: 8px; font-family: var(--font-mono); font-size: 24px; font-weight: 500; letter-spacing: .05em; text-transform: uppercase; }
+  .bigstamp::before { content: ""; width: 14px; height: 14px; border-radius: 2px; background: currentColor; }
+  .bs-outline { border: 2px solid currentColor; }
+  .bs-ink { background: var(--ink); color: var(--ink-fg); }
+  .bs-ink::before { background: var(--accent); }
+
+  /* avatar */
+  .av { display: grid; place-items: center; height: 100%; }
+  .av svg { width: 240px; height: 240px; }
+
+  /* story steps */
+  .steps { display: flex; flex-direction: column; gap: 0; margin-top: 56px; }
+  .step { display: grid; grid-template-columns: 120px 1fr; gap: 32px; padding: 28px 0; border-top: 2px solid var(--ink-line); align-items: start; }
+  .step .n { font-family: var(--font-mono); font-size: 34px; color: var(--ink-muted); padding-top: 10px; }
+  .step h3 { font-family: var(--font-display); font-weight: 720; font-size: 60px; letter-spacing: -0.03em; line-height: 1; }
+  .step p { font-size: 28px; line-height: 1.4; color: var(--ink-muted); margin-top: 12px; max-width: 26ch; }
+  .step.is-sign h3 { color: var(--accent); }
+
+  .bullets { list-style: none; padding: 0; margin: 44px 0 0; display: flex; flex-direction: column; }
+  .bullets li { display: grid; grid-template-columns: 64px 1fr; gap: 20px; padding: 24px 0; border-top: 2px solid var(--border); font-size: 30px; line-height: 1.35; }
+  .bullets li span { font-family: var(--font-mono); font-size: 26px; color: var(--muted); padding-top: 5px; }
+  .bullets b { font-weight: 600; }
+</style>
+</head>
+<body>
+<header class="docnav" data-od-id="docnav">
+  <div class="container docnav-inner">
+    <a class="brand" href="index.html" aria-label="Countersign home">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--ink)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-fg)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--accent)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      countersign
+    </a>
+    <nav aria-label="Kit">
+      <a href="index.html">Overview</a>
+      <a href="brand-guidelines.html">Brand</a>
+      <a href="design-system.html">Design system</a>
+      <a href="social-kit.html" aria-current="page">Social kit</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="container kit-head" data-od-id="social-intro">
+    <p class="eyebrow">Social kit · v1.0</p>
+    <h1 class="h1">Templates that sound like <span class="mark-sign">the rulebook</span>.</h1>
+    <p class="lead">Every post states one rule, one step or one change. They're typographic, built on ink and paper, and lime is reserved for the thing that got signed.</p>
+  </section>
+
+  <section class="container" data-od-id="usage-rules" style="padding-bottom: 48px;">
+    <div class="panel rules">
+      <div>
+        <h3>Safe zones</h3>
+        <p>Keep type and the lockup 64px inside every edge, and 250px from the top and bottom on stories (that's where the platform UI sits).</p>
+        <div class="row"><button class="switch" role="switch" aria-checked="false" id="guides" aria-labelledby="guides-l"></button><span id="guides-l">Show safe-area guides</span></div>
+      </div>
+      <div>
+        <h3>Type minimums</h3>
+        <p>Headlines use Bricolage at 72px or larger on 1080 frames. Body copy is Plex Sans at 28px or larger. Mono labels are 22px or larger. Nothing smaller survives a feed thumbnail.</p>
+      </div>
+      <div>
+        <h3>Lime budget</h3>
+        <p>Use lime at most twice per frame, as a background, the highlighter or the logo tick. Lime always takes ink text, never white.</p>
+      </div>
+      <div>
+        <h3>Exporting</h3>
+        <p>The frames are HTML at true pixel size. Remove the scale and capture each frame at 1× (2× for retina). Replace the <span class="mono">@countersign</span> handle and <span class="mono">[date]</span> before posting.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Profile ─────────────────────────────────────────── -->
+  <section class="container group" data-od-id="group-profile">
+    <header><h2 class="h3">Profile &amp; banners</h2><span class="meta">Avatar · banner · link preview</span></header>
+    <div class="gallery">
+      <figure class="tpl" style="--w:400; --h:400; --s:.5" data-od-id="tpl-avatar-ink">
+        <div class="fw"><div class="frame f-ink" style="--safe:40px">
+          <div class="av"><svg viewBox="0 0 64 64" aria-label="Countersign mark"><rect width="64" height="64" rx="16" fill="var(--accent)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--ink)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </div></div>
+        <figcaption><b>Avatar — ink</b><span class="meta">400 × 400 · circle-safe</span><p>Default for every platform.</p></figcaption>
+      </figure>
+
+      <figure class="tpl" style="--w:400; --h:400; --s:.5" data-od-id="tpl-avatar-paper">
+        <div class="fw"><div class="frame f-paper" style="--safe:40px">
+          <div class="av"><svg viewBox="0 0 64 64" aria-label="Countersign mark"><rect width="64" height="64" rx="16" fill="var(--ink)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-fg)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--accent)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </div></div>
+        <figcaption><b>Avatar — paper</b><span class="meta">400 × 400 · circle-safe</span><p>For dark-mode platforms where ink gets lost.</p></figcaption>
+      </figure>
+
+      <figure class="tpl" style="--w:1500; --h:500; --s:.46" data-od-id="tpl-banner">
+        <div class="fw"><div class="frame f-ink">
+          <div style="position:absolute; inset:0; padding: 88px 96px; display:flex; flex-direction:column; justify-content:space-between;">
+            <span class="lockup" style="font-size:44px">
+              <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--accent)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--ink)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              countersign
+            </span>
+            <p class="bd" style="font-size:96px; max-width: 11ch;">Nothing goes live <span class="mark-sign">unsigned.</span></p>
+          </div>
+          <svg viewBox="0 0 64 64" aria-hidden="true" style="position:absolute; right:-150px; top:-60px; width:620px; height:620px;">
+            <rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-2)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--ink-3)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div></div>
+        <figcaption><b>Banner — LinkedIn / X</b><span class="meta">1500 × 500 · avatar overlaps bottom-left on X</span><p>The oversized mark bleeds off the right edge on purpose. Keep it tonal, not lime.</p></figcaption>
+      </figure>
+
+      <figure class="tpl" style="--w:1200; --h:630; --s:.5" data-od-id="tpl-og">
+        <div class="fw"><div class="frame f-paper">
+          <div class="f-pad" style="padding: 80px 88px;">
+            <span class="bigstamp bs-outline" style="align-self:flex-start; color: var(--fg);">Google Ads agent</span>
+            <p class="bd" style="font-size:84px; margin-top: 44px; max-width: 13ch;">Every change, <span class="mark-sign">countersigned.</span></p>
+            <div class="foot" style="font-size:32px;">
+              <span class="lockup"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--ink)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-fg)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--accent)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>countersign</span>
+              <span class="handle" style="color: var(--muted); opacity:1;">Research · Draft · Sign · Publish paused</span>
+            </div>
+          </div>
+        </div></div>
+        <figcaption><b>Link preview (OG)</b><span class="meta">1200 × 630 · og:image</span><p>The default share image for the landing and pricing pages.</p></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ── Rule series ────────────────────────────────────── -->
+  <section class="container group" data-od-id="group-rules">
+    <header><h2 class="h3">The Rules — square series</h2><span class="meta">1080 × 1080 · rotate ink → paper → lime</span></header>
+    <div class="gallery">
+      <figure class="tpl" style="--w:1080; --h:1080; --s:.34" data-od-id="tpl-rule-01">
+        <div class="fw"><div class="frame f-ink"><div class="f-pad">
+          <span class="bigstamp bs-outline" style="align-self:flex-start; color: var(--ink-muted);">Rule</span>
+          <p class="bd" style="font-size:300px; margin-top: 24px; color: var(--accent);">01</p>
+          <p class="bd" style="font-size:96px; margin-top: 28px; max-width: 12ch;">Nothing changes without a signature.</p>
+          <div class="foot"><span class="lockup"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--ink-3)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-fg)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--ink-fg)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>countersign</span><span class="handle">@countersign</span></div>
+        </div></div></div>
+        <figcaption><b>Rule 01 · ink</b><span class="meta">1080 × 1080</span><p>The lime number is one use, and the tile turns tonal to stay inside the budget.</p></figcaption>
+      </figure>
+
+      <figure class="tpl" style="--w:1080; --h:1080; --s:.34" data-od-id="tpl-rule-02">
+        <div class="fw"><div class="frame f-paper"><div class="f-pad">
+          <span class="bigstamp bs-outline" style="align-self:flex-start; color: var(--muted);">Rule</span>
+          <p class="bd" style="font-size:300px; margin-top: 24px;">02</p>
+          <p class="bd" style="font-size:96px; margin-top: 28px; max-width: 12ch;">You can't sign your own <span class="mark-sign">request.</span></p>
+          <div class="foot"><span class="lockup"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--ink)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-fg)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--accent)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>countersign</span><span class="handle">@countersign</span></div>
+        </div></div></div>
+        <figcaption><b>Rule 02 · paper</b><span class="meta">1080 × 1080</span><p>The highlighter is on the last word only, and the logo tick is the second lime use.</p></figcaption>
+      </figure>
+
+      <figure class="tpl" style="--w:1080; --h:1080; --s:.34" data-od-id="tpl-rule-03">
+        <div class="fw"><div class="frame f-lime"><div class="f-pad">
+          <span class="bigstamp bs-outline" style="align-self:flex-start;">Rule</span>
+          <p class="bd" style="font-size:300px; margin-top: 24px;">03</p>
+          <p class="bd" style="font-size:96px; margin-top: 28px; max-width: 12ch;">Everything publishes paused.</p>
+          <div class="foot"><span class="lockup"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--ink)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-fg)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--ink-fg)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>countersign</span><span class="handle">@countersign</span></div>
+        </div></div></div>
+        <figcaption><b>Rule 03 · lime</b><span class="meta">1080 × 1080</span><p>The lime background is the whole budget. Everything on top is ink, including the tick.</p></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ── Story + announcement ───────────────────────────── -->
+  <section class="container group" data-od-id="group-story">
+    <header><h2 class="h3">Story &amp; announcement</h2><span class="meta">Explainers and changelog</span></header>
+    <div class="gallery">
+      <figure class="tpl" style="--w:1080; --h:1920; --s:.3" data-od-id="tpl-story">
+        <div class="fw"><div class="frame f-ink" style="--safe: 250px 64px"><div class="f-pad" style="padding: 250px 96px 200px;">
+          <span class="bigstamp bs-outline" style="align-self:flex-start; color: var(--ink-muted);">How a change goes live</span>
+          <p class="bd" style="font-size:96px; margin-top: 32px; max-width: 9ch;">Five gates. No shortcuts.</p>
+          <div class="steps">
+            <div class="step"><span class="n">01</span><div><h3>Research</h3><p>Site, competitors, keywords and tracking are audited, and every figure has a source.</p></div></div>
+            <div class="step"><span class="n">02</span><div><h3>Draft</h3><p>The AI builds the campaign from that evidence.</p></div></div>
+            <div class="step"><span class="n">03</span><div><h3>Challenge</h3><p>An independent AI reviewer attacks the draft.</p></div></div>
+            <div class="step is-sign"><span class="n">04</span><div><h3>Countersign</h3><p>A human approves the exact payload, and never their own.</p></div></div>
+            <div class="step"><span class="n">05</span><div><h3>Publish paused</h3><p>The change is created paused, then read back and verified.</p></div></div>
+          </div>
+          <div class="foot"><span class="lockup"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--ink-3)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-fg)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--ink-fg)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>countersign</span><span class="handle">@countersign</span></div>
+        </div></div></div>
+        <figcaption><b>Story — the five gates</b><span class="meta">1080 × 1920 · 250px top/bottom safe</span><p>Only the Countersign step goes lime.</p></figcaption>
+      </figure>
+
+      <figure class="tpl" style="--w:1200; --h:1200; --s:.4" data-od-id="tpl-announce">
+        <div class="fw"><div class="frame f-paper"><div class="f-pad">
+          <div class="row-between"><span class="bigstamp bs-ink">What's new</span><span class="mono" style="font-size:26px; color: var(--muted);">[date]</span></div>
+          <p class="bd" style="font-size:96px; margin-top: 48px; max-width: 12ch;">Watch the research <span class="mark-sign">happen.</span></p>
+          <ul class="bullets">
+            <li><span>01</span><div><b>Live research workspace.</b> A 3D scene of the site, local market and competitors, drawn only from recorded events.</div></li>
+            <li><span>02</span><div><b>"What was found" digest.</b> Every finding carries a "Based on" line, and anything that couldn't be verified says so.</div></li>
+            <li><span>03</span><div><b>Emergency brake.</b> Deterministic hourly rules with no AI, and it freezes automation first.</div></li>
+          </ul>
+          <div class="foot"><span class="lockup"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--ink)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink-fg)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--ink-fg)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>countersign</span><span class="handle" style="color: var(--muted); opacity: 1;">@countersign</span></div>
+        </div></div></div>
+        <figcaption><b>Changelog announcement</b><span class="meta">1200 × 1200 · LinkedIn / X</span><p>One headline and three shipped changes. Replace <span class="mono">[date]</span> with the release date.</p></figcaption>
+      </figure>
+    </div>
+  </section>
+</main>
+
+<footer class="pagefoot">
+  <div class="container row-between" style="flex-wrap: wrap;">
+    <span>Countersign social kit · v1.0</span>
+    <span class="meta">@countersign is a placeholder handle; swap it for the real one before publishing.</span>
+  </div>
+</footer>
+
+<script>
+  const sw = document.getElementById('guides');
+  const KEY = 'cs-social-guides';
+  const set = (on) => { sw.setAttribute('aria-checked', on); document.body.classList.toggle('guides', on); localStorage.setItem(KEY, on ? '1' : '0'); };
+  sw.addEventListener('click', () => set(sw.getAttribute('aria-checked') !== 'true'));
+  set(localStorage.getItem(KEY) === '1');
+</script>
+</body>
+</html>

@@ -20,28 +20,28 @@ export default function Accounts() {
           <div className="space-y-4">
             <div className="flex justify-end"><DataSourceBadge source={structure.data?.source} /></div>
             {(structure.data?.campaigns ?? []).map((c: any) => (
-              <details key={c.id} className="rounded-lg border border-slate-200">
+              <details key={c.id} className="rounded-lg border border-rule">
                 <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-4 py-2.5 text-sm">
                   <span className="font-medium">{c.name}</span><StatusBadge value={c.status} /><Badge>{c.campaign_type}</Badge>
                   {c.read_only && <Badge tone="amber">read-only in V1</Badge>}
-                  <span className="text-xs text-slate-500">${c.daily_budget.toFixed(2)}/day · {c.bidding_strategy}</span>
+                  <span className="text-xs text-muted">${c.daily_budget.toFixed(2)}/day · {c.bidding_strategy}</span>
                 </summary>
-                <div className="space-y-3 border-t border-slate-100 p-4">
-                  {c.ad_groups.length === 0 && <div className="text-sm text-slate-500">No ad groups (or not readable for this campaign type).</div>}
+                <div className="space-y-3 border-t border-rule p-4">
+                  {c.ad_groups.length === 0 && <div className="text-sm text-muted">No ad groups (or not readable for this campaign type).</div>}
                   {c.ad_groups.map((g: any) => (
-                    <div key={g.id} className="rounded-md bg-slate-50 p-3">
+                    <div key={g.id} className="rounded-md bg-subtle p-3">
                       <div className="mb-2 flex items-center gap-2 text-sm font-medium">{g.name} <StatusBadge value={g.status} /></div>
                       <div className="mb-2 flex flex-wrap gap-1">{g.keywords.map((k: any) => <Badge key={k.id} tone={k.match_type === "EXACT" ? "blue" : "slate"}>{k.match_type === "EXACT" ? `[${k.text}]` : `"${k.text}"`}</Badge>)}</div>
                       {g.ads.map((a: any) => (
-                        <div key={a.id} className="mb-1 rounded border border-slate-200 bg-white p-2 text-xs">
-                          <div className="flex items-center gap-2"><StatusBadge value={a.status} /><span className="text-slate-500">{a.final_url}</span></div>
+                        <div key={a.id} className="mb-1 rounded border border-rule bg-sheet p-2 text-xs">
+                          <div className="flex items-center gap-2"><StatusBadge value={a.status} /><span className="text-muted">{a.final_url}</span></div>
                           <div className="mt-1 text-brand-700">{a.headlines.slice(0, 3).join(" | ")}</div>
-                          <div className="text-slate-600">{a.descriptions[0]}</div>
+                          <div className="text-muted">{a.descriptions[0]}</div>
                         </div>
                       ))}
                     </div>
                   ))}
-                  {c.negatives.length > 0 && <div className="text-xs text-slate-500">Negatives: {c.negatives.map((n: any) => n.text).join(", ")}</div>}
+                  {c.negatives.length > 0 && <div className="text-xs text-muted">Negatives: {c.negatives.map((n: any) => n.text).join(", ")}</div>}
                 </div>
               </details>
             ))}

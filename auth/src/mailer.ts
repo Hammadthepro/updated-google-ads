@@ -10,24 +10,31 @@ const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<":
 /** One layout for every email: a heading, a sentence, a button and the plain link. */
 export function render(opts: { heading: string; body: string; action: string; url: string; footer: string }): Pick<Mail, "text" | "html"> {
   const text = `${opts.heading}\n\n${opts.body}\n\n${opts.action}: ${opts.url}\n\n${opts.footer}\n`;
-  const html = `<!doctype html><html><body style="font-family:Arial,sans-serif;background:#f6f7f9;padding:24px">
-<div style="max-width:520px;margin:auto;background:#fff;border-radius:8px;padding:28px;color:#0f172a">
-<h1 style="font-size:20px;margin:0 0 12px">${escape(opts.heading)}</h1>
-<p style="font-size:14px;line-height:1.5">${escape(opts.body)}</p>
-<p><a href="${escape(opts.url)}" style="display:inline-block;background:#0f172a;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-size:14px">${escape(opts.action)}</a></p>
-<p style="font-size:12px;color:#64748b;word-break:break-all">${escape(opts.url)}</p>
-<p style="font-size:12px;color:#64748b">${escape(opts.footer)}</p></div></body></html>`;
+  // Countersign email: docket paper, a sheet, notary-ink text and an ink primary button (docs/brand). Web fonts are not
+  // reliable in mail clients, so the brand faces fall back to system sans / mono.
+  const html = `<!doctype html><html><body style="margin:0;font-family:'IBM Plex Sans',Arial,sans-serif;background:#f5f7f9;padding:32px 16px;color:#131b28">
+<div style="max-width:520px;margin:auto">
+<p style="margin:0 0 16px;font-family:'Bricolage Grotesque',Arial,sans-serif;font-weight:700;font-size:20px;letter-spacing:-0.03em;color:#0e1624">
+<span style="display:inline-block;width:22px;height:22px;border-radius:6px;background:#0e1624;vertical-align:-4px;margin-right:8px"></span>countersign</p>
+<div style="background:#fcfdff;border:1px solid #dbdee3;border-radius:12px;padding:28px">
+<h1 style="font-family:'Bricolage Grotesque',Arial,sans-serif;font-size:24px;letter-spacing:-0.02em;margin:0 0 12px;color:#131b28">${escape(opts.heading)}</h1>
+<p style="font-size:14px;line-height:1.55;margin:0 0 20px">${escape(opts.body)}</p>
+<p style="margin:0 0 20px"><a href="${escape(opts.url)}" style="display:inline-block;background:#0e1624;color:#f5f7f9;padding:12px 18px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:500">${escape(opts.action)}</a></p>
+<p style="font-family:'IBM Plex Mono',Menlo,monospace;font-size:11.5px;color:#5c6470;word-break:break-all;margin:0 0 12px">${escape(opts.url)}</p>
+<p style="font-size:12px;color:#5c6470;margin:0">${escape(opts.footer)}</p></div>
+<p style="font-family:'IBM Plex Mono',Menlo,monospace;font-size:11px;letter-spacing:0.06em;text-transform:uppercase;color:#5c6470;margin:16px 0 0">Countersign · Nothing goes live unsigned.</p>
+</div></body></html>`;
   return { text, html };
 }
 
 export function verificationMail(to: string, url: string): Mail {
-  return { to, subject: "Verify your email address", ...render({
-    heading: "Confirm your email", body: "Confirm this address to finish creating your Google Ads AI Agent account.",
+  return { to, subject: "Verify your email address · Countersign", ...render({
+    heading: "Confirm your email", body: "Confirm this address to finish creating your Countersign account.",
     action: "Verify email", url, footer: "If you did not sign up, ignore this email. The link expires in 24 hours." }) };
 }
 
 export function resetMail(to: string, url: string): Mail {
-  return { to, subject: "Reset your password", ...render({
+  return { to, subject: "Reset your password · Countersign", ...render({
     heading: "Reset your password", body: "Someone asked to reset the password for this account. Use the button to choose a new one.",
     action: "Choose a new password", url, footer: "If this was not you, ignore this email: your password stays the same. The link expires in 1 hour." }) };
 }

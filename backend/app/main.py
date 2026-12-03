@@ -63,7 +63,7 @@ def create_app() -> FastAPI:
     configure_logging(s.LOG_LEVEL)
     if (key_problem := encryption_key_problem()):
         log.error("CONFIGURATION: %s", key_problem)
-    app = FastAPI(title="Google Ads AI Agent V1", version="1.0.0",
+    app = FastAPI(title="Countersign API", version="1.0.0",
                   docs_url="/api/docs" if s.APP_ENV != "production" else None, openapi_url="/api/openapi.json")
     app.add_middleware(CORSMiddleware, allow_origins=s.cors_origins, allow_credentials=True,
                        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type"])

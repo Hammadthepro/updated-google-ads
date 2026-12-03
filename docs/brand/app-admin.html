@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Platform admin · Countersign</title>
+<link rel="icon" href="favicon.svg" />
+<link rel="stylesheet" href="assets/countersign.css" />
+<style>
+  .side-foot { margin-top: auto; display: flex; gap: 10px; align-items: center; padding: 10px 8px 2px; border-top: 1px solid var(--ink-line); }
+  .side-foot .n { font-size: 13px; } .side-foot .r { font-size: 11.5px; color: var(--ink-muted); }
+  .metrics { margin-bottom: 24px; }
+  .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .toolbar .input { max-width: 320px; }
+  .toolbar .select { width: auto; min-width: 160px; }
+  .toolbar .grow { flex: 1; }
+  .tabpanel { margin-top: 20px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+  .layout.has-drawer { grid-template-columns: minmax(0, 1fr) 340px; }
+  @media (max-width: 1100px) { .layout.has-drawer { grid-template-columns: 1fr; } }
+  .tablewrap { overflow-x: auto; }
+  .table tbody tr.clickable { cursor: pointer; }
+  .table tbody tr.clickable:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+  .ws-name { font-weight: 600; }
+  .sub { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); }
+  .drawer { position: sticky; top: 76px; }
+  .drawer .panel-head h3 { font-family: var(--font-display); font-weight: 700; font-size: 18px; letter-spacing: -0.015em; }
+  .kv { display: grid; grid-template-columns: 120px 1fr; gap: 10px 12px; font-size: 13px; padding: 18px 20px; margin: 0; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; }
+  .danger { margin: 0 20px 20px; padding: 14px; border: 1px solid var(--brake-soft); background: color-mix(in oklch, var(--brake-soft) 50%, var(--surface)); border-radius: var(--r-ctrl); }
+  .danger h4 { font-size: 13px; color: var(--brake); margin-bottom: 4px; }
+  .danger p { font-size: 12.5px; color: var(--muted); margin-bottom: 12px; }
+  .empty { padding: 48px 20px; text-align: center; }
+  .empty h3 { font-family: var(--font-display); font-size: 18px; font-weight: 700; letter-spacing: -0.015em; }
+  .empty p { color: var(--muted); font-size: 13px; margin: 6px 0 14px; }
+  .role { display: inline-flex; height: 24px; align-items: center; padding: 0 9px; border-radius: 999px; font-size: 12px; background: var(--subtle); border: 1px solid var(--border); }
+  .role.super { background: var(--ink); color: var(--ink-fg); border-color: var(--ink); }
+  .role.admin { background: var(--subtle-2); }
+  .placeholder { font-family: var(--font-mono); font-size: 12px; color: var(--muted); border: 1px dashed var(--border); padding: 2px 8px; border-radius: var(--r-stamp); }
+  .model-row td:first-child { width: 34%; }
+  .field + .field { margin-top: 14px; }
+  .grid-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+  .grid-fields .field + .field { margin-top: 0; }
+  .icon-btn { width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-ctrl); border: 0; background: transparent; }
+  .icon-btn:hover { background: var(--subtle); }
+  .foot-meta { margin-top: 28px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar on-ink" id="sidebar" data-od-id="sidebar"></aside>
+  <div>
+    <header class="topbar" data-od-id="topbar">
+      <nav class="crumbs" aria-label="Breadcrumb"><span>Platform</span><span aria-hidden="true">/</span><b>Admin</b></nav>
+      <span class="write-safety" title="Real Google Ads writes are disabled in V1"><i></i>Writes disabled · shadow mode</span>
+    </header>
+
+    <main class="page" data-od-id="admin-page">
+      <div class="page-head" data-od-id="page-head">
+        <div>
+          <h1>Platform admin</h1>
+          <p>Every workspace, user, plan, payment and AI model. Keys and secrets are write-only and never shown.</p>
+        </div>
+        <button class="btn btn-primary" id="invite-open" data-od-id="cta-invite-user">Invite user</button>
+      </div>
+
+      <div class="metrics" id="metrics" data-od-id="workspace-metrics"></div>
+
+      <div class="tabs" role="tablist" id="tabs" data-od-id="admin-tabs"></div>
+
+      <div class="tabpanel" id="panel"></div>
+      <p class="meta foot-meta">Prototype · sample records</p>
+    </main>
+  </div>
+</div>
+
+<!-- suspend -->
+<div class="scrim" id="suspend-dlg" role="dialog" aria-modal="true" aria-labelledby="suspend-title" data-od-id="suspend-dialog">
+  <div class="dialog">
+    <h2 id="suspend-title">Suspend workspace</h2>
+    <p class="muted" style="font-size:14px;margin-top:6px">Members lose access immediately, scheduled jobs stop, and no campaign changes can be queued. Billing and data are kept. You can reinstate it later.</p>
+    <div class="field" style="margin-top:16px">
+      <label for="suspend-input">Type <b id="suspend-name" class="mono"></b> to confirm</label>
+      <input class="input" id="suspend-input" autocomplete="off" />
+    </div>
+    <div class="actions">
+      <button class="btn btn-secondary" data-close>Cancel</button>
+      <button class="btn btn-danger" id="suspend-confirm" disabled>Suspend workspace</button>
+    </div>
+  </div>
+</div>
+
+<!-- invite -->
+<div class="scrim" id="invite-dlg" role="dialog" aria-modal="true" aria-labelledby="invite-title" data-od-id="invite-dialog">
+  <div class="dialog">
+    <h2 id="invite-title">Invite user</h2>
+    <p class="muted" style="font-size:14px;margin-top:6px">They'll get a sign-in link by email. Nobody can approve their own requests, whatever their role.</p>
+    <div class="field" style="margin-top:16px">
+      <label for="inv-email">Work email</label>
+      <input class="input" id="inv-email" type="email" placeholder="name@company.com" />
+      <span class="err" id="inv-err" hidden>Enter a valid email address.</span>
+    </div>
+    <div class="grid-fields">
+      <div class="field"><label for="inv-ws">Workspace</label><select class="select" id="inv-ws"></select></div>
+      <div class="field"><label for="inv-role">Role</label>
+        <select class="select" id="inv-role"><option>Analyst</option><option selected>Campaign Manager</option><option>Admin</option><option>Super Admin</option></select></div>
+    </div>
+    <p class="hint muted" id="role-hint" style="font-size:12px;margin-top:8px"></p>
+    <div class="actions">
+      <button class="btn btn-secondary" data-close>Cancel</button>
+      <button class="btn btn-primary" id="inv-confirm">Send invite</button>
+    </div>
+  </div>
+</div>
+
+<!-- plan edit -->
+<div class="scrim" id="plan-dlg" role="dialog" aria-modal="true" aria-labelledby="plan-title" data-od-id="plan-dialog">
+  <div class="dialog">
+    <h2 id="plan-title">Edit plan</h2>
+    <div class="field" style="margin-top:16px"><label for="pl-name">Plan name</label><input class="input" id="pl-name" /></div>
+    <div class="grid-fields">
+      <div class="field"><label for="pl-limit">Campaign limit</label><input class="input num" id="pl-limit" type="number" min="0" /><span class="hint">Leave empty for no limit</span></div>
+      <div class="field"><label for="pl-trial">Trial days</label><input class="input num" id="pl-trial" type="number" min="0" /></div>
+    </div>
+    <div class="field" style="margin-top:14px"><label>Price</label><span class="placeholder" style="align-self:flex-start">Set in billing provider</span></div>
+    <div class="actions">
+      <button class="btn btn-secondary" data-close>Cancel</button>
+      <button class="btn btn-primary" id="pl-save">Save plan</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"><span class="tick">✓</span><span id="toast-msg"></span></div>
+
+<script>
+const ICONS = {
+  agent: '<path d="M12 3v3M5 9h14v10H5zM9 13h.01M15 13h.01M9 16h6"/>',
+  overview: '<path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/>',
+  clients: '<circle cx="9" cy="8" r="3.5"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5.5a3 3 0 0 1 0 5.5M18 14c2 .6 3 2.4 3 5"/>',
+  accounts: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  campaigns: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  work: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  approvals: '<rect x="4" y="5" width="4" height="14" rx="2"/><path d="M13 7v10l6-6"/>',
+  research: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  monitoring: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  reports: '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/>',
+  experiments: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>',
+  playbook: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
+  layers: '<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',
+  users: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>',
+  activity: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  integrations: '<path d="M9 3v6M15 3v6M6 9h12v4a6 6 0 0 1-12 0zM12 19v2"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>'
+};
+const NAV = [
+  ["Workspace", [["Agent","agent"],["Overview","overview"]]],
+  ["Clients", [["Clients","clients"],["Google Ads accounts","accounts"]]],
+  ["Campaigns", [["Campaign plans","campaigns"],["Work queue","work"],["Approvals","approvals","app-approvals.html"]]],
+  ["Intelligence", [["Research & audits","research"],["Monitoring","monitoring"],["Reports","reports"],["Experiments","experiments"],["Playbook","playbook"]]],
+  ["Account", [["Google connections","globe"],["AI model & usage","layers"],["Billing","key"],["Users & roles","users"],["Activity log","activity"]]],
+  ["Platform", [["Admin","shield","app-admin.html"],["Integrations","integrations"],["Settings","settings"]]]
+];
+const CURRENT = "Admin";
+const MARK = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--accent)"/><rect x="17" y="17" width="9" height="30" rx="4.5" fill="var(--ink)"/><path d="M38.5 21.5V42.5L49.5 31" fill="none" stroke="var(--ink)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function renderSidebar(pending) {
+  document.getElementById("sidebar").innerHTML =
+    `<a class="brand" href="index.html">${MARK}countersign</a>` +
+    NAV.map(([g, items]) => `<div class="nav-group"><span>${g}</span>` + items.map(([label, ic, href]) =>
+      `<a class="nav-link" href="${href || "#"}" ${label === CURRENT ? 'aria-current="page"' : ""} data-od-id="nav-${label.toLowerCase().replace(/[^a-z]+/g, "-")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[ic]}</svg>${label}${label === "Approvals" && pending ? `<span class="badge">${pending}</span>` : ""}</a>`).join("") + `</div>`).join("") +
+    `<div class="side-foot"><span class="avatar">AK</span><div><div class="n">Ayesha Khan</div><div class="r">Super Admin · Platform</div></div></div>`;
+}
+
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ST = { ACTIVE: ["Active", "stamp-signed"], TRIALING: ["Trialing", "stamp-run"], PAST_DUE: ["Past due", "stamp-hold"], SUSPENDED: ["Suspended", "stamp-brake"] };
+
+let WS = [
+  { id: "ws_01", name: "Northline Agency", owner: "ops@northline.example.com", plan: "Agency", status: "ACTIVE", members: 9, campaigns: 41, created: "2026-03-14" },
+  { id: "ws_02", name: "Harbor Street Dental", owner: "marketing@harborst.example.com", plan: "Solo", status: "ACTIVE", members: 2, campaigns: 4, created: "2026-06-02" },
+  { id: "ws_03", name: "Copperline Plumbing", owner: "owner@copperline.example.com", plan: "Solo", status: "TRIALING", members: 1, campaigns: 2, created: "2026-11-21" },
+  { id: "ws_04", name: "Bright Lane Media", owner: "team@brightlane.example.com", plan: "Agency", status: "PAST_DUE", members: 6, campaigns: 23, created: "2026-02-08" },
+  { id: "ws_05", name: "Fern & Fig Bakery", owner: "hello@fernfig.example.com", plan: "Free", status: "ACTIVE", members: 1, campaigns: 1, created: "2026-09-30" },
+  { id: "ws_06", name: "Lakeside Physio", owner: "admin@lakeside.example.com", plan: "Solo", status: "TRIALING", members: 3, campaigns: 3, created: "2026-11-28" },
+  { id: "ws_07", name: "Quarry Hill Legal", owner: "it@quarryhill.example.com", plan: "Agency", status: "SUSPENDED", members: 4, campaigns: 0, created: "2026-04-17" }
+];
+let USERS = [
+  ["Ayesha Khan", "ayesha@platform.example.com", "Super Admin", "Platform", "Today"],
+  ["Sana Rehman", "sana@northline.example.com", "Admin", "Northline Agency", "Today"],
+  ["Omar Siddiqui", "omar@northline.example.com", "Campaign Manager", "Northline Agency", "Today"],
+  ["Lina Park", "lina@northline.example.com", "Campaign Manager", "Northline Agency", "Yesterday"],
+  ["Daniel Osei", "daniel@harborst.example.com", "Admin", "Harbor Street Dental", "3 days ago"],
+  ["Mei Tanaka", "mei@brightlane.example.com", "Analyst", "Bright Lane Media", "1 week ago"]
+];
+let PLANS = [
+  { code: "free", name: "Free", limit: 1, trial: 0, ws: () => WS.filter(w => w.plan === "Free").length },
+  { code: "solo", name: "Solo", limit: 5, trial: 14, ws: () => WS.filter(w => w.plan === "Solo").length },
+  { code: "agency", name: "Agency", limit: null, trial: 14, ws: () => WS.filter(w => w.plan === "Agency").length }
+];
+let MODELS = [
+  { cat: "Campaign drafting", desc: "Writes the first campaign draft from research", provider: "Claude", set: true, on: true },
+  { cat: "Independent challenger", desc: "Reviews every draft; must differ from the drafter", provider: "Groq", set: true, on: true },
+  { cat: "Audit analysis", desc: "Summarises website, competitor and keyword audits", provider: "Groq", set: false, on: false }
+];
+
+let tab = "workspaces", q = "", fStatus = "ALL", openWs = null;
+const TABS = [["workspaces", "Workspaces", () => WS.length], ["users", "Users", () => USERS.length], ["plans", "Plans", () => PLANS.length], ["models", "AI models", () => MODELS.length]];
+
+function metrics() {
+  const c = s => WS.filter(w => w.status === s).length;
+  const items = [["Workspaces", WS.length, "all tenants"], ["Active", c("ACTIVE"), "paying or free"], ["Trialing", c("TRIALING"), "in trial window"], ["Past due", c("PAST_DUE"), "payment failed"], ["Suspended", c("SUSPENDED"), "access blocked"]];
+  $("metrics").innerHTML = items.map(([k, v, s]) => `<div class="metric"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join("");
+}
+
+function render() {
+  metrics();
+  $("tabs").innerHTML = TABS.map(([k, l, n]) => `<button class="tab" role="tab" aria-selected="${k === tab}" data-tab="${k}" data-od-id="tab-${k}">${l}<span class="count">${n()}</span></button>`).join("");
+  ({ workspaces: renderWs, users: renderUsers, plans: renderPlans, models: renderModels })[tab]();
+}
+
+function renderWs() {
+  const rows = WS.filter(w => (fStatus === "ALL" || w.status === fStatus) && (w.name + w.owner).toLowerCase().includes(q.toLowerCase()));
+  const w = WS.find(x => x.id === openWs);
+  $("panel").innerHTML = `<div class="layout ${w ? "has-drawer" : ""}">
+    <section class="panel" data-od-id="workspaces-table">
+      <div class="toolbar">
+        <input class="input" id="search" type="search" placeholder="Search workspace or owner" value="${esc(q)}" aria-label="Search workspaces" />
+        <select class="select" id="fstatus" aria-label="Filter by status">${["ALL", ...Object.keys(ST)].map(s => `<option value="${s}" ${s === fStatus ? "selected" : ""}>${s === "ALL" ? "All statuses" : ST[s][0]}</option>`).join("")}</select>
+        <span class="grow"></span><span class="meta">${rows.length} of ${WS.length}</span>
+      </div>
+      ${rows.length ? `<div class="tablewrap"><table class="table"><thead><tr><th>Workspace</th><th>Plan</th><th>Status</th><th class="r">Members</th><th class="r">Campaigns</th><th>Created</th></tr></thead><tbody>
+        ${rows.map(x => `<tr class="clickable" tabindex="0" data-ws="${x.id}" aria-selected="${x.id === openWs}" data-od-id="ws-row-${x.id}">
+          <td><div class="ws-name">${esc(x.name)}</div><div class="sub">${esc(x.owner)}</div></td>
+          <td>${x.plan}</td><td><span class="stamp ${ST[x.status][1]}">${ST[x.status][0]}</span></td>
+          <td class="r">${x.members}</td><td class="r">${x.campaigns}</td><td class="num muted" style="font-size:12px">${x.created}</td></tr>`).join("")}
+      </tbody></table></div>` : `<div class="empty" data-od-id="ws-empty"><h3>No workspaces match</h3><p>Nothing matches “${esc(q)}”${fStatus !== "ALL" ? ` with status ${ST[fStatus][0].toLowerCase()}` : ""}.</p><button class="btn btn-secondary" id="clear">Clear filters</button></div>`}
+    </section>
+    ${w ? drawer(w) : ""}
+  </div>`;
+  const s = $("search"); if (s && document.activeElement?.id !== "search" && q) { s.focus(); s.setSelectionRange(q.length, q.length); }
+}
+
+function drawer(w) {
+  const sus = w.status === "SUSPENDED";
+  return `<aside class="panel drawer" data-od-id="ws-drawer" aria-label="Workspace details">
+    <div class="panel-head"><h3>${esc(w.name)}</h3><button class="icon-btn" id="close-drawer" aria-label="Close details"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <dl class="kv">
+      <dt>Status</dt><dd><span class="stamp ${ST[w.status][1]}">${ST[w.status][0]}</span></dd>
+      <dt>Workspace ID</dt><dd class="mono" style="font-size:12px">${w.id}</dd>
+      <dt>Owner</dt><dd>${esc(w.owner)}</dd>
+      <dt>Plan</dt><dd>${w.plan}</dd>
+      <dt>Members</dt><dd class="num">${w.members}</dd>
+      <dt>Campaigns</dt><dd class="num">${w.campaigns}</dd>
+      <dt>Created</dt><dd class="num">${w.created}</dd>
+      <dt>Google Ads</dt><dd><span class="stamp stamp-paused">Writes disabled</span></dd>
+    </dl>
+    <div class="danger" data-od-id="danger-zone">
+      <h4>${sus ? "Reinstate workspace" : "Suspend workspace"}</h4>
+      <p>${sus ? "Restores member access. Scheduled monitoring resumes on the next run." : "Blocks sign-in and pauses all automation for this tenant."}</p>
+      ${sus ? `<button class="btn btn-secondary btn-sm" id="reinstate">Reinstate</button>` : `<button class="btn btn-danger btn-sm" id="suspend-open" data-od-id="cta-suspend">Suspend workspace</button>`}
+    </div>
+  </aside>`;
+}
+
+function renderUsers() {
+  const cls = r => r === "Super Admin" ? "super" : r === "Admin" ? "admin" : "";
+  $("panel").innerHTML = `<section class="panel" data-od-id="users-table"><div class="tablewrap"><table class="table"><thead><tr><th>User</th><th>Role</th><th>Workspace</th><th>Last active</th></tr></thead><tbody>
+    ${USERS.map(([n, e, r, w, l]) => `<tr><td><div class="row" style="gap:10px"><span class="avatar">${n.split(" ").map(x => x[0]).join("").slice(0, 2)}</span><div><div class="ws-name">${esc(n)}</div><div class="sub">${esc(e)}</div></div></div></td>
+      <td><span class="role ${cls(r)}">${r}</span></td><td>${esc(w)}</td><td class="muted">${l}</td></tr>`).join("")}
+  </tbody></table></div></section>`;
+}
+
+function renderPlans() {
+  $("panel").innerHTML = `<section class="panel" data-od-id="plans-table"><div class="tablewrap"><table class="table"><thead><tr><th>Plan</th><th class="r">Campaign limit</th><th class="r">Trial days</th><th>Price</th><th class="r">Workspaces</th><th></th></tr></thead><tbody>
+    ${PLANS.map(p => `<tr><td><div class="ws-name">${esc(p.name)}</div><div class="sub">${p.code}</div></td><td class="r">${p.limit ?? "No limit"}</td><td class="r">${p.trial}</td>
+      <td><span class="placeholder">Set in billing</span></td><td class="r">${p.ws()}</td><td style="text-align:right"><button class="btn btn-ghost btn-sm" data-plan="${p.code}">Edit</button></td></tr>`).join("")}
+  </tbody></table></div></section>`;
+}
+
+function renderModels() {
+  $("panel").innerHTML = `<div class="notice" style="margin-bottom:16px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>API keys are write-only. Once saved they can be replaced or removed, but never read back.</span></div>
+  <section class="panel" data-od-id="models-table"><div class="tablewrap"><table class="table"><thead><tr><th>Role</th><th>Provider</th><th>Key</th><th style="text-align:right">Enabled</th></tr></thead><tbody>
+    ${MODELS.map((m, i) => `<tr class="model-row"><td><div class="ws-name">${m.cat}</div><div class="sub" style="font-family:var(--font-body);font-size:12px">${m.desc}</div></td><td>${m.provider}</td>
+      <td>${m.set ? `<span class="stamp stamp-signed">Write-only · set</span>` : `<span class="stamp stamp-hold">Not configured</span>`}</td>
+      <td><div style="display:flex;justify-content:flex-end"><button class="switch" role="switch" aria-checked="${m.on}" aria-label="Enable ${m.cat}" data-model="${i}" ${m.set ? "" : "disabled style=\"opacity:.45;cursor:not-allowed\""}></button></div></td></tr>`).join("")}
+  </tbody></table></div></section>`;
+}
+
+function openDlg(id, focus) { $(id).dataset.open = "true"; setTimeout(() => focus && $(focus).focus(), 30); }
+function closeDlg() { document.querySelectorAll(".scrim").forEach(s => s.dataset.open = "false"); }
+let tt; function toast(m) { $("toast-msg").textContent = m; $("toast").dataset.show = "true"; clearTimeout(tt); tt = setTimeout(() => $("toast").dataset.show = "false", 2800); }
+const ROLE_HINT = { "Analyst": "Read-only: reports, audits and monitoring.", "Campaign Manager": "Drafts and requests changes; can approve other people's requests.", "Admin": "Manages the workspace, users and billing.", "Super Admin": "Full platform access, including every tenant." };
+
+document.addEventListener("click", e => {
+  const t = e.target;
+  if (t.classList.contains("scrim")) return closeDlg();
+  if (t.closest("[data-close]")) return closeDlg();
+  const tb = t.closest("[data-tab]"); if (tb) { tab = tb.dataset.tab; return render(); }
+  const row = t.closest("[data-ws]"); if (row) { openWs = row.dataset.ws; return render(); }
+  if (t.closest("#close-drawer")) { openWs = null; return render(); }
+  if (t.closest("#clear")) { q = ""; fStatus = "ALL"; return render(); }
+  if (t.closest("#suspend-open")) { const w = WS.find(x => x.id === openWs); $("suspend-name").textContent = w.name; $("suspend-input").value = ""; $("suspend-confirm").disabled = true; return openDlg("suspend-dlg", "suspend-input"); }
+  if (t.closest("#reinstate")) { const w = WS.find(x => x.id === openWs); w.status = "ACTIVE"; render(); return toast(`${w.name} reinstated`); }
+  if (t.closest("#invite-open")) { $("inv-ws").innerHTML = WS.map(w => `<option>${esc(w.name)}</option>`).join(""); $("inv-email").value = ""; $("inv-err").hidden = true; $("inv-email").removeAttribute("aria-invalid"); $("role-hint").textContent = ROLE_HINT[$("inv-role").value]; return openDlg("invite-dlg", "inv-email"); }
+  const pl = t.closest("[data-plan]"); if (pl) { const p = PLANS.find(x => x.code === pl.dataset.plan); $("plan-dlg").dataset.code = p.code; $("pl-name").value = p.name; $("pl-limit").value = p.limit ?? ""; $("pl-trial").value = p.trial; return openDlg("plan-dlg", "pl-name"); }
+  const sw = t.closest("[data-model]"); if (sw && !sw.disabled) { const m = MODELS[sw.dataset.model]; m.on = !m.on; render(); return toast(`${m.cat} ${m.on ? "enabled" : "disabled"}`); }
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") return closeDlg();
+  if (e.key === "Enter" && e.target.dataset && e.target.dataset.ws) { openWs = e.target.dataset.ws; render(); }
+});
+document.addEventListener("input", e => {
+  if (e.target.id === "search") { q = e.target.value; renderWs(); }
+  if (e.target.id === "suspend-input") $("suspend-confirm").disabled = e.target.value.trim() !== $("suspend-name").textContent;
+  if (e.target.id === "inv-email") { $("inv-err").hidden = true; e.target.removeAttribute("aria-invalid"); }
+});
+document.addEventListener("change", e => {
+  if (e.target.id === "fstatus") { fStatus = e.target.value; renderWs(); }
+  if (e.target.id === "inv-role") $("role-hint").textContent = ROLE_HINT[e.target.value];
+});
+$("suspend-confirm").addEventListener("click", () => { const w = WS.find(x => x.id === openWs); w.status = "SUSPENDED"; closeDlg(); render(); toast(`${w.name} suspended`); });
+$("inv-confirm").addEventListener("click", () => {
+  const v = $("inv-email").value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { $("inv-err").hidden = false; $("inv-email").setAttribute("aria-invalid", "true"); return $("inv-email").focus(); }
+  USERS.push([v.split("@")[0], v, $("inv-role").value, $("inv-ws").value, "Invited"]);
+  closeDlg(); render(); toast(`Invite sent to ${v}`);
+});
+$("pl-save").addEventListener("click", () => {
+  const p = PLANS.find(x => x.code === $("plan-dlg").dataset.code);
+  p.name = $("pl-name").value.trim() || p.name; p.limit = $("pl-limit").value === "" ? null : +$("pl-limit").value; p.trial = +$("pl-trial").value || 0;
+  closeDlg(); render(); toast(`${p.name} plan saved`);
+});
+renderSidebar(3);
+render();
+</script>
+</body>
+</html>

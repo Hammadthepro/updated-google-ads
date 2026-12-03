@@ -23,29 +23,29 @@ export function DraftRevision({ task }: { task: any }) {
   const go = (instructions: string) => revise.mutate(instructions, { onSettled: () => qc.invalidateQueries({ queryKey: ["task", task.id] }) });
   const failed = last?.kind === "revision" && last?.status === "failed";
   return (
-    <section aria-label="New draft version" className="rounded-lg border border-slate-200 bg-white">
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
+    <section aria-label="New draft version" className="rounded-lg border border-rule bg-sheet">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-rule px-5 py-3.5">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-[13px] font-semibold text-slate-900">
+          <h2 className="flex items-center gap-2 text-[13px] font-semibold text-fg">
             New version {st.current_version ? <Badge>current: v{st.current_version}</Badge> : null}
             {running && <Badge tone="blue" dot>drafting v{(st.current_version ?? 1) + 1}</Badge>}
           </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
+          <p className="mt-0.5 text-xs text-muted">
             {running ? "Drafting from the stored research. The current version and its approval stay valid until the new one is ready."
               : "Uses the research already stored for this task (nothing is researched again). The new version is reviewed, validated and needs approval; the current approval is then superseded."}
           </p>
         </div>
       </header>
       <div className="space-y-2.5 px-5 py-4">
-        {!st.available && !running && st.reason && <p className="text-xs text-slate-600">{st.reason}</p>}
-        {failed && !running && <p role="alert" className="text-xs text-rose-700">The last revision failed and nothing changed: {last.error}</p>}
+        {!st.available && !running && st.reason && <p className="text-xs text-muted">{st.reason}</p>}
+        {failed && !running && <p role="alert" className="text-xs text-brake">The last revision failed and nothing changed: {last.error}</p>}
         {st.available && !running && (<>
           <Textarea aria-label="Revision instructions" rows={3} maxLength={MAX} value={text} onChange={(e) => setText(e.target.value)}
             placeholder="What should change? e.g. “Lead with same-day emergency service”, “Split water heater repair and installation”, “Shorter headlines”" />
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="primary" disabled={!text.trim()} onClick={() => go(text.trim())}>Revise with these instructions</Button>
             <Button onClick={() => go("")}>Regenerate</Button>
-            <span className="tabular text-2xs text-slate-400">{text.length}/{MAX}</span>
+            <span className="tabular text-2xs text-muted">{text.length}/{MAX}</span>
           </div>
         </>)}
         <ErrorBox error={revise.error} />

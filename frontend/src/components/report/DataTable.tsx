@@ -52,33 +52,33 @@ export function DataTable<T>({ rows, cols, label, filters = [], pageSize = 25, i
       {(search || filters.length > 0) && (
         <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
           {search && <input aria-label={`Search ${label}`} placeholder="Search…" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }}
-            className="w-48 rounded-md border-0 px-2 py-1 ring-1 ring-inset ring-slate-300 focus:ring-2 focus:ring-brand-500" />}
+            className="w-48 rounded-md border-0 px-2 py-1 ring-1 ring-inset ring-rule focus:ring-2 focus:ring-brand-500" />}
           {filters.map((f) => (
             <select key={f.key} aria-label={f.label} value={fv[f.key] ?? ""} onChange={(e) => { setFv({ ...fv, [f.key]: e.target.value }); setPage(0); }}
-              className="rounded-md border-0 py-1 pl-2 pr-7 ring-1 ring-inset ring-slate-300">
+              className="rounded-md border-0 py-1 pl-2 pr-7 ring-1 ring-inset ring-rule">
               <option value="">{f.label}: all</option>
               {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>))}
-          <span className="text-slate-500">{shown.length.toLocaleString()} of {rows.length.toLocaleString()}</span>
+          <span className="text-muted">{shown.length.toLocaleString()} of {rows.length.toLocaleString()}</span>
         </div>)}
-      {!shown.length ? <p className="text-xs text-slate-500">{rows.length ? "No row matches these filters." : empty}</p> : (
+      {!shown.length ? <p className="text-xs text-muted">{rows.length ? "No row matches these filters." : empty}</p> : (
         <div className="overflow-x-auto">
           <table aria-label={label} className="w-full min-w-[720px] text-left text-xs">
-            <thead className="text-slate-500"><tr className="border-b border-slate-100">{cols.map((c) => (
+            <thead className="text-muted"><tr className="border-b border-rule">{cols.map((c) => (
               <th key={c.key} className={`py-1.5 pr-3 font-medium ${c.align === "right" ? "text-right" : ""}`}
                 aria-sort={sort?.key === c.key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
-                <button type="button" className="hover:text-slate-900" onClick={() => toggle(c.key)}>{c.label}{sort?.key === c.key ? (sort.dir === "asc" ? " ▲" : " ▼") : ""}</button>
+                <button type="button" className="hover:text-fg" onClick={() => toggle(c.key)}>{c.label}{sort?.key === c.key ? (sort.dir === "asc" ? " ▲" : " ▼") : ""}</button>
               </th>))}</tr></thead>
-            <tbody className="divide-y divide-slate-100 align-top">{slice.map((r, i) => (
-              <tr key={i}>{cols.map((c) => <td key={c.key} className={`py-1.5 pr-3 text-slate-700 ${c.align === "right" ? "text-right tabular-nums" : ""}`}>
+            <tbody className="divide-y divide-rule align-top">{slice.map((r, i) => (
+              <tr key={i}>{cols.map((c) => <td key={c.key} className={`py-1.5 pr-3 text-fg ${c.align === "right" ? "text-right tabular-nums" : ""}`}>
                 {c.render ? c.render(r) : (val(c, r) as ReactNode) ?? "—"}</td>)}</tr>))}</tbody>
           </table>
         </div>)}
       {pages > 1 && (
-        <div className="mt-2 flex items-center gap-2 text-xs text-slate-600">
-          <button type="button" className="rounded px-2 py-0.5 ring-1 ring-slate-300 disabled:opacity-40" disabled={p === 0} onClick={() => setPage(p - 1)}>Previous</button>
+        <div className="mt-2 flex items-center gap-2 text-xs text-muted">
+          <button type="button" className="rounded px-2 py-0.5 ring-1 ring-rule disabled:opacity-40" disabled={p === 0} onClick={() => setPage(p - 1)}>Previous</button>
           <span>Page {p + 1} of {pages}</span>
-          <button type="button" className="rounded px-2 py-0.5 ring-1 ring-slate-300 disabled:opacity-40" disabled={p >= pages - 1} onClick={() => setPage(p + 1)}>Next</button>
+          <button type="button" className="rounded px-2 py-0.5 ring-1 ring-rule disabled:opacity-40" disabled={p >= pages - 1} onClick={() => setPage(p + 1)}>Next</button>
         </div>)}
     </div>
   );

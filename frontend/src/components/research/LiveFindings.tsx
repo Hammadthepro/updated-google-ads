@@ -44,28 +44,28 @@ const ago = (now: number, at?: string) => { if (!at) return ""; const s = Math.m
 function Dot({ state }: { state: string }) {
   if (state === "running" || state === "working") return <span aria-label="in progress" className="mt-0.5 inline-block h-4 w-4 shrink-0 rounded-full border-2 border-brand-100 border-t-brand-600 motion-safe:animate-spin" />;
   const map: Record<string, [string, string, string]> = {
-    done: ["✓", "bg-emerald-600 text-white ring-emerald-600", "done"], failed: ["!", "bg-rose-600 text-white ring-rose-600", "failed"],
-    skipped: ["–", "bg-slate-100 text-slate-500 ring-slate-200", "skipped"], waiting: ["", "bg-white ring-slate-300", "pending"], pending: ["", "bg-white ring-slate-300", "pending"],
+    done: ["✓", "bg-signed text-white ring-signed", "done"], failed: ["!", "bg-brake text-white ring-brake", "failed"],
+    skipped: ["–", "bg-subtle text-muted ring-rule", "skipped"], waiting: ["", "bg-sheet ring-rule", "pending"], pending: ["", "bg-sheet ring-rule", "pending"],
   };
   const [mark, cls, label] = map[state] ?? map.waiting;
   return <span aria-label={label} className={cx("mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ring-1", cls)}>{mark}</span>;
 }
 
 const Line = memo(function Line({ it, focused, onHover }: { it: StreamItem; focused?: boolean; onHover?: (k: string | null) => void }) {
-  const tone = it.type === "warning" ? "text-amber-900" : it.type === "finding" ? "text-slate-900" : "text-slate-600";
+  const tone = it.type === "warning" ? "text-hold-text" : it.type === "finding" ? "text-fg" : "text-muted";
   return (
     <li className={cx("lf-enter -mx-2 flex gap-2.5 rounded-md px-2 py-1.5 transition-colors", focused && "bg-brand-50")} data-key={it.key}
       onMouseEnter={onHover ? () => onHover(it.key) : undefined} onMouseLeave={onHover ? () => onHover(null) : undefined}>
       {it.type === "finding" ? <span aria-hidden className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />
-        : it.type === "warning" ? <span aria-hidden className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+        : it.type === "warning" ? <span aria-hidden className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-hold" />
         : it.state === "working" ? <span aria-hidden className="mt-[5px] h-2.5 w-2.5 shrink-0 rounded-full border border-brand-300 border-t-brand-600 motion-safe:animate-spin" />
         : <span aria-hidden className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-slate-300" />}
       <div className="min-w-0 flex-1">
         <div className={cx("break-words text-[13px] leading-5", tone, it.type === "finding" && "font-medium")}>
           {it.url ? <a href={it.url} target="_blank" rel="noreferrer noopener" className="hover:underline">{it.text}</a> : it.text}
         </div>
-        {it.detail && <div className="text-xs leading-5 text-slate-500">{it.detail}</div>}
-        {!!it.chips?.length && <div className="mt-1 flex flex-wrap gap-1">{it.chips.slice(0, 8).map((c) => <span key={c} className="rounded bg-slate-100 px-1.5 py-px text-2xs text-slate-700">{c}</span>)}</div>}
+        {it.detail && <div className="text-xs leading-5 text-muted">{it.detail}</div>}
+        {!!it.chips?.length && <div className="mt-1 flex flex-wrap gap-1">{it.chips.slice(0, 8).map((c) => <span key={c} className="rounded bg-subtle px-1.5 py-px text-2xs text-fg">{c}</span>)}</div>}
       </div>
     </li>
   );
@@ -85,13 +85,13 @@ function Section({ s, defaultOpen, focus, onHover }: { s: StreamStage; defaultOp
       <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-start gap-3 text-left">
         <Dot state={s.state} />
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-slate-900">{s.title}</h3>
-          <p className="text-xs text-slate-500">{s.state === "running" ? "In progress" : s.state === "failed" ? "Failed" : s.state === "skipped" ? "Skipped" : "Done"}
+          <h3 className="text-sm font-semibold text-fg">{s.title}</h3>
+          <p className="text-xs text-muted">{s.state === "running" ? "In progress" : s.state === "failed" ? "Failed" : s.state === "skipped" ? "Skipped" : "Done"}
             {pages.length ? ` · ${pages.filter((p) => p.state === "done").length} of ${pages.length} page(s) read` : ""}{s.summary ? ` · ${s.summary}` : ""}</p>
         </div>
-        {s.items.length > 0 && <span className="shrink-0 pt-0.5 text-2xs text-slate-400 hover:text-slate-700">{open ? "Hide steps" : `Show all ${s.items.length}`}</span>}
+        {s.items.length > 0 && <span className="shrink-0 pt-0.5 text-2xs text-muted hover:text-fg">{open ? "Hide steps" : `Show all ${s.items.length}`}</span>}
       </button>
-      {shown.length > 0 && <ul className="ml-[7px] mt-1.5 border-l border-slate-200 pl-[18px]">{shown.map((it, i) => (<Fragment key={it.key}>
+      {shown.length > 0 && <ul className="ml-[7px] mt-1.5 border-l border-rule pl-[18px]">{shown.map((it, i) => (<Fragment key={it.key}>
         {hiddenCount > 0 && i === shown.length - 1 && <li key="more" className="py-1"><button type="button" onClick={() => setFull(true)} className="text-xs font-medium text-brand-700 hover:underline">Show {hiddenCount} more step{hiddenCount === 1 ? "" : "s"}</button></li>}
         <Line it={it} focused={!!focus && focus === it.key} onHover={onHover} /></Fragment>))}</ul>}
     </section>
@@ -103,28 +103,28 @@ function SideLists({ steps, warnings, sources, columns }: { steps: Step[]; warni
     <div className={cx("text-[13px]", columns ? "grid gap-x-6 gap-y-5 sm:grid-cols-2 xl:grid-cols-3" : "space-y-5")}>
       {steps.length > 0 && (
         <div>
-          <div className="mb-2 text-xs font-medium text-slate-500">Tasks</div>
+          <div className="mb-2 text-xs font-medium text-muted">Tasks</div>
           <ol className="space-y-1.5">{steps.map((s) => (
             <li key={s.key} className="flex items-start gap-2">
               <Dot state={s.status === "DONE" || s.status === "COMPLETED" ? "done" : s.status === "RUNNING" ? "running" : s.status === "FAILED" ? "failed" : s.status === "SKIPPED" ? "skipped" : "pending"} />
-              <span className={cx("min-w-0", s.status === "PENDING" || s.status === "QUEUED" ? "text-slate-500" : "text-slate-800")}>{s.name.replace(/^\d+ · /, "")}</span>
+              <span className={cx("min-w-0", s.status === "PENDING" || s.status === "QUEUED" ? "text-muted" : "text-fg")}>{s.name.replace(/^\d+ · /, "")}</span>
             </li>))}</ol>
         </div>)}
       {warnings.length > 0 && (
         <div>
-          <div className="mb-2 text-xs font-medium text-slate-500">Limitations & failures</div>
-          <ul className="space-y-1.5 text-xs leading-5 text-amber-900">{warnings.slice(-8).map((w) => <li key={w.seq} className="break-words border-l-2 border-amber-300 pl-2">{describe(w)}</li>)}</ul>
+          <div className="mb-2 text-xs font-medium text-muted">Limitations & failures</div>
+          <ul className="space-y-1.5 text-xs leading-5 text-hold-text">{warnings.slice(-8).map((w) => <li key={w.seq} className="break-words border-l-2 border-hold pl-2">{describe(w)}</li>)}</ul>
         </div>)}
       {sources.length > 0 && (
         <div>
-          <div className="mb-2 text-xs font-medium text-slate-500">Sources</div>
+          <div className="mb-2 text-xs font-medium text-muted">Sources</div>
           <ol className="space-y-1.5">{sources.slice(0, 12).map((s, i) => (
-            <li key={s.key} className="flex gap-2 text-xs"><span className="tabular mt-px w-4 shrink-0 text-right text-slate-400">{i + 1}</span>
-              <div className="min-w-0">{s.url ? <a href={s.url} target="_blank" rel="noreferrer noopener" className="block truncate font-medium text-slate-800 hover:text-brand-700 hover:underline" title={s.url}>{s.label || hostOf(s.url)}</a>
-                : <span className="block truncate font-medium text-slate-800">{s.label}</span>}
-                <span className="text-2xs text-slate-400">{s.url ? hostOf(s.url) : providerLabel(s.provider)} · {s.kind}</span></div></li>))}
+            <li key={s.key} className="flex gap-2 text-xs"><span className="tabular mt-px w-4 shrink-0 text-right text-muted">{i + 1}</span>
+              <div className="min-w-0">{s.url ? <a href={s.url} target="_blank" rel="noreferrer noopener" className="block truncate font-medium text-fg hover:text-brand-700 hover:underline" title={s.url}>{s.label || hostOf(s.url)}</a>
+                : <span className="block truncate font-medium text-fg">{s.label}</span>}
+                <span className="text-2xs text-muted">{s.url ? hostOf(s.url) : providerLabel(s.provider)} · {s.kind}</span></div></li>))}
           </ol>
-          {sources.length > 12 && <p className="mt-1 text-2xs text-slate-400">and {sources.length - 12} more</p>}
+          {sources.length > 12 && <p className="mt-1 text-2xs text-muted">and {sources.length - 12} more</p>}
         </div>)}
     </div>
   );
@@ -132,7 +132,7 @@ function SideLists({ steps, warnings, sources, columns }: { steps: Step[]; warni
 
 const GROUPS: { tone: DigestItem["tone"]; title: string; live: string; mark: string }[] = [
   { tone: "finding", title: "What was found", live: "Found so far", mark: "bg-brand-600" },
-  { tone: "gap", title: "Needs attention", live: "Needs attention", mark: "bg-amber-500" },
+  { tone: "gap", title: "Needs attention", live: "Needs attention", mark: "bg-hold" },
   { tone: "limit", title: "Could not be verified", live: "Not verified so far", mark: "bg-slate-400" },
 ];
 
@@ -143,10 +143,10 @@ function Digest({ items, live, focus, onHover, fixture }: { items: DigestItem[];
   const CAP = 10;
   let budget = all ? Infinity : CAP;
   return (
-    <section aria-label="What was found" className="space-y-4 border-b border-slate-200 px-5 pb-4 pt-4">
+    <section aria-label="What was found" className="space-y-4 border-b border-rule px-5 pb-4 pt-4">
       <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-sm font-semibold text-slate-900">Summary</h3>
-        <span className="text-2xs text-slate-400">{fixture ? "from a test fixture" : "from recorded research"}{live ? ", updating" : ""}</span>
+        <h3 className="text-sm font-semibold text-fg">Summary</h3>
+        <span className="text-2xs text-muted">{fixture ? "from a test fixture" : "from recorded research"}{live ? ", updating" : ""}</span>
       </div>
       {GROUPS.map((g) => {
         const list = items.filter((i) => i.tone === g.tone);
@@ -155,16 +155,16 @@ function Digest({ items, live, focus, onHover, fixture }: { items: DigestItem[];
         budget -= shown.length;
         return (
           <div key={g.tone} aria-label={g.title}>
-            <h4 className="mb-1 flex items-center gap-1.5 text-xs font-medium text-slate-500"><span aria-hidden className={cx("h-1.5 w-1.5 rounded-sm", g.mark)} />{live ? g.live : g.title}<span className="font-normal text-slate-400">· {list.length}</span></h4>
+            <h4 className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted"><span aria-hidden className={cx("h-1.5 w-1.5 rounded-sm", g.mark)} />{live ? g.live : g.title}<span className="font-normal text-muted">· {list.length}</span></h4>
             <ul className="space-y-0.5">
               {shown.map((it) => (
                 <li key={it.key} onMouseEnter={it.ref ? () => onHover(it.ref!) : undefined} onMouseLeave={it.ref ? () => onHover(null) : undefined}
                   className={cx("lf-enter -mx-2 rounded-md px-2 py-1.5", it.ref && focus === it.ref && "bg-brand-50")}>
-                  <div className="text-[13px] font-medium leading-5 text-slate-900">{it.title}</div>
-                  {it.body && <div className="text-xs leading-5 text-slate-600">{it.body}</div>}
-                  {!!it.points?.length && <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-xs leading-5 text-slate-600 marker:text-slate-300">{it.points.map((p) => <li key={p}>{p}</li>)}</ul>}
-                  {!!it.chips?.length && <div className="mt-1 flex flex-wrap gap-1">{it.chips.map((c) => <span key={c} className="rounded bg-slate-100 px-1.5 py-px text-2xs text-slate-700">{c}</span>)}</div>}
-                  <div className="mt-0.5 text-2xs text-slate-400">Based on: {it.basis}</div>
+                  <div className="text-[13px] font-medium leading-5 text-fg">{it.title}</div>
+                  {it.body && <div className="text-xs leading-5 text-muted">{it.body}</div>}
+                  {!!it.points?.length && <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-xs leading-5 text-muted marker:text-slate-300">{it.points.map((p) => <li key={p}>{p}</li>)}</ul>}
+                  {!!it.chips?.length && <div className="mt-1 flex flex-wrap gap-1">{it.chips.map((c) => <span key={c} className="rounded bg-subtle px-1.5 py-px text-2xs text-fg">{c}</span>)}</div>}
+                  <div className="mt-0.5 text-2xs text-muted">Based on: {it.basis}</div>
                 </li>))}
             </ul>
           </div>);
@@ -214,36 +214,36 @@ export function LiveFindings({ url, active, steps: givenSteps, title = "Research
   }, [events.length, kind, live]);
 
   const statusLine = (
-    <div role="status" aria-live="polite" className="flex min-w-0 items-center gap-2 text-[13px] text-slate-600">
+    <div role="status" aria-live="polite" className="flex min-w-0 items-center gap-2 text-[13px] text-muted">
       {live ? (<>
         <span className="relative flex h-2 w-2 shrink-0"><span className="absolute inline-flex h-full w-full rounded-full bg-brand-500 opacity-60 motion-safe:animate-ping" /><span className="relative inline-flex h-2 w-2 rounded-full bg-brand-600" /></span>
         <span className="truncate">{last ? `${current ? (STAGE_TITLE[current.key] ?? current.name.replace(/^\d+ · /, "")) + " · " : ""}last update ${ago(now, last.at)}` : "Waiting for the research worker to record its first step"}</span>
-        {last && (now - new Date(last.at).getTime()) > 20000 && <span className="shrink-0 text-amber-700">· waiting for a slow source to answer</span>}
+        {last && (now - new Date(last.at).getTime()) > 20000 && <span className="shrink-0 text-hold-text">· waiting for a slow source to answer</span>}
       </>) : <span>{model.finished?.kind === "audit_failed" ? "Stopped." : events.length ? `Finished · ${events.length} recorded step(s)` : "No activity was recorded for this run."}</span>}
     </div>
   );
 
   const streamBody = stream.length === 0 ? (
-    <p className="py-6 text-[13px] text-slate-500">{live ? "Nothing has been recorded yet. Activity appears here the moment the first source is contacted." : "There is no recorded activity for this audit."}</p>
+    <p className="py-6 text-[13px] text-muted">{live ? "Nothing has been recorded yet. Activity appears here the moment the first source is contacted." : "There is no recorded activity for this audit."}</p>
   ) : stream.map((s) => <Section key={s.stage} s={s} defaultOpen={live ? s.state === "running" : s.state === "failed"} focus={focus} onHover={kind ? setFocus : undefined} />);
 
   const technical = (
-    <details className="group border-t border-slate-100 px-5 py-2.5 text-xs">
-      <summary className="cursor-pointer text-slate-500 hover:text-slate-800">Technical details ({events.length} events)</summary>
-      <div className="pane-scroll mt-2 max-h-72 overflow-auto rounded-md bg-slate-50 p-2 font-mono text-2xs leading-4 text-slate-600">{events.map((e) => <div key={e.seq}>#{e.seq} {e.at} [{e.level}] {e.stage || "-"} {e.kind} — {e.title}</div>)}</div>
+    <details className="group border-t border-rule px-5 py-2.5 text-xs">
+      <summary className="cursor-pointer text-muted hover:text-fg">Technical details ({events.length} events)</summary>
+      <div className="pane-scroll mt-2 max-h-72 overflow-auto rounded-md bg-subtle p-2 font-mono text-2xs leading-4 text-muted">{events.map((e) => <div key={e.seq}>#{e.seq} {e.at} [{e.level}] {e.stage || "-"} {e.kind} — {e.title}</div>)}</div>
     </details>
   );
 
   if (kind) return (
-    <section aria-label="Live findings" className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-100 px-5 py-3">
-        <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+    <section aria-label="Live findings" className="overflow-hidden rounded-lg border border-rule bg-sheet">
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-rule px-5 py-3">
+        <h2 className="text-sm font-semibold text-fg">{title}</h2>
         {statusLine}
         <span className="ml-auto flex gap-1.5"><EvidenceButtons sources={sources} competitors={model.competitors} /></span>
       </header>
       <ErrorBox error={error} />
       <div className="grid xl:grid-cols-[minmax(0,1.15fr)_minmax(380px,1fr)]">
-        <div className="min-w-0 border-b border-slate-100 p-3 xl:border-b-0 xl:border-r">
+        <div className="min-w-0 border-b border-rule p-3 xl:border-b-0 xl:border-r">
           <div className="xl:sticky xl:top-[64px]">
             <ResearchScene kind={kind} model={model} stages={stages} live={live} focus={focus} onFocus={setFocus} fixture={audit?.simulated} queued={audit?.status === "QUEUED"} className="h-[340px] sm:h-[440px] xl:h-[min(520px,calc(100vh-150px))]" />
             {sources.length > 0 && <div className="pane-scroll hidden max-h-[calc(100vh-700px)] min-h-[140px] overflow-y-auto px-2 pb-2 pt-5 xl:block"><SideLists steps={[]} warnings={[]} sources={sources} /></div>}
@@ -251,13 +251,13 @@ export function LiveFindings({ url, active, steps: givenSteps, title = "Research
         </div>
         <div className="min-w-0">
           {digest.length > 0 && <Digest items={digest} live={live} focus={focus} onHover={setFocus} fixture={audit?.simulated} />}
-          <div className="flex items-center justify-between px-5 pt-4 text-xs text-slate-500">
-            <span className="font-medium text-slate-700">Step by step</span>
+          <div className="flex items-center justify-between px-5 pt-4 text-xs text-muted">
+            <span className="font-medium text-fg">Step by step</span>
             <span>{events.length} recorded step(s) · {warnings.length} limitation(s)</span>
           </div>
           <div ref={scroller} onScroll={(e) => { const el = e.currentTarget; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}
-            className="pane-scroll divide-y divide-slate-100 px-5 xl:max-h-[640px] xl:overflow-y-auto">{streamBody}</div>
-          <div className="border-t border-slate-100 bg-slate-50/50 px-5 py-4">
+            className="pane-scroll divide-y divide-rule px-5 xl:max-h-[640px] xl:overflow-y-auto">{streamBody}</div>
+          <div className="border-t border-rule bg-subtle/50 px-5 py-4">
             <SideLists steps={steps} warnings={warnings} sources={[]} />
             {sources.length > 0 && <div className="mt-5 xl:hidden"><SideLists steps={[]} warnings={[]} sources={sources} /></div>}
           </div>
@@ -268,16 +268,16 @@ export function LiveFindings({ url, active, steps: givenSteps, title = "Research
   );
 
   return (
-    <section aria-label="Live findings" className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-100 px-5 py-3">
-        <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+    <section aria-label="Live findings" className="overflow-hidden rounded-lg border border-rule bg-sheet">
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-rule px-5 py-3">
+        <h2 className="text-sm font-semibold text-fg">{title}</h2>
         {statusLine}
         <span className="ml-auto flex gap-1.5"><EvidenceButtons sources={sources} competitors={model.competitors} /></span>
       </header>
       <ErrorBox error={error} />
       <div className="grid lg:grid-cols-[minmax(0,1fr)_280px]">
-        <div className="divide-y divide-slate-100 px-5">{streamBody}</div>
-        <aside className="border-t border-slate-100 bg-slate-50/50 px-5 py-4 lg:border-l lg:border-t-0"><SideLists steps={steps} warnings={warnings} sources={sources} /></aside>
+        <div className="divide-y divide-rule px-5">{streamBody}</div>
+        <aside className="border-t border-rule bg-subtle/50 px-5 py-4 lg:border-l lg:border-t-0"><SideLists steps={steps} warnings={warnings} sources={sources} /></aside>
       </div>
       {technical}
     </section>
