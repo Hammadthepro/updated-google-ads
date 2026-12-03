@@ -1,14 +1,12 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.adapters import registry
 from app.api.deps import current_user, require
 from app.core.config import get_settings
-from app.core.errors import Forbidden
 from app.db.session import get_db
 from app.models import User
 from app.services import auth_service
@@ -16,64 +14,18 @@ from app.services import auth_service
 router = APIRouter(tags=["auth & users"])
 
 
-def _set_cookies(resp: Response, token: str, csrf: str) -> None:
-    s = get_settings()
-    resp.set_cookie(auth_service.SESSION_COOKIE, token, httponly=True, secure=s.SESSION_COOKIE_SECURE, samesite="lax",
-                    max_age=s.SESSION_TTL_HOURS * 3600, path="/")
-    resp.set_cookie(auth_service.CSRF_COOKIE, csrf, httponly=False, secure=s.SESSION_COOKIE_SECURE, samesite="strict",
-                    max_age=s.SESSION_TTL_HOURS * 3600, path="/")
-
-
 @router.get("/auth/config")
-def auth_config(db: Session = Depends(get_db)):
+def auth_config():
+    """Public: which sign-in methods the auth service offers (sign-in itself is Better Auth's, under /api/auth/*)."""
     s = get_settings()
-    data = {"provider": s.AUTH_PROVIDER, "google_client_id": s.GOOGLE_CLIENT_ID if s.AUTH_PROVIDER == "google" else "",
-            "app_env": s.APP_ENV}
-    if s.AUTH_PROVIDER == "dev" and s.APP_ENV != "production":
-        data["dev_users"] = [{"email": u.email, "name": u.name, "role": u.role}
-                             for u in db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.role))]
-    return data
-
-
-class DevLogin(BaseModel):
-    email: EmailStr
-
-
-@router.post("/auth/dev-login")
-def dev_login(body: DevLogin, request: Request, response: Response, db: Session = Depends(get_db)):
-    if get_settings().AUTH_PROVIDER != "dev":
-        raise Forbidden("Development login is disabled")
-    user, token, csrf = auth_service.login(db, {"email": body.email}, ip=request.client.host if request.client else "",
-                                           user_agent=request.headers.get("user-agent", ""))
-    _set_cookies(response, token, csrf)
-    return {"user": auth_service.serialize_user(user, db), "csrf_token": csrf}
-
-
-class GoogleLogin(BaseModel):
-    credential: str
-
-
-@router.post("/auth/google")
-def google_login(body: GoogleLogin, request: Request, response: Response, db: Session = Depends(get_db)):
-    if get_settings().AUTH_PROVIDER != "google":
-        raise Forbidden("Google sign-in is not enabled (AUTH_PROVIDER=dev)")
-    user, token, csrf = auth_service.login(db, {"id_token": body.credential}, ip=request.client.host if request.client else "",
-                                           user_agent=request.headers.get("user-agent", ""))
-    _set_cookies(response, token, csrf)
-    return {"user": auth_service.serialize_user(user, db), "csrf_token": csrf}
-
-
-@router.post("/auth/logout")
-def logout(request: Request, response: Response, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    auth_service.logout(db, request.state.session, user)
-    response.delete_cookie(auth_service.SESSION_COOKIE, path="/")
-    response.delete_cookie(auth_service.CSRF_COOKIE, path="/")
-    return {"ok": True}
+    return {"email_password": True, "google": bool(s.GOOGLE_CLIENT_ID and s.GOOGLE_CLIENT_SECRET), "app_env": s.APP_ENV,
+            "signup_domains": s.allowed_login_domains}
 
 
 @router.get("/auth/me")
 def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return {"user": auth_service.serialize_user(user, db), "auth_provider": registry.get("auth").name}
+    from app.services.saas import account
+    return account.me(db, user)
 
 
 @router.get("/users")

@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import select as sql_select
 from sqlalchemy.orm import Session
 
+from app.core import tenancy
 from app.api.deps import current_user, require
 from app.db.session import get_db
 from app.models import User
@@ -46,7 +47,6 @@ def refresh(sync_new: bool = True, user: User = Depends(require("clients.edit"))
     out = mcc_service.discover(db, user)
     db.commit()
     if sync_new:
-        import threading
         from app.db.session import session_scope
         from app.models import GoogleAdsAccount
         from app.services import account_monitoring
@@ -58,7 +58,7 @@ def refresh(sync_new: bool = True, user: User = Depends(require("clients.edit"))
             with session_scope() as s:
                 account_monitoring.sync_all(s, only=new)
         if new:
-            threading.Thread(target=run, daemon=True).start()
+            tenancy.spawn(run)
         out = {**out, "sync_started_for": len(new)}
     return out
 

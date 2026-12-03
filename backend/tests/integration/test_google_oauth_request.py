@@ -70,6 +70,8 @@ def test_authorization_url_has_every_required_parameter_correctly_encoded(monkey
 
 
 def test_redirect_uri_comes_from_the_environment_then_the_browsers_address_then_localhost(monkeypatch):
+    monkeypatch.setenv("CORS_ORIGINS", "http://localhost:5173,https://forwarded-5173.app.github.dev")  # a trusted origin, or CSRF refuses it
+    reset_settings_cache()
     _, r = _start(headers={"Origin": "https://forwarded-5173.app.github.dev"})
     assert _q(r.json()["authorization_url"])["redirect_uri"] == "https://forwarded-5173.app.github.dev/api/v1/integrations/google/callback"
     assert r.json()["redirect_uri_source"] == "the address of this page"

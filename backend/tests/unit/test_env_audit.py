@@ -6,7 +6,6 @@ import json
 import re
 from pathlib import Path
 
-import pytest
 
 from app.core import env_audit
 from app.core.config import REPO_ROOT, Settings, env_files
@@ -14,7 +13,7 @@ from app.core.env_audit import BY_NAME, EXTERNAL, REGISTRY, RETIRED, audit
 
 APP = Path(__file__).resolve().parents[2] / "app"
 EXAMPLE = REPO_ROOT / ".env.example"
-NOT_SETTINGS = {"COMPOSE_DATABASE_URL"}  # read by docker-compose.yml, not by the backend
+NOT_SETTINGS = {"COMPOSE_DATABASE_URL", "MAIL_DEV_HOST"}  # read by docker-compose.yml / the auth service, not by the backend
 DYNAMIC = {"CORS_ORIGINS", "ALLOWED_LOGIN_DOMAINS"}  # read through Settings properties (cors_origins / allowed_login_domains)
 FAKE = {"GROQ_API_KEY": "gsk_FAKE_SECRET_VALUE_1234567890", "GOOGLE_ADS_CLIENT_SECRET": "GOCSPX-fake-secret-value-abcdef",
         "GOOGLE_ADS_REFRESH_TOKEN": "1//0fake-refresh-token-value-zzzzzz", "PAGESPEED_API_KEY": "AIzaFAKEfakeFAKEfakeFAKEfakeFAKE12345"}
@@ -39,7 +38,7 @@ def test_example_contains_no_secrets_only_safe_defaults():
     for v in REGISTRY:
         if v["secret"] and v["name"] != "DATABASE_URL":
             assert vals[v["name"]] == "", v["name"]
-    assert vals["GOOGLE_ADS_WRITES_ENABLED"] == "false" and vals["AUTH_PROVIDER"] == "dev"
+    assert vals["GOOGLE_ADS_WRITES_ENABLED"] == "false" and "AUTH_PROVIDER" not in vals
     assert vals["EMERGENCY_BRAKE_WRITE_MODE"] == "simulate" and vals["AUTO_NEGATIVES_MODE"] == "shadow"
     assert "app:app@localhost" in vals["DATABASE_URL"]
     Settings(_env_file=str(EXAMPLE))  # the example itself must load
@@ -73,9 +72,6 @@ def test_settings_cleanup_and_normalisation(monkeypatch):
     assert s.BOOTSTRAP_ADMIN_EMAIL == "admin@example.com" and s.GROQ_MODEL == "llama-3.3-70b-versatile"
     assert Settings(_env_file=None, GOOGLE_ADS_LOGIN_CUSTOMER_ID="12-ab").GOOGLE_ADS_LOGIN_CUSTOMER_ID == "12-ab"  # invalid stays visible to check-env
     assert "GOOGLE_ADS_CUSTOMER_ID" not in Settings.model_fields
-    with pytest.raises(ValueError, match="GOOGLE_CLIENT_ID"):
-        Settings(_env_file=None, AUTH_PROVIDER="google", GOOGLE_CLIENT_ID="")
-    assert Settings(_env_file=None, AUTH_PROVIDER="google", GOOGLE_CLIENT_ID="x.apps.googleusercontent.com").AUTH_PROVIDER == "google"
 
 
 def test_env_file_lookup(monkeypatch, tmp_path):
@@ -98,15 +94,15 @@ def lv(rep, var, level):
 
 
 def test_rules_google_signin_vs_ads_oauth():
-    r = run({"AUTH_PROVIDER": "google"})
-    assert lv(r, "GOOGLE_CLIENT_ID", "error") and lv(r, "BOOTSTRAP_ADMIN_EMAIL", "warn")
-    r = run({"AUTH_PROVIDER": "dev", "GOOGLE_CLIENT_ID": "abc.apps.googleusercontent.com"})
-    assert lv(r, "GOOGLE_CLIENT_ID", "info") and not r["counts"]["error"]  # ignored with dev login
+    r = run({"GOOGLE_CLIENT_ID": "abc.apps.googleusercontent.com"})
+    assert lv(r, "GOOGLE_CLIENT_ID", "warn") and not r["counts"]["error"]  # Google sign-in needs the secret too
+    assert not lv(run({"GOOGLE_CLIENT_ID": "abc.apps.googleusercontent.com", "GOOGLE_CLIENT_SECRET": "s"}), "GOOGLE_CLIENT_ID", "warn")
     assert lv(run({"GOOGLE_CLIENT_ID": "12345"}), "GOOGLE_CLIENT_ID", "error")  # wrong shape
     same = "abc.apps.googleusercontent.com"
-    assert lv(run({"AUTH_PROVIDER": "google", "GOOGLE_CLIENT_ID": same, "GOOGLE_ADS_CLIENT_ID": same, "BOOTSTRAP_ADMIN_EMAIL": "a@b.co"}), "GOOGLE_ADS_CLIENT_ID", "warn")
-    r = run({"GOOGLE_CLIENT_SECRET": "x", "GOOGLE_REDIRECT_URI": "https://x/y", "KEYWORD_RESEARCH_MODE": "real"})
-    assert {p["var"] for p in r["problems"] if p["var"] in RETIRED} >= {"GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI", "KEYWORD_RESEARCH_MODE"}
+    assert lv(run({"GOOGLE_CLIENT_ID": same, "GOOGLE_ADS_CLIENT_ID": same, "BOOTSTRAP_ADMIN_EMAIL": "a@b.co"}), "GOOGLE_ADS_CLIENT_ID", "warn")
+    r = run({"AUTH_PROVIDER": "dev", "GOOGLE_REDIRECT_URI": "https://x/y", "KEYWORD_RESEARCH_MODE": "real"})
+    assert {p["var"] for p in r["problems"] if p["var"] in RETIRED} >= {"AUTH_PROVIDER", "GOOGLE_REDIRECT_URI", "KEYWORD_RESEARCH_MODE"}
+    assert lv(run({"CREEM_API_KEY": "creem_test_x"}), "CREEM_WEBHOOK_SECRET", "error")
     assert lv(run({"ALLOWED_LOGIN_DOMAINS": "@example.com"}), "ALLOWED_LOGIN_DOMAINS", "error")
 
 
@@ -137,9 +133,9 @@ def test_rules_groq():
 def test_rules_safety_and_production():
     assert lv(run({"GOOGLE_ADS_WRITES_ENABLED": "true"}), "GOOGLE_ADS_WRITES_ENABLED", "warn")
     prod = run({"APP_ENV": "production"})
-    assert {p["var"] for p in prod["problems"] if p["level"] == "error"} >= {"APP_SECRET_KEY", "TOKEN_ENCRYPTION_KEY", "AUTH_PROVIDER", "SESSION_COOKIE_SECURE"}
-    hardened = run({"APP_ENV": "production", "APP_SECRET_KEY": "k" * 48, "TOKEN_ENCRYPTION_KEY": "9ZKj5vNq0y3uW8cFhB2tXsL1mP6dRaQe4oYiTnVgHwE=", "AUTH_PROVIDER": "google",
-                    "GOOGLE_CLIENT_ID": "a.apps.googleusercontent.com", "BOOTSTRAP_ADMIN_EMAIL": "a@b.co", "SESSION_COOKIE_SECURE": "true",
+    assert {p["var"] for p in prod["problems"] if p["level"] == "error"} >= {"APP_SECRET_KEY", "TOKEN_ENCRYPTION_KEY", "SMTP_HOST", "SESSION_COOKIE_SECURE"}
+    hardened = run({"APP_ENV": "production", "APP_SECRET_KEY": "k" * 48, "TOKEN_ENCRYPTION_KEY": "9ZKj5vNq0y3uW8cFhB2tXsL1mP6dRaQe4oYiTnVgHwE=", "SMTP_HOST": "smtp.example.com",
+                    "BETTER_AUTH_SECRET": "b" * 40, "BOOTSTRAP_ADMIN_EMAIL": "a@b.co", "SESSION_COOKIE_SECURE": "true",
                     "CORS_ORIGINS": "https://app.example.com"})
     assert hardened["counts"]["error"] == 0
     assert lv(run({"TOKEN_ENCRYPTION_KEY": "not-a-key"}), "TOKEN_ENCRYPTION_KEY", "error")
@@ -174,8 +170,8 @@ def test_secret_values_never_appear_in_any_output(tmp_path, capsys):
 
 def test_exit_codes_and_json(tmp_path, capsys):
     bad, good = tmp_path / "bad.env", tmp_path / "good.env"
-    bad.write_text("AUTH_PROVIDER=google\n")
-    good.write_text("APP_ENV=development\nAUTH_PROVIDER=dev\n")
+    bad.write_text("CREEM_API_KEY=creem_test_x\n")  # a payments key without its webhook secret is an error
+    good.write_text("APP_ENV=development\n")
     assert env_audit.run(str(bad), file_only=True) == 1
     capsys.readouterr()
     assert env_audit.run(str(good), as_json=True, file_only=True) == 0
@@ -184,8 +180,8 @@ def test_exit_codes_and_json(tmp_path, capsys):
 
 
 def test_retired_variables_are_not_silently_accepted():
-    rep = run({"GOOGLE_CLIENT_SECRET": "x"})
-    assert lv(rep, "GOOGLE_CLIENT_SECRET", "warn") and "ID tokens" in lv(rep, "GOOGLE_CLIENT_SECRET", "warn")[0]["message"]
+    rep = run({"AUTH_PROVIDER": "dev"})
+    assert lv(rep, "AUTH_PROVIDER", "warn") and "Better Auth" in lv(rep, "AUTH_PROVIDER", "warn")[0]["message"]
 
 
 def test_developer_token_is_retired_not_required():

@@ -112,10 +112,13 @@ HOURS = {"mon-fri": "07:00-19:00", "sat": "08:00-16:00", "sun": "closed"}
 
 
 def reset(include_users: bool = False) -> None:
-    keep = set() if include_users else {"users", "sessions"}
+    # users belong to a workspace and own their auth rows: keeping users keeps those too (CASCADE would otherwise empty them)
+    keep = set() if include_users else {"users", "workspaces", "auth_sessions", "auth_accounts", "auth_verifications"}
     with session_scope() as db:
         names = [t.name for t in reversed(Base.metadata.sorted_tables) if t.name not in keep]
         db.execute(text("TRUNCATE " + ", ".join(f'"{n}"' for n in names) + " RESTART IDENTITY CASCADE"))
+    from app.core import tenancy
+    tenancy.reset_cache()  # the platform workspace may have been truncated: it is recreated on next use
     registry.reset()
 
 

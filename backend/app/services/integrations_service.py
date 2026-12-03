@@ -13,7 +13,6 @@ import logging
 import re
 import time
 from contextlib import contextmanager
-from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
@@ -25,6 +24,7 @@ from app.adapters.ads_oauth import decrypt_token, encrypt_token
 from app.core.config import get_settings
 from app.core.errors import NotFound, ValidationFailed
 from app.core.util import fingerprint, redact
+from app.core import tenancy
 from app.db.session import session_scope
 from app.models import GoogleAdsAccount, IntegrationConfig
 
@@ -32,6 +32,7 @@ from app.models import GoogleAdsAccount, IntegrationConfig
 GOOGLE_SCOPES = {
     "google_ads": ["https://www.googleapis.com/auth/adwords"],
     "ga4": ["https://www.googleapis.com/auth/analytics.readonly"],
+    "search_console": ["https://www.googleapis.com/auth/webmasters.readonly"],
 }
 ADS_API_VERSION = "v26"  # matches the installed google-ads library default
 
@@ -59,6 +60,14 @@ PROVIDERS: dict[str, dict] = {
         "secrets": {"refresh_token": "Refresh token"},
         "required": ["refresh_token"], "oauth": True, "scopes": GOOGLE_SCOPES["ga4"], "uses_google_client": True,
         "docs": "https://developers.google.com/analytics/devguides/reporting/data/v1",
+    },
+    "search_console": {
+        "label": "Google Search Console", "group": "Google",
+        "description": "Organic search queries and pages for the selected site (read-only). Used as supporting evidence; never mixed into Ads data.",
+        "settings": {"site_url": "Search Console site (e.g. sc-domain:example.com or https://www.example.com/)"},
+        "secrets": {"refresh_token": "Refresh token"},
+        "required": ["refresh_token"], "oauth": True, "scopes": GOOGLE_SCOPES["search_console"], "uses_google_client": True,
+        "docs": "https://developers.google.com/webmaster-tools/v1/sites/list",
     },
     "keyword_planner": {
         "label": "Keyword Planner", "group": "Google",
@@ -190,11 +199,6 @@ PROVIDERS: dict[str, dict] = {
         "default_settings": {"port": "587", "security": "starttls"},
         "docs": "https://docs.python.org/3/library/smtplib.html",
     },
-    "google_login": {
-        "label": "Google sign-in (app login)", "group": "System", "readonly": True, "testable": False,
-        "description": "Lets your team sign in with Google (ID-token verification, GOOGLE_CLIENT_ID only). Separate from Google Ads. It can only be verified by signing in.",
-        "settings": {}, "secrets": {}, "required": [], "env_vars": ["GOOGLE_CLIENT_ID"], "docs": "https://developers.google.com/identity/gsi/web/guides/overview",
-    },
     "database": {
         "label": "Database (PostgreSQL / Supabase)", "group": "System", "readonly": True,
         "description": "The application database. Configured through DATABASE_URL.", "settings": {}, "secrets": {}, "required": [], "env_vars": ["DATABASE_URL"], "docs": "",
@@ -226,41 +230,43 @@ PROVIDERS: dict[str, dict] = {
 STATUSES = ["NOT_CONNECTED", "CONFIGURATION_REQUIRED", "CONNECTED", "CONNECTION_FAILED", "AUTHORIZATION_EXPIRED",
             "SYNCHRONIZATION_REQUIRED", "REQUIRES_APPROVAL"]
 # Settings that only the deployment (environment) can change; the page shows them read-only with instructions.
-DEPLOYMENT_MANAGED = {"database", "redis", "google_login"}
+DEPLOYMENT_MANAGED = {"database", "redis"}
 MODES = ("read_only", "execution")
 
 
 # --------------------------------------------------------------------------------------------- store
-_workspace_override: ContextVar[str | None] = ContextVar("integration_workspace", default=None)
+# Google connections belong to each customer workspace; every other integration (research APIs, SMTP, the Google OAuth *client*)
+# is the company's and lives in the platform workspace. A tenant never sees, uses or falls back to another workspace's tokens.
+TENANT_PROVIDERS = {"google_ads", "ga4", "keyword_planner", "search_console"}
+GOOGLE_CLIENT_KEYS = ("client_id", "client_secret")
 
 
 @contextmanager
 def use_workspace(workspace_id: str):
-    """Run integration reads/writes for another workspace (default: the single default workspace). Credentials never cross workspaces."""
-    token = _workspace_override.set(workspace_id)
-    try:
+    """Run integration reads/writes for another workspace. Credentials never cross workspaces."""
+    with tenancy.scope(workspace_id):
         yield
-    finally:
-        _workspace_override.reset(token)
 
 
-def workspace_id(db: Session) -> str:
-    from app.models import Workspace
-    if _workspace_override.get():
-        return _workspace_override.get()
-    wid = db.scalar(select(Workspace.id).where(Workspace.slug == "default"))
-    if wid is None:
-        ws = Workspace(name="Default workspace", slug="default")
-        db.add(ws)
-        db.flush()
-        wid = ws.id
-    return wid
+def workspace_id(db: Session, provider: str | None = None) -> str:
+    """Whose row a provider's credentials are: the workspace in scope for Google connections, else the platform."""
+    if provider is None or provider in TENANT_PROVIDERS:
+        return tenancy.effective(db)
+    return tenancy.platform_workspace_id(db)
+
+
+def is_tenant_google(provider: str, row_workspace: str | None) -> bool:
+    return provider in TENANT_PROVIDERS and tenancy.is_tenant_workspace(row_workspace or tenancy.current())
+
+
+def _cache_scope(provider: str) -> str:
+    return (tenancy.current() or "platform") if provider in TENANT_PROVIDERS else "platform"
 
 
 def _row(db: Session, provider: str, create: bool = False) -> IntegrationConfig | None:
     if provider not in PROVIDERS:
         raise NotFound("Unknown integration")
-    wid = workspace_id(db)
+    wid = workspace_id(db, provider)
     row = db.scalar(select(IntegrationConfig).where(IntegrationConfig.provider == provider, IntegrationConfig.workspace_id == wid))
     if not row and create:
         row = IntegrationConfig(provider=provider, workspace_id=wid, settings=dict(PROVIDERS[provider].get("default_settings", {})),
@@ -411,11 +417,24 @@ _ENV = {
 }
 
 
-def effective(provider: str, row: IntegrationConfig | None, env_fallback: bool = True) -> dict:
-    """Merged values: saved settings + decrypted secrets, falling back to environment variables."""
+def _platform_google_client() -> dict:
+    """The company's Google OAuth client (id + secret) for tenant connections: platform Google Ads card, else environment."""
+    with session_scope() as db, tenancy.unscoped():
+        row = db.scalar(select(IntegrationConfig).where(IntegrationConfig.provider == "google_ads",
+                                                        IntegrationConfig.workspace_id == tenancy.platform_workspace_id(db)))
+        vals = effective("google_ads", row, platform=True)
+    return {k: vals[k] for k in GOOGLE_CLIENT_KEYS if vals.get(k)}
+
+
+def effective(provider: str, row: IntegrationConfig | None, env_fallback: bool = True, *, platform: bool | None = None) -> dict:
+    """Merged values: saved settings + decrypted secrets, falling back to environment variables.
+    For a customer workspace's Google connection only the company's OAuth client is inherited (never a refresh token or manager)."""
     out: dict[str, Any] = {}
     s = get_settings()
-    if env_fallback:
+    tenant = (not platform) and is_tenant_google(provider, row.workspace_id if row is not None else None)
+    if tenant:
+        out.update(_platform_google_client())
+    elif env_fallback:
         for k, env in _ENV.get(provider, {}).items():
             v = getattr(s, env, "")
             if v:
@@ -472,7 +491,7 @@ def ensure_configured(provider: str) -> dict:
 
 def resolve(provider: str) -> dict:
     """Credentials for adapters (own short session; cached ~15s; cleared on every save/disconnect)."""
-    ckey = f"{_workspace_override.get() or 'default'}:{provider}"
+    ckey = f"{_cache_scope(provider)}:{provider}"
     hit = _cache.get(ckey)
     if hit and time.monotonic() - hit[0] < 15:
         return hit[1]
@@ -850,6 +869,37 @@ def _test_ga4(vals: dict, http: httpx.Client, steps: Steps, row, target: str = "
         rows = r.json().get("rows", [])
         steps.ok("Run report (Data API)", f"Property {pid}: report answered ({len(rows)} row(s), sessions + key events, last 7 days). Never mixed into Ads conversions.")
     return {"properties": props}
+
+
+SEARCH_CONSOLE_SITES = "https://www.googleapis.com/webmasters/v3/sites"
+
+
+def _test_search_console(vals: dict, http: httpx.Client, steps: Steps, row, target: str = "all") -> dict:
+    """Search Console API: list the sites the authorised Google user can read (and check the selected one is among them)."""
+    need = [k for k in ("client_id", "client_secret", "refresh_token") if not vals.get(k)]
+    if need:
+        steps.fail("Credentials present", f"Missing: {', '.join(need)}", hint="Use “Connect with Google” for Search Console.")
+        return {}
+    steps.ok("Credentials present")
+    token = refresh_access_token(vals, http, steps)
+    if not token:
+        return {}
+    try:
+        r = http.get(SEARCH_CONSOLE_SITES, headers={"Authorization": f"Bearer {token}"})
+    except httpx.HTTPError as exc:
+        steps.fail("List Search Console sites", f"Could not reach www.googleapis.com: {type(exc).__name__}")
+        return {}
+    if r.status_code != 200:
+        steps.fail("List Search Console sites", _http_error(r),
+                   hint="Enable the Google Search Console API in the Cloud project of the OAuth client." if r.status_code == 403 else "")
+        return {}
+    sites = [{"site": e.get("siteUrl", ""), "permission": e.get("permissionLevel", "")}
+             for e in r.json().get("siteEntry", []) if e.get("permissionLevel") != "siteUnverifiedUser"]
+    steps.ok("List Search Console sites", f"{len(sites)} site(s) visible to this Google user", sites=sites[:100])
+    chosen = vals.get("site_url") or ""
+    if chosen and chosen not in {x["site"] for x in sites}:
+        steps.fail("Selected site", f"{chosen} is not visible to the authorised Google user", hint="Pick a site from the list.")
+    return {"sites": sites}
 
 
 def _groq_probe(http: httpx.Client, key: str, model: str, ids: list[str], steps: Steps, label: str, sub: str) -> dict:
@@ -1443,7 +1493,7 @@ def _test_geoapify(vals: dict, http: httpx.Client, steps: Steps, row, target: st
 _TESTERS: dict[str, Callable] = {"tavily": _test_tavily, "serpapi": _test_serpapi, "dataforseo": _test_dataforseo, "brave_search": _test_brave_search, "web_fetch": _test_web_fetch,
                                  "search_suggestions": _test_search_suggestions,
                                  "openstreetmap": _test_openstreetmap, "geoapify": _test_geoapify,"keyword_planner": _test_keyword_planner, "smtp": _test_smtp, "database": _test_database, "redis": _test_redis,
-                                 "google_ads": _test_google_ads, "ga4": _test_ga4, "groq": _test_groq,
+                                 "google_ads": _test_google_ads, "ga4": _test_ga4, "search_console": _test_search_console, "groq": _test_groq,
                                  "claude": _test_claude, "pagespeed": _test_pagespeed, "places": _test_places,
                                  "crawler": _test_crawler}
 
@@ -1802,7 +1852,7 @@ def _display(provider: str, row: IntegrationConfig | None, miss: list[str], bloc
     spec = PROVIDERS[provider]
     config = "Not configured" if miss else "No credentials needed" if not spec["required"] and not spec.get("secrets") and not spec.get("readonly") else "Configured"
     if spec.get("testable") is False:  # e.g. Google sign-in: only a real sign-in proves it, and that is not a health check of anything else
-        label = "Not configured" if miss else ("Verified by signing in" if _signed_in_with(provider) else "Not verified — sign in with Google to verify")
+        label = "Not configured" if miss else "Configured"
         return {"config": config, "connection": label, "label": label, "testable": False}
     from app.services import integration_errors as ie
     failure = None
@@ -1865,15 +1915,6 @@ def _research_block(row: IntegrationConfig) -> dict | None:
     return None
 
 
-def _signed_in_with(provider: str) -> bool:
-    if provider != "google_login":
-        return False
-    from app.models import ActivityLog
-    with session_scope() as db:
-        return db.scalar(select(ActivityLog.id).where(ActivityLog.action == "auth.login", ActivityLog.details["provider"].as_string().ilike("%google%"))
-                         .limit(1)) is not None
-
-
 def _readonly_info(provider: str) -> dict:
     """Non-secret facts about env-configured system components."""
     from urllib.parse import urlparse
@@ -1887,9 +1928,6 @@ def _readonly_info(provider: str) -> dict:
         return {"host": u.hostname or "", "port": u.port}
     if provider == "smtp":
         return {"host": s.SMTP_HOST, "port": s.SMTP_PORT, "login": bool(s.SMTP_USER), "from": s.SMTP_FROM}
-    if provider == "google_login":
-        return {"auth_provider": s.AUTH_PROVIDER, "active": s.AUTH_PROVIDER == "google", "client_id_set": bool(s.GOOGLE_CLIENT_ID),
-                "bootstrap_admin_set": bool(s.BOOTSTRAP_ADMIN_EMAIL), "allowed_domains": s.allowed_login_domains}
     return {}
 
 
@@ -2020,11 +2058,11 @@ def ai_usage(db: Session, prefix: str) -> dict:
 def options(db: Session, provider: str, *, http: httpx.Client | None = None) -> dict:
     """Real, read-only discovery of the choices a user must pick from (GA4 properties, Claude models).
     Nothing is saved and no connection status changes."""
-    if provider not in ("ga4", "claude"):
+    if provider not in ("ga4", "claude", "search_console"):
         raise ValidationFailed(f"{provider} has no selectable options")
     row = _row(db, provider)
     vals = effective(provider, row)
-    if provider == "ga4":
+    if provider in ("ga4", "search_console"):
         ads = effective("google_ads", _row(db, "google_ads"))
         vals.setdefault("client_id", ads.get("client_id", ""))
         vals.setdefault("client_secret", ads.get("client_secret", ""))
@@ -2037,7 +2075,8 @@ def options(db: Session, provider: str, *, http: httpx.Client | None = None) -> 
         if own:
             client.close()
     failed = next((x for x in steps.items if x["status"] == "FAILED"), None)
-    return {"provider": provider, "ok": failed is None or provider == "ga4" and bool(found.get("properties")),
+    return {"provider": provider, "ok": failed is None or bool(found.get("properties") or found.get("sites")),
+            "sites": found.get("sites", []),
             "error": ({"step": failed["name"], "detail": failed["detail"], "hint": failed.get("hint", "")} if failed else None),
             "properties": found.get("properties", []),
             "models": [m for m in found.get("models", []) if not NOT_CLAUDE_CHAT.search(m)] if provider == "claude" else []}

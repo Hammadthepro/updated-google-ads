@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from app.core import tenancy
 from app.services import integrations_service
 
 
@@ -63,13 +64,6 @@ def challenger_ai():
     record as "independent review not performed"."""
     from app.services import ai_roles
     return ai_roles.build_provider("challenger")
-
-
-@lru_cache
-def auth():
-    from app.adapters.auth import DevLoginAuthenticationProvider, GoogleOIDCAuthenticationProvider
-    from app.core.config import get_settings
-    return GoogleOIDCAuthenticationProvider() if get_settings().AUTH_PROVIDER == "google" else DevLoginAuthenticationProvider()
 
 
 @lru_cache
@@ -132,13 +126,20 @@ def geoapify():
 
 
 ALL = {"google_ads": google_ads, "keyword_research": keyword_research, "places": places, "pagespeed": pagespeed,
-       "crawler": crawler, "ai": ai, "challenger_ai": challenger_ai, "auth": auth, "notifier": notifier,
+       "crawler": crawler, "ai": ai, "challenger_ai": challenger_ai, "notifier": notifier,
        "tavily": tavily, "serpapi": serpapi, "dataforseo": dataforseo, "brave_search": brave_search, "search_suggestions": search_suggestions, "openstreetmap": openstreetmap, "geoapify": geoapify}
+
+
+# Adapters built from a customer workspace's own connection (Google) or its chosen AI model: one instance per workspace, so
+# credentials and model choices never cross tenants. Every other adapter uses company credentials and is shared.
+TENANT_SCOPED = frozenset({"google_ads", "keyword_research", "ai", "challenger_ai"})
+_by_workspace: dict[tuple[str, str], object] = {}
 
 
 def reset() -> None:
     for fn in ALL.values():
         fn.cache_clear()
+    _by_workspace.clear()
 
 
 _overrides: dict = {}
@@ -151,7 +152,15 @@ def override(name: str, adapter) -> None:
 
 
 def get(name: str):
-    return _overrides.get(name) or ALL[name]()
+    if name in _overrides:
+        return _overrides[name]
+    wid = tenancy.current()
+    if wid and name in TENANT_SCOPED and tenancy.is_tenant_workspace(wid):
+        key = (wid, name)
+        if key not in _by_workspace:
+            _by_workspace[key] = ALL[name].__wrapped__()  # same builder, uncached: built in this workspace's scope
+        return _by_workspace[key]
+    return ALL[name]()
 
 
 def optional(name: str):

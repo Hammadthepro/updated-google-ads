@@ -6,10 +6,10 @@ from datetime import date, datetime
 from sqlalchemy import BigInteger, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base, IdMixin, JSONType, TimestampMixin, utcnow
+from app.models.base import Base, IdMixin, JSONType, TimestampMixin, utcnow, TenantMixin
 
 
-class PerformanceSnapshot(IdMixin, Base):
+class PerformanceSnapshot(TenantMixin, IdMixin, Base):
     __tablename__ = "performance_snapshots"
     # unique per ACCOUNT: keyword criterion ids repeat across ad groups and advertisers (migration 0022)
     __table_args__ = (UniqueConstraint("google_ads_account_id", "level", "entity_external_id", "date", "source_type",
@@ -34,7 +34,7 @@ class PerformanceSnapshot(IdMixin, Base):
     source_type: Mapped[str] = mapped_column(String(8), default="NONE")
 
 
-class SearchTermRow(IdMixin, Base):
+class SearchTermRow(TenantMixin, IdMixin, Base):
     __tablename__ = "search_terms"
     __table_args__ = (UniqueConstraint("google_ads_account_id", "campaign_external_id", "ad_group_external_id", "term", "window_days"),)
     google_ads_account_id: Mapped[str] = mapped_column(String(32), index=True)
@@ -54,7 +54,7 @@ class SearchTermRow(IdMixin, Base):
     source_type: Mapped[str] = mapped_column(String(8), default="NONE")
 
 
-class CallRecord(IdMixin, Base):
+class CallRecord(TenantMixin, IdMixin, Base):
     __tablename__ = "call_records"
     google_ads_account_id: Mapped[str] = mapped_column(String(32), index=True)
     campaign_external_id: Mapped[str] = mapped_column(String(40))
@@ -65,7 +65,7 @@ class CallRecord(IdMixin, Base):
     source_type: Mapped[str] = mapped_column(String(8), default="NONE")
 
 
-class ChangeEvent(IdMixin, Base):
+class ChangeEvent(TenantMixin, IdMixin, Base):
     __tablename__ = "change_events"
     google_ads_account_id: Mapped[str] = mapped_column(String(32), index=True)
     external_id: Mapped[str] = mapped_column(String(60), unique=True)
@@ -79,7 +79,7 @@ class ChangeEvent(IdMixin, Base):
     source_type: Mapped[str] = mapped_column(String(8), default="NONE")
 
 
-class EmergencyEvent(TimestampMixin, Base):
+class EmergencyEvent(TenantMixin, TimestampMixin, Base):
     __tablename__ = "emergency_events"
     client_id: Mapped[str | None] = mapped_column(String(32), index=True, nullable=True)
     google_ads_account_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
@@ -95,7 +95,7 @@ class EmergencyEvent(TimestampMixin, Base):
     source_type: Mapped[str] = mapped_column(String(8), default="NONE")
 
 
-class Alert(TimestampMixin, Base):
+class Alert(TenantMixin, TimestampMixin, Base):
     __tablename__ = "alerts"
     client_id: Mapped[str | None] = mapped_column(String(32), index=True, nullable=True)
     channel: Mapped[str] = mapped_column(String(20), default="email")
@@ -117,7 +117,7 @@ class JobRun(TimestampMixin, Base):
     error: Mapped[str] = mapped_column(Text, default="")
 
 
-class Recommendation(TimestampMixin, Base):
+class Recommendation(TenantMixin, TimestampMixin, Base):
     __tablename__ = "recommendations"
     client_id: Mapped[str] = mapped_column(String(32), index=True)
     google_ads_account_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
@@ -142,7 +142,7 @@ class Recommendation(TimestampMixin, Base):
     defer_until: Mapped[date | None] = mapped_column(Date, nullable=True)  # DEFERRED until this date: not proposed again before it
 
 
-class WeeklyReport(TimestampMixin, Base):
+class WeeklyReport(TenantMixin, TimestampMixin, Base):
     __tablename__ = "weekly_reports"
     # migration 0018: one scheduled report per client and week (a unique index; NULL for on-demand reports)
     __table_args__ = (Index("ix_weekly_reports_schedule_key", "schedule_key", unique=True),)
@@ -158,7 +158,7 @@ class WeeklyReport(TimestampMixin, Base):
     schedule_key: Mapped[str | None] = mapped_column(String(80), nullable=True)  # "<client>:<week_end>" for scheduled reports
 
 
-class Experiment(TimestampMixin, Base):
+class Experiment(TenantMixin, TimestampMixin, Base):
     __tablename__ = "experiments"
     client_id: Mapped[str] = mapped_column(String(32), index=True)
     campaign_id: Mapped[str] = mapped_column(ForeignKey("campaigns.id"))
@@ -191,7 +191,7 @@ class PlaybookRule(TimestampMixin, Base):
     source_note: Mapped[str] = mapped_column(Text, default="")
 
 
-class Prediction(TimestampMixin, Base):
+class Prediction(TenantMixin, TimestampMixin, Base):
     __tablename__ = "predictions"
     client_id: Mapped[str] = mapped_column(String(32), index=True)
     subject_type: Mapped[str] = mapped_column(String(30))  # FEASIBILITY / CHANGE

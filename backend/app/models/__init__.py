@@ -5,3 +5,5 @@ from app.models.workflow import *  # noqa: F401,F403
 from app.models.integrations import *  # noqa: F401,F403
 from app.models.agent import *  # noqa: F401,F403
 from app.models.research import *  # noqa: F401,F403
+from app.models.auth import *  # noqa: F401,F403
+from app.models.saas import *  # noqa: F401,F403

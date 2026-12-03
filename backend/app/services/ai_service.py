@@ -18,6 +18,7 @@ from app.core.errors import AppError
 from app.core.util import payload_hash
 from app.models import AIRun
 from app.services import research_events, token_caps
+from app.services.saas import entitlements
 
 RATE_WAIT_MAX = 65.0  # Groq's per-minute windows: wait for the window it names (up to a minute), never forever
 
@@ -191,6 +192,9 @@ def generate(db: Session, purpose: str, payload: dict, *, task_id: str | None = 
                                  reason=f"request of ~{estimate:,} tokens is larger than the {limit:,}-token per-minute budget")
             raise TokenBudgetExceeded(f"The {what} request needs ~{estimate:,} tokens but {model} allows about {limit:,} per minute; "
                                       "nothing was sent", details={"error_kind": "tpm_exceeded", "estimate": estimate, "limit": limit})
+        # plan entitlements of a customer workspace (subscription, AI runs, tokens, rate): checked before anything is sent
+        catalog_model = getattr(provider, "catalog_model_id", None)
+        ent = entitlements.check_ai_call(db, estimate, catalog_model)
         taken, reserved, send_out = [], 0, max_output_tokens
         if caps:  # the application's own caps: checked and reserved before anything is sent
             try:
@@ -270,6 +274,7 @@ def generate(db: Session, purpose: str, payload: dict, *, task_id: str | None = 
         run.tokens_in, run.tokens_out, run.latency_ms = raw.tokens_in, raw.tokens_out, raw.latency_ms
         run.finish_reason, run.provider_status = (raw.finish_reason or "")[:30], (raw.status or "ok")[:40]
         run.cost_usd, run.cost_source = _cost(provider, raw)
+        entitlements.record_ai_usage(db, ent, (raw.tokens_in or 0) + (raw.tokens_out or 0), catalog_model, run.cost_usd or 0.0)
         if raw.finish_reason == "length":  # cut off: the JSON is incomplete, whatever it parses to
             run.error_kind, run.validation_ok = "output_truncated", False
             detail = raw.status if raw.status and raw.status != "ok" else f"max_tokens={send_out or 'provider default'}"

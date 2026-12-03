@@ -9,13 +9,12 @@ whether to reuse what exists or refresh it (`keyword_sources` says what exists a
 from __future__ import annotations
 
 import logging
-import threading
 from datetime import timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core import clock
+from app.core import clock, tenancy
 from app.core.errors import Conflict, ValidationFailed
 from app.core.util import new_id
 from app.db.session import SessionLocal
@@ -115,7 +114,7 @@ def start(db: Session, biz: Business, actor_id: str | None, *, types: list[str],
     ids = {r.audit_type: r.id for r in rows}
     args = (run_id, biz.id, ids, reuse)
     if background:
-        threading.Thread(target=execute, args=args, daemon=True, name=f"audit-run-{run_id[:8]}").start()
+        tenancy.spawn(execute, *args, name=f"audit-run-{run_id[:8]}")
     else:
         execute(*args)
         for r in rows:

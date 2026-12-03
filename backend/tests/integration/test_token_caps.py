@@ -10,6 +10,7 @@ import pytest
 
 from app.adapters import registry
 from app.adapters.ai import AIProvider, RawCompletion
+from app.core import tenancy
 from app.core.errors import ValidationFailed
 from app.db.session import session_scope
 from app.models import AIRoleConfig, AIRun, User
@@ -34,7 +35,7 @@ class Counting(AIProvider):
 
 
 def _caps(ws_id, role="main", **caps):
-    with session_scope() as db:
+    with session_scope() as db, tenancy.unscoped():
         u = db.query(User).filter(User.email == SUPER).one()
         ai_roles.save(db, role, {"provider": "openai", "model": "gpt-x", "api_key": KEY, "enabled": True, "caps": caps}, u)
     ai_roles.invalidate()

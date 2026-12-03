@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.adapters import registry
 from app.adapters.base import AdapterError
-from app.core import clock
+from app.core import clock, tenancy
 from app.core.errors import IntegrationNotConfigured
 from app.models import (Business, CallRecord, Campaign, ChangeEvent, GoogleAdsAccount, JobRun, PerformanceSnapshot,
                         SearchTermRow)
@@ -60,7 +60,7 @@ def upsert_snapshots(db: Session, account: GoogleAdsAccount, level: str, rows: l
     for r in rows:
         d = r["date"] if isinstance(r["date"], date) else date.fromisoformat(str(r["date"]))
         by_key[(str(r["entity_id"]), d)] = {
-            "id": new_id(), "google_ads_account_id": account.id, "client_id": account.client_id, "level": level,
+            "id": new_id(), "workspace_id": account.workspace_id or tenancy.platform_workspace_id(db), "google_ads_account_id": account.id, "client_id": account.client_id, "level": level,
             "entity_external_id": str(r["entity_id"])[:80], "date": d, "source_type": source,
             "campaign_id": camp_map.get(str(r.get("campaign_id") or "")),
             "impressions": int(r.get("impressions") or 0), "clicks": int(r.get("clicks") or 0), "cost_micros": int(r.get("cost_micros") or 0),

@@ -5,30 +5,55 @@ import logging
 
 from sqlalchemy import select
 
-from app.core import clock
+from app.core import clock, tenancy
 from app.db.session import session_scope
 from app.models import Client, JobRun
 
 log = logging.getLogger("gaa.jobs")
 
 
-def _run(job: str, fn):
+def _workspaces(feature: str | None) -> list[str]:
+    """Active workspaces that have clients (and, for a plan-gated job, whose plan includes `feature`)."""
+    from app.models import Workspace
+    from app.services.saas import entitlements
+    with session_scope() as db, tenancy.unscoped():
+        ids = list(db.scalars(select(Workspace.id).where(Workspace.status == "ACTIVE",
+                                                         Workspace.id.in_(select(Client.workspace_id).distinct())).order_by(Workspace.id)))
+        platform = tenancy.platform_workspace_id(db)  # always runs: pre-SaaS data and platform-wide sweeps
+        ids = [platform, *(w for w in ids if w != platform)]
+        return [w for w in ids if not feature or entitlements.for_workspace(db, w).has(feature)]
+
+
+def _run(job: str, fn, *, feature: str | None = None):
+    """Run `fn(db)` once per workspace, each inside its own tenant scope and transaction; one workspace's failure never stops the rest."""
     with session_scope() as db:
         row = JobRun(job=job, status="RUNNING", started_at=clock.now())
         db.add(row)
         db.flush()
         rid = row.id
+    results, errors = {}, {}
     try:
-        with session_scope() as db:
-            result = fn(db)
-        status, err = "SUCCEEDED", ""
-    except Exception as exc:  # noqa: BLE001 — failures are recorded and surface in the emergency brake
-        log.exception("job %s failed", job)
-        result, status, err = None, "FAILED", f"{type(exc).__name__}: {str(exc)[:500]}"
+        workspaces = _workspaces(feature)
+    except Exception as exc:  # noqa: BLE001
+        log.exception("job %s could not list workspaces", job)
+        workspaces, errors["*"] = [], f"{type(exc).__name__}: {str(exc)[:300]}"
+    for wid in workspaces:
+        try:
+            with tenancy.scope(wid), session_scope() as db:
+                out = fn(db)
+            results[wid] = out if isinstance(out, (dict, list, int, float, str, type(None))) else str(out)[:500]
+        except Exception as exc:  # noqa: BLE001 — failures are recorded and surface in the emergency brake
+            log.exception("job %s failed for workspace %s", job, wid)
+            errors[wid] = f"{type(exc).__name__}: {str(exc)[:300]}"
+    status = "FAILED" if errors else "SUCCEEDED"
+    err = "; ".join(f"{w}: {e}" for w, e in errors.items())[:1000]
     with session_scope() as db:
         row = db.get(JobRun, rid)
         row.status, row.error, row.finished_at = status, err, clock.now()
-        row.details = result if isinstance(result, dict) else {"result": str(result)[:500]}
+        merged = {}
+        for wid, out in results.items():  # per-client results (keyed by client) merge across workspaces
+            merged.update(out if isinstance(out, dict) else {wid: out})
+        row.details = {**merged, **({"_errors": errors} if errors else {})}
     return {"job": job, "status": status, "error": err}
 
 
@@ -49,7 +74,8 @@ def hourly_brake():
 
 def optimize_all():
     from app.services import optimization
-    return _run("optimization.run_all", lambda db: {c.name: optimization.run_for_client(db, c) for c in db.scalars(select(Client))})
+    return _run("optimization.run_all", lambda db: {c.name: optimization.run_for_client(db, c) for c in db.scalars(select(Client))},
+                feature="optimization")
 
 
 def insights_all():

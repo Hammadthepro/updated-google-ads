@@ -256,7 +256,7 @@ def test_database_and_redis_checks_are_real_and_the_url_is_never_shown():
     assert redis_res["steps"][0]["name"] == "PING" and any(s["name"] == "Broker queue" for s in redis_res["steps"]) and any(s["name"] == "Worker heartbeat" for s in redis_res["steps"])
     text = json.dumps([_card(sup, "database"), _card(sup, "redis"), db_res, redis_res])
     assert "postgresql://" not in text and "redis://" not in text and "app:app" not in text
-    for p in ("database", "redis", "google_login"):
+    for p in ("database", "redis"):
         assert _card(sup, p)["deployment_managed"] is True
     assert sup.c.put("/api/v1/integrations/database", json={"settings": {}}, headers=sup._h()).status_code == 422
 
@@ -273,24 +273,24 @@ def test_crawler_test_proves_the_ssrf_guard_and_fetches_a_public_page(monkeypatc
 
 
 # --------------------------------------------------------------------------- isolation, permissions, audit
-def test_credentials_are_isolated_per_workspace():
+def test_google_connections_are_isolated_per_workspace_and_company_keys_are_shared():
     with session_scope() as db:
         other = Workspace(name="Other team", slug="other")
         db.add(other)
         db.flush()
         other_id = other.id
+        svc.save(db, "ga4", settings={"property_id": "111"}, secrets={}, user_id=None)
         svc.save(db, "groq", settings={"model": "model-A"}, secrets={"api_key": "gsk_workspaceA_key_123456"}, user_id=None)
     svc.invalidate()
     with session_scope() as db:
-        assert svc.effective("groq", svc._row(db, "groq"))["model"] == "model-A"
         with svc.use_workspace(other_id):
-            assert svc._row(db, "groq") is None  # the other workspace sees nothing of A's credentials
-            assert svc.resolve("groq").get("api_key") in (None, "") and "model" not in {k for k, v in svc.resolve("groq").items() if v and k == "model" and v == "model-A"}
-            svc.save(db, "groq", settings={"model": "model-B"}, secrets={"api_key": "gsk_workspaceB_key_654321"}, user_id=None)
-        assert svc.effective("groq", svc._row(db, "groq"))["model"] == "model-A"  # saving in B did not touch A
-        assert db.query(IntegrationConfig).filter_by(provider="groq").count() == 2
+            assert svc._row(db, "ga4") is None  # the other workspace sees nothing of the platform's Google connection
+            svc.save(db, "ga4", settings={"property_id": "222"}, secrets={}, user_id=None)
+            assert svc.effective("groq", svc._row(db, "groq"))["model"] == "model-A"  # company AI keys serve every workspace
+        assert svc.effective("ga4", svc._row(db, "ga4"))["property_id"] == "111"  # saving in the other workspace did not touch ours
+        assert db.query(IntegrationConfig).filter_by(provider="ga4").count() == 2
         with svc.use_workspace(other_id):
-            assert svc.effective("groq", svc._row(db, "groq"))["model"] == "model-B"
+            assert svc.effective("ga4", svc._row(db, "ga4"))["property_id"] == "222"
     with session_scope() as db:
         db.query(IntegrationConfig).delete()
         db.query(Workspace).filter_by(slug="other").delete()

@@ -9,11 +9,11 @@ EXAMPLE = pathlib.Path(__file__).resolve().parents[3] / ".env.example"
 
 
 def test_env_example_loads_with_safe_defaults(monkeypatch):
-    for key in ("APP_ENV", "GOOGLE_ADS_WRITES_ENABLED", "AUTH_PROVIDER", "AUTO_NEGATIVES_MODE", "EMERGENCY_BRAKE_WRITE_MODE"):
+    for key in ("APP_ENV", "GOOGLE_ADS_WRITES_ENABLED", "AUTO_NEGATIVES_MODE", "EMERGENCY_BRAKE_WRITE_MODE"):
         monkeypatch.delenv(key, raising=False)
     s = Settings(_env_file=str(EXAMPLE))
     assert s.GOOGLE_ADS_WRITES_ENABLED is False
-    assert s.AUTH_PROVIDER == "dev"
+    assert not hasattr(s, "AUTH_PROVIDER")  # sign-in is Better Auth
     assert s.AUTO_NEGATIVES_MODE == "shadow" and s.EMERGENCY_BRAKE_WRITE_MODE == "simulate"
 
 

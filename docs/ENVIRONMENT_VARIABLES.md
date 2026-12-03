@@ -12,13 +12,11 @@ Generated from `backend/app/core/env_audit.py` by `python -m app.cli docs-env` (
 4. Credentials entered on the **Integrations** page are stored encrypted in the database and win over these variables. The page refuses to save credentials until `TOKEN_ENCRYPTION_KEY` (or a random 32+ character `APP_SECRET_KEY`) is set.
 
 ## Google sign-in is not Google Ads OAuth
-| | App login (Google sign-in) | Google Ads / GA4 / Business Profile |
+| | App login (Sign in with Google) | Google Ads / GA4 / Search Console |
 |---|---|---|
-| Variables | `AUTH_PROVIDER=google`, `GOOGLE_CLIENT_ID`, `BOOTSTRAP_ADMIN_EMAIL`, `ALLOWED_LOGIN_DOMAINS` | `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET`, `GOOGLE_ADS_REFRESH_TOKEN`, `GOOGLE_ADS_REDIRECT_URI`, `GOOGLE_ADS_LOGIN_CUSTOMER_ID` (optional) |
-| Flow | Google Identity Services returns an ID token; the backend verifies signature, issuer, audience, expiry, verified email and domain. **Only the client ID is needed** — no secret, no redirect URI. | Authorization-code flow with PKCE; needs client ID + secret + redirect URI and yields a refresh token. |
-| Grants | Access to this app only. Never grants Google Ads access. | Access to Google Ads data (read-only unless writes are separately enabled). |
-| Google Cloud setup | OAuth *Web* client, **Authorised JavaScript origins** = your app origin | OAuth client, **Authorised redirect URI** = `<app origin>/api/v1/integrations/google/callback`; Google Ads API enabled; API access for the Cloud project |
-Google sign-in is optional for local use: with `AUTH_PROVIDER=dev` (development only) users that already exist can sign in by email. `AUTH_PROVIDER=dev` is refused when `APP_ENV=production`.
+| Variables | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | the company OAuth client on the platform Integrations page (`GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET`) |
+| Flow | Better Auth OAuth (openid, email, profile); redirect URI `<APP_URL>/api/auth/callback/google` | Authorization-code flow with PKCE per product; redirect URI `<app origin>/api/v1/integrations/google/callback` |
+| Grants | Access to this app only. Never grants Google Ads access. | Each workspace connects its own Google Ads, GA4 and Search Console separately (read-only unless writes are separately enabled). |
 
 ## Google Ads: no developer token
 Google **sunset developer tokens on 2026-09-09** ([official guide](https://developers.google.com/google-ads/api/docs/api-policy/developer-token)). Sending one is optional and ignored, so the app neither requires nor sends `GOOGLE_ADS_DEVELOPER_TOKEN`. What matters now is the **API access level of the Google Cloud project that owns your OAuth client** (Test, Explorer, Basic or Standard), shown on the Google Ads API Overview page in Cloud Console:
@@ -40,6 +38,7 @@ Groq is used as soon as `GROQ_API_KEY` and `GROQ_MODEL` are set — here or on t
 |---|---|---|---|---|
 | `APP_ENV` | optional | `development` | development | test | staging | production. production switches on the safety guards. | core/config.py, main.py |
 | `LOG_LEVEL` | optional | `INFO` | Python log level. | main.py |
+| `APP_URL` | optional | `http://localhost:5173` | Public address of the app (links in emails, Creem return URL, OAuth callbacks). | auth service, services/saas/billing.py |
 
 ### Safety
 
@@ -49,12 +48,6 @@ Groq is used as soon as `GROQ_API_KEY` and `GROQ_MODEL` are set — here or on t
 | `AUTO_NEGATIVES_MODE` | optional | `shadow` | shadow = negatives are only proposed; active = safe negatives may be applied (also needs a system setting). | services/safety.py, optimization.py |
 | `AUTO_NEGATIVES_DAILY_LIMIT` | optional | `25` | Maximum automatic negatives per day. | services/optimization.py |
 | `EMERGENCY_BRAKE_WRITE_MODE` | optional | `simulate` | simulate | disabled | real — what the emergency brake does to Google Ads. | services/emergency.py, safety.py |
-
-### Login
-
-| Variable | Needed | Default | Purpose | Read by |
-|---|---|---|---|---|
-| `AUTH_PROVIDER` | optional | `dev` | dev = email login for users that already exist (local development only; never allowed in production); google = Google sign-in. | adapters/registry.py, auth_users.py |
 
 ### Infrastructure
 
@@ -73,17 +66,28 @@ Groq is used as soon as `GROQ_API_KEY` and `GROQ_MODEL` are set — here or on t
 | `TOKEN_ENCRYPTION_KEY` 🔒 | when: production, or saving credentials on the Integrations page | — | Fernet key that encrypts credentials saved on the Integrations page. Required in production. | adapters/ads_oauth/__init__.py |
 | `CORS_ORIGINS` | optional | `http://localhost:5173` | Comma-separated browser origins allowed to call the API. | main.py (cors_origins) |
 | `SESSION_COOKIE_SECURE` | optional | `false` | true sends the session cookie over HTTPS only. Must be true in production. | main.py, auth_users.py |
-| `SESSION_TTL_HOURS` | optional | `12` | Login session lifetime. | services/auth_service.py |
+| `BETTER_AUTH_SECRET` 🔒 | when: production | — | Signs Better Auth session cookies (32+ random chars). Blank = APP_SECRET_KEY. | auth/src/config.ts, services/auth_bridge.py |
+| `SESSION_TTL_HOURS` | optional | `168` | Login session lifetime. | auth/src/auth.ts |
 | `RATE_LIMIT_PER_MINUTE` | optional | `300` | API requests per minute per client. | main.py |
 | `AUTH_RATE_LIMIT_PER_MINUTE` | optional | `30` | Login attempts per minute per client. | main.py |
 
-### App login (Google)
+### Sign-in
 
 | Variable | Needed | Default | Purpose | Read by |
 |---|---|---|---|---|
-| `BOOTSTRAP_ADMIN_EMAIL` | when: AUTH_PROVIDER=google and no Super Admin exists yet | — | The first Google account allowed to sign in; it becomes Super Admin. Everyone else must be invited. | services/auth_service.py |
-| `ALLOWED_LOGIN_DOMAINS` | optional | — | Comma-separated email domains allowed to sign in (blank = any invited account). | adapters/auth (allowed_login_domains) |
-| `GOOGLE_CLIENT_ID` | when: AUTH_PROVIDER=google | — | OAuth Web client ID for Google SIGN-IN (ID-token flow). The only Google sign-in credential the app uses. | adapters/auth/__init__.py, auth_users.py |
+| `BOOTSTRAP_ADMIN_EMAIL` | optional | — | This account becomes the platform Super Admin at its first sign-in (while none exists). | services/saas/provisioning.py |
+| `ALLOWED_LOGIN_DOMAINS` | optional | — | Comma-separated email domains allowed to use the app (blank = anyone can sign up). | services/saas/provisioning.py |
+| `GOOGLE_CLIENT_ID` | optional | — | OAuth Web client ID for 'Sign in with Google' (openid/email/profile only; grants no Ads/GA4/Search Console access). | auth/src/auth.ts |
+| `GOOGLE_CLIENT_SECRET` 🔒 | optional | — | Client secret of the Google sign-in client above. | auth/src/auth.ts |
+| `MAIL_DEV_HOST` | optional | — | Development only: host:port of a local mail catcher (the bundled Mailpit) used by the auth service when SMTP_HOST is blank. | auth/src/config.ts |
+
+### Payments
+
+| Variable | Needed | Default | Purpose | Read by |
+|---|---|---|---|---|
+| `CREEM_API_KEY` 🔒 | when: paid plans | — | Creem API key (creem_test_... = sandbox). Without it plans cannot be bought. | services/saas/creem.py |
+| `CREEM_WEBHOOK_SECRET` 🔒 | when: paid plans | — | Creem webhook signing secret (Developers > Webhooks). Webhooks without a valid signature are refused. | services/saas/creem.py |
+| `CREEM_API_BASE` | optional | — | Override of the Creem API base URL (blank = chosen from the key). | services/saas/creem.py |
 
 ### Google Ads
 
@@ -141,7 +145,7 @@ Groq is used as soon as `GROQ_API_KEY` and `GROQ_MODEL` are set — here or on t
 
 | Variable | Needed | Default | Purpose | Read by |
 |---|---|---|---|---|
-| `SMTP_HOST` | when: alert emails are wanted | — | SMTP server for alert emails. | adapters/notifications |
+| `SMTP_HOST` | when: production | — | SMTP server for sign-up verification, password reset and alert emails. | auth/src/mailer.ts, adapters/notifications |
 | `SMTP_PORT` | optional | `587` | SMTP port (STARTTLS). | adapters/notifications |
 | `SMTP_USER` | optional | — | SMTP username (blank = no login). | adapters/notifications |
 | `SMTP_PASSWORD` 🔒 | optional | — | SMTP password. | adapters/notifications |
@@ -166,7 +170,7 @@ Groq is used as soon as `GROQ_API_KEY` and `GROQ_MODEL` are set — here or on t
 | Variable | Why |
 |---|---|
 | `GOOGLE_ADS_DEVELOPER_TOKEN` | Not needed: Google sunset developer tokens on 2026-09-09. API access is now tied to the Google Cloud project that owns your OAuth client (see the Google Ads API overview page in Cloud Console). The app no longer sends or requires it. Remove it from .env. |
-| `GOOGLE_CLIENT_SECRET` | Not used: sign-in verifies Google ID tokens with the client ID only (no authorization-code exchange). Remove it from .env. Do not confuse it with GOOGLE_ADS_CLIENT_SECRET. |
+| `AUTH_PROVIDER` | Retired: sign-in is Better Auth (email + password, optional Google). Remove it from .env. |
 | `GOOGLE_REDIRECT_URI` | Not used: Google sign-in has no redirect (the Google button returns a token to the page). The Ads redirect is GOOGLE_ADS_REDIRECT_URI. |
 | `KEYWORD_RESEARCH_MODE` | Not used: Keyword Planner follows the Google Ads connection on the Integrations page. |
 | `INTEGRATION_MODE` | Removed: there is no mock mode any more. Every integration is real; configure it on the Integrations page. |

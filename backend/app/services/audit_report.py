@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import hashlib
 import re
-import threading
 from collections import Counter
 
 from sqlalchemy import select
@@ -23,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.adapters import registry
 from app.adapters.base import AdapterError
-from app.core import clock
+from app.core import clock, tenancy
 from app.core.errors import Conflict, IntegrationNotConfigured, NotFound
 from app.core.util import canonical_json, normalize_term
 from app.db.session import SessionLocal, session_scope
@@ -898,7 +897,7 @@ def launch(db: Session, biz: Business, client: Client, user_id: str | None, *, s
         run(rep.id)
         db.expire_all()
         return db.get(AuditReport, rep.id)
-    threading.Thread(target=run, args=(rep.id,), daemon=True).start()
+    tenancy.spawn(run, rep.id)
     return rep
 
 

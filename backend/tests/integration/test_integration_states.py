@@ -55,7 +55,3 @@ def test_openstreetmap_needs_no_credentials_and_is_only_connected_after_a_real_t
     assert c["display"]["config"] == "No credentials needed" and c["display"]["label"] in ("Configured, not tested", "Connected", "Partly connected", "Provider unavailable", "Connection failed")
     assert c["provider"] != "geoapify" and _card("geoapify")["display"]["config"] == "Not configured"  # separate providers, separate states
 
-
-def test_google_sign_in_is_never_shown_as_connected():
-    c = _card("google_login")
-    assert c["display"]["testable"] is False and c["display"]["label"] != "Connected"

@@ -32,9 +32,11 @@ NOTES = {
                  "# TOKEN_ENCRYPTION_KEY: python -c \"from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())\"\n"
                  "#   (a Fernet key: 44 characters ending in '='. A hex string or the APP_SECRET_KEY recipe above is NOT valid.)\n"
                  "# Required (32+ random chars / a Fernet key) in production, and before saving credentials on the Integrations page."),
-    "App login (Google)": ("# Google SIGN-IN uses the Identity Services ID-token flow: only GOOGLE_CLIENT_ID is needed (no client secret, no redirect URI).\n"
-                           "# Create an OAuth *Web* client in Google Cloud, add your app origin under 'Authorised JavaScript origins', then set AUTH_PROVIDER=google (dev = email login for existing users, local only).\n"
-                           "# This is NOT the Google Ads OAuth client below. BOOTSTRAP_ADMIN_EMAIL becomes the first Super Admin; everyone else is invited."),
+    "Sign-in": ("# Sign-in is Better Auth (the `auth` service): email + password with email verification and password reset, optional Google.\n"
+                "# 'Sign in with Google' needs GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET (an OAuth *Web* client; redirect URI <APP_URL>/api/auth/callback/google).\n"
+                "# It asks for openid/email/profile only and grants NO Google Ads / GA4 / Search Console access (those are connected separately)."),
+    "Payments": ("# Creem (creem.io). creem_test_ keys use the sandbox API. Webhook URL: <APP_URL>/api/v1/billing/webhooks/creem\n"
+                 "# Plans are bought only after an administrator pastes each plan's Creem product ids on the admin dashboard."),
     "Google Ads": ("# Google Ads API. NO developer token: Google sunset them on 2026-09-09. API access levels (Test / Explorer / Basic / Standard)\n"
                    "# belong to the Google Cloud project that owns the OAuth client below; see the Google Ads API Overview page in Cloud Console.\n"
                    "# Test access calls TEST accounts only; a non-test account needs a higher level. Keyword Planner needs Basic or Standard.\n"
@@ -49,7 +51,7 @@ NOTES = {
     "Email": "# Alert emails are sent when SMTP_HOST is set; otherwise alerts stay in the app and are marked as not emailed.",
 }
 KEEP_DEFAULT = {"APP_ENV", "LOG_LEVEL", "GOOGLE_ADS_WRITES_ENABLED", "AUTO_NEGATIVES_MODE", "EMERGENCY_BRAKE_WRITE_MODE",
-                "AUTH_PROVIDER", "REDIS_URL", "CELERY_TASK_ALWAYS_EAGER", "CORS_ORIGINS", "SESSION_COOKIE_SECURE",
+                "REDIS_URL", "CELERY_TASK_ALWAYS_EAGER", "CORS_ORIGINS", "SESSION_COOKIE_SECURE",
                 "SMTP_PORT", "SMTP_FROM", "CRAWLER_MAX_PAGES", "CRAWLER_MAX_DEPTH", "CRAWLER_TIMEOUT_SECONDS", "RESEARCH_CLIENT_MAX_PAGES",
                 "RESEARCH_CLIENT_MIN_PAGES", "RESEARCH_MAX_COMPETITORS", "RESEARCH_COMPETITOR_MAX_PAGES", "SESSION_TTL_HOURS",
                 "RATE_LIMIT_PER_MINUTE", "AUTH_RATE_LIMIT_PER_MINUTE", "AUTO_NEGATIVES_DAILY_LIMIT"}
@@ -88,12 +90,10 @@ def render_docs() -> str:
          "3. Blank values mean “use the default”. Quotes and surrounding spaces are trimmed. `GAA_ENV_FILE=<path>` loads only that file; `GAA_ENV_FILE=none` loads none (tests).",
          "4. Credentials entered on the **Integrations** page are stored encrypted in the database and win over these variables. The page refuses to save credentials until `TOKEN_ENCRYPTION_KEY` (or a random 32+ character `APP_SECRET_KEY`) is set.", "",
          "## Google sign-in is not Google Ads OAuth",
-         "| | App login (Google sign-in) | Google Ads / GA4 / Business Profile |", "|---|---|---|",
-         "| Variables | `AUTH_PROVIDER=google`, `GOOGLE_CLIENT_ID`, `BOOTSTRAP_ADMIN_EMAIL`, `ALLOWED_LOGIN_DOMAINS` | `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET`, `GOOGLE_ADS_REFRESH_TOKEN`, `GOOGLE_ADS_REDIRECT_URI`, `GOOGLE_ADS_LOGIN_CUSTOMER_ID` (optional) |",
-         "| Flow | Google Identity Services returns an ID token; the backend verifies signature, issuer, audience, expiry, verified email and domain. **Only the client ID is needed** — no secret, no redirect URI. | Authorization-code flow with PKCE; needs client ID + secret + redirect URI and yields a refresh token. |",
-         "| Grants | Access to this app only. Never grants Google Ads access. | Access to Google Ads data (read-only unless writes are separately enabled). |",
-         "| Google Cloud setup | OAuth *Web* client, **Authorised JavaScript origins** = your app origin | OAuth client, **Authorised redirect URI** = `<app origin>/api/v1/integrations/google/callback`; Google Ads API enabled; API access for the Cloud project |",
-         "Google sign-in is optional for local use: with `AUTH_PROVIDER=dev` (development only) users that already exist can sign in by email. `AUTH_PROVIDER=dev` is refused when `APP_ENV=production`.", "",
+         "| | App login (Sign in with Google) | Google Ads / GA4 / Search Console |", "|---|---|---|",
+         "| Variables | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | the company OAuth client on the platform Integrations page (`GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET`) |",
+         "| Flow | Better Auth OAuth (openid, email, profile); redirect URI `<APP_URL>/api/auth/callback/google` | Authorization-code flow with PKCE per product; redirect URI `<app origin>/api/v1/integrations/google/callback` |",
+         "| Grants | Access to this app only. Never grants Google Ads access. | Each workspace connects its own Google Ads, GA4 and Search Console separately (read-only unless writes are separately enabled). |", "",
          "## Google Ads: no developer token",
          "Google **sunset developer tokens on 2026-09-09** ([official guide](https://developers.google.com/google-ads/api/docs/api-policy/developer-token)). Sending one is optional and ignored, so the app neither requires nor sends `GOOGLE_ADS_DEVELOPER_TOKEN`. "
          "What matters now is the **API access level of the Google Cloud project that owns your OAuth client** (Test, Explorer, Basic or Standard), shown on the Google Ads API Overview page in Cloud Console:",

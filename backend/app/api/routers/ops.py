@@ -8,8 +8,8 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_user, require
-from app.core import clock
+from app.api.deps import current_user, require, require_feature
+from app.core import clock, tenancy
 from app.core.config import get_settings
 from app.core.errors import Forbidden, NotFound, ValidationFailed
 from app.db.session import get_db
@@ -73,10 +73,9 @@ class AccountSyncIn(BaseModel):
     customer_ids: list[str] | None = None
 
 
-@router.post("/monitor/accounts/sync", tags=["monitoring"])
+@router.post("/monitor/accounts/sync", tags=["monitoring"], dependencies=[Depends(require_feature("advanced_monitoring"))])
 def mcc_sync(body: AccountSyncIn | None = None, sync: bool = False, user: User = Depends(require("monitor.run")), db: Session = Depends(get_db)):
     """Read-only sync of the eligible advertiser accounts (or the given ones the user can see). Runs in the background unless sync=true."""
-    import threading
     from app.db.session import session_scope
     from app.services import account_monitoring
     visible = {a.customer_id for a in account_monitoring.visible_accounts(db, user)}
@@ -88,7 +87,7 @@ def mcc_sync(body: AccountSyncIn | None = None, sync: bool = False, user: User =
             return account_monitoring.sync_all(s, only=only)
     if sync:
         return {"started": True, "accounts": len(only), "results": run()}
-    threading.Thread(target=run, daemon=True).start()
+    tenancy.spawn(run)
     return {"started": True, "accounts": len(only)}
 
 
@@ -207,7 +206,7 @@ def recs(client_id: str | None = None, user: User = Depends(require("reports.vie
     return [optimization.serialize(r) for r in db.scalars(q) if ids is None or r.client_id in ids]
 
 
-@router.post("/recommendations/run/{client_id}", tags=["optimization"])
+@router.post("/recommendations/run/{client_id}", tags=["optimization"], dependencies=[Depends(require_feature("optimization"))])
 def run_opt(client_id: str, user: User = Depends(require("monitor.run")), db: Session = Depends(get_db)):
     _client_ok(db, user, client_id)
     out = optimization.run_for_client(db, db.get(Client, client_id))
@@ -289,7 +288,7 @@ def set_reporting_prefs(client_id: str, body: PrefsIn, user: User = Depends(requ
     return out
 
 
-@router.post("/reports/generate/{client_id}", tags=["reports"])
+@router.post("/reports/generate/{client_id}", tags=["reports"], dependencies=[Depends(require_feature("basic_reporting"))])
 def gen_report(client_id: str, user: User = Depends(require("monitor.run")), db: Session = Depends(get_db)):
     _client_ok(db, user, client_id)
     r = reporting.generate(db, db.get(Client, client_id))
@@ -320,7 +319,7 @@ def list_exps(user: User = Depends(require("reports.view")), db: Session = Depen
     return [experiments.serialize(e) for e in db.scalars(select(Experiment).order_by(Experiment.created_at.desc())) if ids is None or e.client_id in ids]
 
 
-@router.post("/experiments", tags=["experiments"])
+@router.post("/experiments", tags=["experiments"], dependencies=[Depends(require_feature("optimization"))])
 def create_exp(body: ExpIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     e = experiments.propose(db, user, body.campaign_id, body.variable, body.hypothesis, body.treatment)
     db.commit()
@@ -342,7 +341,7 @@ class WinnerIn(BaseModel):
     reason: str = ""
 
 
-@router.post("/experiments/{exp_id}/select-winner", tags=["experiments"])
+@router.post("/experiments/{exp_id}/select-winner", tags=["experiments"], dependencies=[Depends(require_feature("optimization"))])
 def winner(exp_id: str, body: WinnerIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     a = experiments.select_winner(db, user, exp_id, body.arm, body.reason)
     db.commit()

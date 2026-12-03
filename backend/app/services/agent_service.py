@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import logging
 import re
-import threading
 from collections.abc import Callable
 from datetime import timedelta
 
@@ -25,7 +24,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.adapters import registry
-from app.core import clock
+from app.core import clock, tenancy
 from app.core.errors import AppError, Conflict, Forbidden, IntegrationNotConfigured, NotFound, ValidationFailed
 from app.db.session import SessionLocal
 from app.models import (AgentConversation, AgentMessage, AgentRun, Audit, Business, Client, FeasibilityResult, User)
@@ -436,7 +435,7 @@ def dispatch(run_id: str, *, sync: bool = False) -> None:
     if sync:
         execute(run_id)
     else:
-        threading.Thread(target=execute, args=(run_id,), daemon=True).start()
+        tenancy.spawn(execute, run_id)
 
 
 def resume(db: Session, user: User, run_id: str) -> AgentRun:

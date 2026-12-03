@@ -132,7 +132,7 @@ def test_an_unreachable_database_is_named_not_a_bare_internal_error():
         yield  # pragma: no cover
     app.dependency_overrides[get_db] = broken
     try:
-        r = TestClient(app).post("/api/v1/auth/dev-login", json={"email": "someone@example.com"})
+        r = TestClient(app).get("/api/v1/public/plans")
     finally:
         app.dependency_overrides.pop(get_db, None)
     assert r.status_code == 503 and r.json()["error"]["code"] == "database_unavailable"
@@ -152,7 +152,7 @@ def test_a_schema_behind_the_code_is_named():
         yield  # pragma: no cover
     app.dependency_overrides[get_db] = behind
     try:
-        r = TestClient(app).post("/api/v1/auth/dev-login", json={"email": "someone@example.com"})
+        r = TestClient(app).get("/api/v1/public/plans")
     finally:
         app.dependency_overrides.pop(get_db, None)
     assert r.status_code == 503 and r.json()["error"]["code"] == "database_schema_outdated" and "alembic upgrade head" in r.text

@@ -1,14 +1,11 @@
-"""#1 dev login, #2 unauthorized blocked, #3 role permissions, #4 create client, #5 create business, Google OIDC verification."""
+"""#1 session sign-in, #2 unauthorized blocked, #3 role permissions, #4 create client, #5 create business, session cookie verification."""
 from __future__ import annotations
 
-import pytest
 
-from app.adapters.auth import GoogleOIDCAuthenticationProvider
-from app.core.errors import Unauthorized
-from tests.conftest import ADMIN, ANALYST, MANAGER, SUPER, Api
+from tests.conftest import ADMIN, ANALYST, MANAGER, SUPER, Api, session_for
 
 
-def test_dev_login_and_me():
+def test_session_sign_in_and_me():
     api = Api(MANAGER)
     me = api.get("/auth/me").json()
     assert me["user"]["email"] == MANAGER and me["user"]["role"] == "CAMPAIGN_MANAGER"
@@ -19,8 +16,9 @@ def test_unauthorized_blocked():
     anon = Api()
     assert anon.get("/clients").status_code == 401
     assert anon.get("/approvals").status_code == 401
-    r = anon.c.post("/api/v1/auth/dev-login", json={"email": "stranger@evil.example"})
-    assert r.status_code == 401 and "invited" in r.text
+    forged = Api()
+    forged.c.cookies.set("gaa.session_token", "not-a-token.c2lnbmF0dXJl")
+    assert forged.get("/auth/me").status_code == 401
 
 
 def test_deactivated_user_loses_access(db):
@@ -32,7 +30,7 @@ def test_deactivated_user_loses_access(db):
     assert temp.get("/auth/me").status_code == 200
     assert sup.patch(f"/users/{uid}", {"is_active": False}).status_code == 200
     assert temp.get("/auth/me").status_code == 401  # sessions revoked immediately
-    assert Api().c.post("/api/v1/auth/dev-login", json={"email": "temp.user@napollo.example"}).status_code == 401
+    assert Api("temp.user@napollo.example").get("/auth/me").status_code == 401  # a new session of a deactivated user is refused too
 
 
 def test_role_based_permissions_matrix():
@@ -85,28 +83,21 @@ def test_create_client_and_business_with_validation():
     assert {"client.created", "business.created"} <= {a["action"] for a in acts}
 
 
-def _claims(**over):
-    base = {"iss": "https://accounts.google.com", "aud": "client-123", "email": "admin@napollo.example", "email_verified": True,
-            "sub": "1234567890", "name": "Alex"}
-    return {**base, **over}
+def test_session_cookie_signature_and_expiry():
+    from app.services import auth_bridge
+    good = session_for(ANALYST)
+    token = auth_bridge.verify_cookie(good)
+    assert token and auth_bridge.verify_cookie(good, "another-secret-of-at-least-32-chars!!") is None
+    assert auth_bridge.verify_cookie(token + ".AAAA") is None and auth_bridge.verify_cookie(token) is None
+    tampered = Api()
+    tampered.c.cookies.set("gaa.session_token", good[:-3] + "xyz")
+    assert tampered.get("/auth/me").status_code == 401
+    expired = Api()
+    expired.c.cookies.set("gaa.session_token", session_for(ANALYST, hours=-1))
+    assert expired.get("/auth/me").status_code == 401
 
 
-def test_google_oidc_verification(monkeypatch):
-    monkeypatch.setenv("GOOGLE_CLIENT_ID", "client-123")
-    monkeypatch.setenv("ALLOWED_LOGIN_DOMAINS", "napollo.example")
-    from app.core.config import reset_settings_cache
-    reset_settings_cache()
-    try:
-        ok = GoogleOIDCAuthenticationProvider(verifier=lambda t, aud: _claims())
-        assert ok.verify({"id_token": "tok"})["email"] == "admin@napollo.example"
-        for bad in (_claims(aud="other"), _claims(iss="evil.com"), _claims(email_verified=False), _claims(email="x@gmail.com")):
-            with pytest.raises(Unauthorized):
-                GoogleOIDCAuthenticationProvider(verifier=lambda t, aud, b=bad: b).verify({"id_token": "tok"})
-        def boom(t, aud):
-            raise ValueError("bad signature")
-        with pytest.raises(Unauthorized):
-            GoogleOIDCAuthenticationProvider(verifier=boom).verify({"id_token": "tok"})
-        with pytest.raises(Unauthorized):
-            ok.verify({})
-    finally:
-        reset_settings_cache()
+def test_cross_site_writes_are_refused():
+    api = Api(ADMIN)
+    assert api.c.post("/api/v1/clients", json={}, headers={"Origin": "https://evil.example"}).status_code == 403
+    assert api.c.post("/api/v1/clients", json={}, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403

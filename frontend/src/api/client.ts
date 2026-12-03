@@ -1,4 +1,4 @@
-// Thin fetch wrapper: same-origin cookies, CSRF double-submit header, typed errors.
+// Thin fetch wrapper: same-origin cookies (the Better Auth session), typed errors. CSRF: the API checks the browser's Origin header.
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -11,15 +11,9 @@ export class ApiError extends Error {
   }
 }
 
-function csrfToken(): string {
-  const m = document.cookie.match(/(?:^|;\s*)gaa_csrf=([^;]+)/);
-  return m ? decodeURIComponent(m[1]) : "";
-}
-
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (method !== "GET") headers["X-CSRF-Token"] = csrfToken();
   const res = await fetch(`/api/v1${path}`, {
     method,
     headers,

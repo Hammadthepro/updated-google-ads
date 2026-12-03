@@ -81,11 +81,12 @@ def test_secrets_never_returned_by_api(monkeypatch):
 def test_production_config_guards():
     from app.core.config import Settings
     with pytest.raises(ValueError):
-        Settings(APP_ENV="production", AUTH_PROVIDER="dev", GOOGLE_CLIENT_ID="a.apps.googleusercontent.com", APP_SECRET_KEY="x" * 40)
+        Settings(APP_ENV="production", APP_SECRET_KEY="dev-short", SESSION_COOKIE_SECURE=True)
     with pytest.raises(ValueError):
-        Settings(APP_ENV="production", AUTH_PROVIDER="google", GOOGLE_CLIENT_ID="a.apps.googleusercontent.com", APP_SECRET_KEY="dev-short")
+        Settings(APP_ENV="production", APP_SECRET_KEY="x" * 40, SESSION_COOKIE_SECURE=False)
     with pytest.raises(ValueError):
-        Settings(AUTH_PROVIDER="google")  # nobody could sign in without a client id
+        Settings(APP_ENV="production", APP_SECRET_KEY="x" * 40, SESSION_COOKIE_SECURE=True, BETTER_AUTH_SECRET="short")
+    assert Settings(APP_ENV="production", APP_SECRET_KEY="x" * 40, SESSION_COOKIE_SECURE=True).APP_ENV == "production"
 
 
 def test_security_headers_and_no_store():
@@ -96,11 +97,11 @@ def test_security_headers_and_no_store():
     assert "X-Request-ID" in r.headers
 
 
-def test_csrf_required_for_state_changes():
+def test_cross_origin_state_changes_are_refused():
     api = Api(ADMIN)
-    r = api.c.post("/api/v1/clients", json={"name": "No CSRF"})
-    assert r.status_code == 403 and "CSRF" in r.text
-    r = api.c.post("/api/v1/clients", json={"name": "Bad CSRF"}, headers={"X-CSRF-Token": "forged"})
+    r = api.c.post("/api/v1/clients", json={"name": "Forged"}, headers={"Origin": "https://attacker.example"})
+    assert r.status_code == 403
+    r = api.c.post("/api/v1/clients", json={"name": "Forged"}, headers={"Referer": "https://attacker.example/page"})
     assert r.status_code == 403
 
 
@@ -113,13 +114,12 @@ def test_auth_rate_limit():
     assert limiter.hit(key, 30) is False
 
 
-def test_session_cookie_is_httponly():
-    from app.main import app
-    from fastapi.testclient import TestClient
-    r = TestClient(app).post("/api/v1/auth/dev-login", json={"email": ADMIN})
-    cookies = r.headers.get_list("set-cookie")
-    sess = next(c for c in cookies if c.startswith("gaa_session="))
-    assert "HttpOnly" in sess and "samesite=lax" in sess.lower()
+def test_the_api_never_issues_session_cookies():
+    """Sessions are issued only by the auth service (Better Auth, HttpOnly + SameSite=Lax); the API only verifies them."""
+    r = Api(ADMIN).get("/auth/me")
+    assert r.status_code == 200 and not r.headers.get_list("set-cookie")
+    from app.services import auth_bridge
+    assert auth_bridge.COOKIE_NAMES == ("__Secure-gaa.session_token", "gaa.session_token")
 
 
 def test_sql_injection_like_input_is_inert():

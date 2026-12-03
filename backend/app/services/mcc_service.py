@@ -18,6 +18,7 @@ from app.adapters.base import AdapterError
 from app.core import clock
 from app.core.errors import NotFound, ValidationFailed
 from app.models import GoogleAdsAccount, User, UserAccountSelection, Workspace
+from app.core import tenancy
 from app.services import activity, auth_service, integrations_service
 
 DEFAULT_SLUG = "default"
@@ -38,12 +39,8 @@ def format_customer_id(value: str) -> str:
 
 
 def default_workspace(db: Session) -> Workspace:
-    ws = db.scalar(select(Workspace).where(Workspace.slug == DEFAULT_SLUG))
-    if ws is None:
-        ws = Workspace(name="Default workspace", slug=DEFAULT_SLUG)
-        db.add(ws)
-        db.flush()
-    return ws
+    """The workspace in scope (the signed-in user's), else the platform workspace."""
+    return db.get(Workspace, tenancy.effective(db))
 
 
 def _status(value: str | None) -> str:
@@ -173,10 +170,10 @@ def discover(db: Session, user: User | None = None) -> dict:
         raise
     root = next((a for a in res["accounts"] if normalize_customer_id(a["customer_id"]) == manager), None)
     root_unreadable = any(e["customer_id"] == manager for e in res.get("errors", []))  # reported below as a partial read with its error code
+    # A regular (non-manager) account is a valid choice for a single advertiser: it becomes the workspace's only account.
     problem = ("" if root_unreadable else
-               f"Google Ads returned no record for manager {manager}. Check that the connected Google user can still access it." if root is None
-               else f"{manager} is a regular Google Ads account, not a manager (MCC), so it has no client accounts. Choose a manager account."
-               if not root.get("is_manager") else "")
+               f"Google Ads returned no record for account {manager}. Check that the connected Google user can still access it."
+               if root is None else "")
     if problem:
         ws.discovery_status, ws.discovery_message = "FAILED", problem
         db.commit()
@@ -189,10 +186,15 @@ def discover(db: Session, user: User | None = None) -> dict:
     ws.google_ads_manager_name = (root or {}).get("descriptive_name") or ws.google_ads_manager_name
     now = clock.now()
     seen: set[str] = set()
+    owned_elsewhere: list[str] = []
     for a in res["accounts"]:
         cid = normalize_customer_id(a["customer_id"])
         seen.add(cid)
-        row = db.scalar(select(GoogleAdsAccount).where(GoogleAdsAccount.customer_id == cid))
+        with tenancy.unscoped():  # an account already linked to another workspace is never taken over
+            row = db.scalar(select(GoogleAdsAccount).where(GoogleAdsAccount.customer_id == cid))
+        if row is not None and row.workspace_id != ws.id:
+            owned_elsewhere.append(cid)
+            continue
         if row is None:
             row = GoogleAdsAccount(customer_id=cid)
             db.add(row)
@@ -221,7 +223,7 @@ def discover(db: Session, user: User | None = None) -> dict:
     ws.accounts_discovered_at = now
     ws.discovery_status = "PARTIAL" if errors else "OK"
     counts = {s: sum(1 for a in res["accounts"] if _status(a.get("status")) == s) for s in STATUSES}
-    clients = [a for a in res["accounts"] if not a.get("is_manager")]
+    clients = [a for a in res["accounts"] if not a.get("is_manager") and normalize_customer_id(a["customer_id"]) not in owned_elsewhere]
     sub_managers = [a for a in res["accounts"] if a.get("is_manager") and normalize_customer_id(a["customer_id"]) != manager]
     reason = "" if clients else _no_clients_reason(manager, sub_managers, errors)
     if reason and not errors:
@@ -233,7 +235,8 @@ def discover(db: Session, user: User | None = None) -> dict:
                           "by_status": counts, "branch_errors": errors[:20]})
     db.flush()
     return {**workspace_summary(db), "found": len(res["accounts"]), "client_accounts_found": len(clients), "sub_managers_found": len(sub_managers),
-            "no_clients_reason": reason, "by_status": counts, "errors": errors}
+            "no_clients_reason": reason, "by_status": counts, "errors": errors,
+            "linked_to_another_workspace": [format_customer_id(c) for c in owned_elsewhere]}
 
 
 def adapter_mode_label(ads) -> str:

@@ -6,34 +6,30 @@ from datetime import datetime
 from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base, IdMixin, JSONType, TimestampMixin, utcnow
+from app.models.base import Base, IdMixin, JSONType, TimestampMixin, utcnow, TenantMixin
 
 
 # ---------------------------------------------------------------- identity
-class User(TimestampMixin, Base):
+class User(TenantMixin, TimestampMixin, Base):
+    """The identity row Better Auth reads and writes (its `user` model, mapped to this table; see auth/src/auth.ts).
+    Better Auth owns email, name, email_verified and image; the application owns role, workspace and activation.
+    workspace_id is empty until the first signed-in request provisions the user's workspace (saas.provisioning)."""
     __tablename__ = "users"
+    workspace_id: Mapped[str | None] = mapped_column(String(32), ForeignKey("workspaces.id"), nullable=True, index=True)
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(200), default="")
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    image: Mapped[str | None] = mapped_column(Text, nullable=True)
     google_sub: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
-    role: Mapped[str] = mapped_column(String(32))
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    is_bootstrap_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    role: Mapped[str] = mapped_column(String(32), default="ADMIN", server_default="ADMIN")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    is_bootstrap_admin: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    suspended_reason: Mapped[str] = mapped_column(String(300), default="", server_default="")
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
-class UserSession(TimestampMixin, Base):
-    __tablename__ = "sessions"
-    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    session_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
-    csrf_token_hash: Mapped[str] = mapped_column(String(64))
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    ip: Mapped[str] = mapped_column(String(64), default="")
-    user_agent: Mapped[str] = mapped_column(String(300), default="")
-
-
-class UserClientAssignment(IdMixin, Base):
+class UserClientAssignment(TenantMixin, IdMixin, Base):
     __tablename__ = "user_client_assignments"
     __table_args__ = (UniqueConstraint("user_id", "client_id"),)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
@@ -41,7 +37,7 @@ class UserClientAssignment(IdMixin, Base):
 
 
 # ---------------------------------------------------------------- clients
-class Client(TimestampMixin, Base):
+class Client(TenantMixin, TimestampMixin, Base):
     __tablename__ = "clients"
     name: Mapped[str] = mapped_column(String(200))
     owner_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
@@ -65,7 +61,7 @@ class Client(TimestampMixin, Base):
     businesses: Mapped[list["Business"]] = relationship(back_populates="client", cascade="all, delete-orphan")
 
 
-class Business(TimestampMixin, Base):
+class Business(TenantMixin, TimestampMixin, Base):
     __tablename__ = "businesses"
     client_id: Mapped[str] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(200))
@@ -101,7 +97,7 @@ class Business(TimestampMixin, Base):
     competitors: Mapped[list["Competitor"]] = relationship(cascade="all, delete-orphan")
 
 
-class BusinessService(IdMixin, Base):
+class BusinessService(TenantMixin, IdMixin, Base):
     __tablename__ = "business_services"
     business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(200))
@@ -109,7 +105,7 @@ class BusinessService(IdMixin, Base):
     is_excluded: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class Competitor(IdMixin, Base):
+class Competitor(TenantMixin, IdMixin, Base):
     __tablename__ = "competitors"
     business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(200))
@@ -120,12 +116,18 @@ class Competitor(IdMixin, Base):
 
 # ---------------------------------------------------------------- workspaces (teams) and Google Ads accounts
 class Workspace(TimestampMixin, Base):
-    """A team. Owns a set of Google Ads accounts and the manager (MCC) they are discovered through. Single-tenant today
-    (one default workspace); user-to-account restrictions will hang off this table later."""
+    """A tenant (customer organisation). Owns its clients, Google connections, Google Ads accounts, subscription and usage.
+    The platform's own workspace has slug "default" (app.core.tenancy.PLATFORM_SLUG)."""
 
     __tablename__ = "workspaces"
     name: Mapped[str] = mapped_column(String(120))
     slug: Mapped[str] = mapped_column(String(60), unique=True)
+    owner_user_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(16), default="ACTIVE", server_default="ACTIVE")  # ACTIVE / SUSPENDED
+    suspended_reason: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    selected_model_id: Mapped[str | None] = mapped_column(String(32), nullable=True)  # the client-chosen catalogue model (ai_models.id)
+    onboarding: Mapped[dict] = mapped_column(JSONType, default=dict)  # {"completed_at", "skipped": [...], "steps": {...}}
+    feature_overrides: Mapped[dict] = mapped_column(JSONType, default=dict)  # admin grants/revocations on top of the plan
     google_ads_manager_customer_id: Mapped[str] = mapped_column(String(20), default="")  # the selected MCC (digits only)
     google_ads_manager_name: Mapped[str] = mapped_column(String(200), default="")
     accounts_discovered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -143,9 +145,8 @@ class UserAccountSelection(TimestampMixin, Base):
     customer_id: Mapped[str] = mapped_column(String(20))  # Google Ads API format: 10 digits, no dashes
 
 
-class GoogleAdsAccount(TimestampMixin, Base):
+class GoogleAdsAccount(TenantMixin, TimestampMixin, Base):
     __tablename__ = "google_ads_accounts"
-    workspace_id: Mapped[str | None] = mapped_column(ForeignKey("workspaces.id"), nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(16), default="UNKNOWN")  # ENABLED / CANCELED / SUSPENDED / CLOSED / UNKNOWN
     level: Mapped[int] = mapped_column(Integer, default=0)  # depth below the selected manager (0 = the manager itself)
     is_test_account: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -179,7 +180,7 @@ class GoogleAdsAccount(TimestampMixin, Base):
     ga4_confirmed_by_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
-class Campaign(TimestampMixin, Base):
+class Campaign(TenantMixin, TimestampMixin, Base):
     __tablename__ = "campaigns"
     __table_args__ = (UniqueConstraint("google_ads_account_id", "external_id"),)
     google_ads_account_id: Mapped[str] = mapped_column(ForeignKey("google_ads_accounts.id"), index=True)
@@ -207,7 +208,7 @@ class Campaign(TimestampMixin, Base):
     source_type: Mapped[str] = mapped_column(String(8), default="NONE")
 
 
-class AdGroup(TimestampMixin, Base):
+class AdGroup(TenantMixin, TimestampMixin, Base):
     __tablename__ = "ad_groups"
     __table_args__ = (UniqueConstraint("campaign_id", "external_id"),)
     campaign_id: Mapped[str] = mapped_column(ForeignKey("campaigns.id", ondelete="CASCADE"), index=True)
@@ -220,7 +221,7 @@ class AdGroup(TimestampMixin, Base):
     last_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class Ad(TimestampMixin, Base):
+class Ad(TenantMixin, TimestampMixin, Base):
     __tablename__ = "ads"
     __table_args__ = (UniqueConstraint("ad_group_id", "external_id"),)
     ad_group_id: Mapped[str] = mapped_column(ForeignKey("ad_groups.id", ondelete="CASCADE"), index=True)
@@ -236,7 +237,7 @@ class Ad(TimestampMixin, Base):
     last_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class Keyword(TimestampMixin, Base):
+class Keyword(TenantMixin, TimestampMixin, Base):
     __tablename__ = "keywords"
     __table_args__ = (UniqueConstraint("ad_group_id", "external_id"),)
     ad_group_id: Mapped[str] = mapped_column(ForeignKey("ad_groups.id", ondelete="CASCADE"), index=True)
@@ -248,7 +249,7 @@ class Keyword(TimestampMixin, Base):
     last_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class NegativeKeyword(TimestampMixin, Base):
+class NegativeKeyword(TenantMixin, TimestampMixin, Base):
     __tablename__ = "negative_keywords"
     google_ads_account_id: Mapped[str] = mapped_column(ForeignKey("google_ads_accounts.id"), index=True)
     level: Mapped[str] = mapped_column(String(16))  # CAMPAIGN / AD_GROUP / SHARED_LIST
@@ -262,7 +263,7 @@ class NegativeKeyword(TimestampMixin, Base):
     applied_operation_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
-class ConversionAction(TimestampMixin, Base):
+class ConversionAction(TenantMixin, TimestampMixin, Base):
     __tablename__ = "conversion_actions"
     __table_args__ = (UniqueConstraint("google_ads_account_id", "external_id"),)
     google_ads_account_id: Mapped[str] = mapped_column(ForeignKey("google_ads_accounts.id"), index=True)
@@ -297,7 +298,7 @@ class KillSwitch(TimestampMixin, Base):
     set_by_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
-class ActivityLog(IdMixin, Base):
+class ActivityLog(TenantMixin, IdMixin, Base):
     __tablename__ = "activity_logs"
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     actor_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
@@ -326,7 +327,7 @@ def _assign_client_code(mapper, connection, target: Client) -> None:
     target.client_code = f"CL-{last + 1:06d}"
 
 
-class OnboardingSession(TimestampMixin, Base):
+class OnboardingSession(TenantMixin, TimestampMixin, Base):
     """Website-first onboarding: the research result for one website URL, reviewed and confirmed by the team before a client profile is
     created. `fields` = {field: {value, source, source_url, verification, confidence, retrieved_at, note, edited}}."""
 

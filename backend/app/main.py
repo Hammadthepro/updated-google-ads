@@ -66,7 +66,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Google Ads AI Agent V1", version="1.0.0",
                   docs_url="/api/docs" if s.APP_ENV != "production" else None, openapi_url="/api/openapi.json")
     app.add_middleware(CORSMiddleware, allow_origins=s.cors_origins, allow_credentials=True,
-                       allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-CSRF-Token"])
+                       allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type"])
     limiter = RateLimiter(limit=s.RATE_LIMIT_PER_MINUTE)
     app.state.limiter = limiter
 
@@ -76,8 +76,8 @@ def create_app() -> FastAPI:
         request_id_var.set(rid)
         ip = request.client.host if request.client else ""
         ip_var.set(ip)
-        # strict limit only for sign-in attempts (not for /auth/me or /auth/config, which every page loads)
-        strict = request.method == "POST" and request.url.path.rstrip("/").endswith(("/auth/dev-login", "/auth/google"))
+        # sign-in itself is rate limited by the auth service; here the strict limit covers checkout and OAuth starts
+        strict = request.method == "POST" and request.url.path.rstrip("/").endswith(("/billing/checkout", "/connect/start"))
         if not limiter.hit(f"{'auth' if strict else 'api'}:{ip}", s.AUTH_RATE_LIMIT_PER_MINUTE if strict else None):
             return JSONResponse({"error": {"code": "rate_limited", "message": "Too many requests"}}, status_code=429)
         response = await call_next(request)
@@ -205,9 +205,10 @@ def create_app() -> FastAPI:
         ok = checks["database"] == "ok" and schema_ok
         return JSONResponse({"status": "ready" if ok else "not_ready", "checks": checks}, status_code=200 if ok else 503)
 
-    from app.api.routers import agent, ai_config, auth_users, core, integrations, mcc, onboarding, ops, profiles, workflow
-    for r in (auth_users.router, core.router, workflow.router, ops.router, integrations.router, profiles.router, mcc.router, agent.router,
-              ai_config.router, onboarding.router):
+    from app.api.routers import (account, admin, agent, ai_config, auth_users, billing, core, google_connect, integrations, mcc, onboarding,
+                                 ops, profiles, workflow)
+    for r in (auth_users.router, account.router, billing.router, google_connect.router, admin.router, core.router, workflow.router,
+              ops.router, integrations.router, profiles.router, mcc.router, agent.router, ai_config.router, onboarding.router):
         app.include_router(r, prefix="/api/v1")
     return app
 

@@ -90,15 +90,17 @@ def test_a_manager_with_only_a_sub_manager_reports_no_clients_with_the_real_reas
         assert rows[ROOT].is_manager and rows[ROOT].workspace_id == rows[SUB].workspace_id
 
 
-def test_a_regular_account_saved_as_the_manager_is_refused_with_the_reason(nested_managers):
+def test_a_regular_account_is_accepted_as_a_single_advertiser(nested_managers):
+    """Customers without a manager (MCC) connect their one Google Ads account directly: it becomes the workspace's only account."""
     _legacy_state(PLAIN)
     sup = Api(SUPER)
     r = sup.post("/google-ads/accounts/refresh")
-    assert r.status_code == 422 and "not a manager" in r.text
+    assert r.status_code == 200, r.text
     st = sup.get("/google-ads/status").json()
-    assert st["discovery_status"] == "FAILED" and "not a manager" in st["discovery_message"]
+    assert st["discovery_status"] != "FAILED"
     with session_scope() as db:
-        assert db.scalar(select(Workspace.google_ads_manager_customer_id).where(Workspace.slug == "default")) == ""  # never adopted
+        row = db.scalar(select(GoogleAdsAccount).where(GoogleAdsAccount.customer_id == PLAIN))
+        assert row is not None and not row.is_manager
 
 
 def test_saving_a_new_manager_id_on_the_integration_updates_the_stored_selection(nested_managers):

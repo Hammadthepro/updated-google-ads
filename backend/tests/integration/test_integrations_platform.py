@@ -351,6 +351,7 @@ def test_saving_credentials_refuses_the_public_development_key(monkeypatch):
         assert sup.c.put("/api/v1/integrations/groq", json={"settings": {"model": "llama-3.3-70b-versatile"}}, headers=sup._h()).status_code == 200  # non-secret settings are fine
         monkeypatch.setenv("APP_SECRET_KEY", "r" * 48)
         reset_settings_cache()
+        sup = Api(SUPER)  # session cookies are signed with the secret, so a new one needs a new session
         assert sup.c.put("/api/v1/integrations/groq", json={"secrets": {"api_key": "gsk_x"}}, headers=sup._h()).status_code == 200
     finally:
         monkeypatch.undo()

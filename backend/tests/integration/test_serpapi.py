@@ -164,23 +164,24 @@ def test_connection_test_uses_the_account_api_and_the_live_search_only_on_reques
         svc.invalidate()
 
 
-def test_serpapi_credentials_are_isolated_per_workspace():
+def test_serpapi_is_a_company_key_that_customer_workspaces_use_without_seeing_it():
     with session_scope() as db:
         w = Workspace(name="SerpApi tenant", slug=f"serp-{uuid.uuid4().hex[:8]}")
         db.add(w)
         db.flush()
         wid = w.id
     try:
-        with svc.use_workspace(wid):
-            with session_scope() as db:
-                svc.save(db, "serpapi", settings={}, secrets={"api_key": KEY}, user_id=None)
-            svc.invalidate()
-            assert svc.resolve("serpapi").get("api_key") == KEY
+        with session_scope() as db:
+            svc.save(db, "serpapi", settings={}, secrets={"api_key": KEY}, user_id=None)
         svc.invalidate()
-        assert svc.resolve("serpapi").get("api_key") != KEY
-    finally:  # leave no second tenant's credentials behind (later migration round-trip tests need one row per provider)
+        with svc.use_workspace(wid):  # customers never bring their own research keys: the platform's is used for them
+            assert svc.resolve("serpapi").get("api_key") == KEY
+            with session_scope() as db:
+                assert svc._row(db, "serpapi").workspace_id != wid
+    finally:
         from app.models import IntegrationConfig
         with session_scope() as db:
+            svc.disconnect(db, "serpapi", None)
             db.query(IntegrationConfig).filter(IntegrationConfig.workspace_id == wid).delete()
             db.query(Workspace).filter(Workspace.id == wid).delete()
         svc.invalidate()

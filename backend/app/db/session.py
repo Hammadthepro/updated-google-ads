@@ -6,7 +6,10 @@ from typing import Iterator
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core import tenancy
 from app.core.config import get_settings
+
+tenancy.install()  # workspace isolation for every ORM statement (app/core/tenancy.py)
 
 _engine = None
 _SessionLocal: sessionmaker | None = None
@@ -26,6 +29,7 @@ def configure_engine(url: str) -> None:
     if _engine is not None:
         _engine.dispose()
     _engine = create_engine(url, pool_pre_ping=True, future=True)
+    tenancy.reset_cache()
     _SessionLocal = sessionmaker(bind=_engine, autoflush=False, expire_on_commit=False)
 
 

@@ -7,10 +7,10 @@ from datetime import datetime
 from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base, IdMixin, JSONType, TimestampMixin, utcnow
+from app.models.base import Base, IdMixin, JSONType, TimestampMixin, utcnow, TenantMixin
 
 
-class AgentConversation(TimestampMixin, Base):
+class AgentConversation(TenantMixin, TimestampMixin, Base):
     """One persistent thread per client (and user). ``context`` carries what the agent remembers between messages
     (selected business/campaign, a pending clarification or confirmation)."""
     __tablename__ = "agent_conversations"
@@ -21,7 +21,7 @@ class AgentConversation(TimestampMixin, Base):
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class AgentMessage(IdMixin, Base):
+class AgentMessage(TenantMixin, IdMixin, Base):
     __tablename__ = "agent_messages"
     __table_args__ = (Index("ix_agent_messages_conv_created", "conversation_id", "created_at"),)
     conversation_id: Mapped[str] = mapped_column(ForeignKey("agent_conversations.id", ondelete="CASCADE"), index=True)
@@ -33,7 +33,7 @@ class AgentMessage(IdMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
-class AgentRun(TimestampMixin, Base):
+class AgentRun(TenantMixin, TimestampMixin, Base):
     """One interpreted request and how it was carried out. ``plan`` lists every stage with its decision (run / reuse / skip) and a reason;
     each stage's status is saved as it finishes, so an interrupted run resumes from the first unfinished stage."""
     __tablename__ = "agent_runs"

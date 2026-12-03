@@ -9,7 +9,7 @@ from datetime import datetime
 from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base, JSONType, TimestampMixin, utcnow
+from app.models.base import Base, JSONType, TimestampMixin, utcnow, TenantMixin
 
 
 class IntegrationConfig(TimestampMixin, Base):
@@ -46,7 +46,7 @@ class OAuthState(TimestampMixin, Base):
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class AuditReport(TimestampMixin, Base):
+class AuditReport(TenantMixin, TimestampMixin, Base):
     """One run of the five-part audit for a business. Immutable history: a new run creates a new report."""
     __tablename__ = "audit_reports"
     client_id: Mapped[str] = mapped_column(String(32), index=True)
@@ -69,7 +69,7 @@ class AuditReport(TimestampMixin, Base):
     created_by_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
-class IntelligenceRun(TimestampMixin, Base):
+class IntelligenceRun(TenantMixin, TimestampMixin, Base):
     """One evaluation of one of the ten intelligence modules for a business. Append-only history: a re-run creates a new version and
     the previous one stops being current. Findings are stored as structured records (never one AI text blob); each carries its own
     provenance (source, source type, retrieval time, confidence, verification status, origin)."""

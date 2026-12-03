@@ -15,7 +15,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.adapters import registry
 from app.adapters.base import AdapterError
-from app.core import clock
+from app.core import clock, tenancy
 from app.core.errors import Conflict, NotFound, ValidationFailed
 from app.core.util import normalize_term
 from app.db.session import SessionLocal
@@ -145,6 +145,8 @@ def create(db: Session, actor: User, data: dict) -> Task:
                                ("Clarification needed: " + first["message"] + " " + first["question"]),
                                code="intake_blocked" if report["status"] == "BLOCKED" else "clarification_required",
                                details={"intake": report})
+    if ttype == "BUILD_CAMPAIGN":  # the plan's campaign allowance (overall and for the selected model), reserved atomically
+        fields["usage_reservation"] = _reserve_campaign(db)
     t = Task(client_id=client.id, business_id=b.id, task_type=ttype, intake=report, campaign_id=campaign_id, ad_group_id=ad_group_id,
              ad_id=ad_id, fields=fields, human_plan=data.get("human_plan") or "", note=data.get("note") or "",
              created_by_id=actor.id, status="QUEUED", source_type=(registry.optional("google_ads").source if registry.optional("google_ads") else "NONE"))
@@ -153,6 +155,16 @@ def create(db: Session, actor: User, data: dict) -> Task:
     activity.log(db, "task.created", actor=actor, entity="task", entity_id=t.id, client_id=client.id,
                  details={"type": ttype, "fields": fields})
     return t
+
+
+def _reserve_campaign(db: Session) -> dict | None:
+    from app.models import Workspace
+    from app.services.saas import ai_catalog, entitlements
+    ent = entitlements.current(db)
+    if ent is None or ent.unlimited:
+        return None
+    model_id = ai_catalog.selected_model_id(db, db.get(Workspace, ent.workspace_id), ent)
+    return entitlements.consume_campaign(db, model_id)
 
 
 FLOWS = {
@@ -1441,7 +1453,8 @@ def run_retry_draft(task_id: str) -> str:
         task = db.get(Task, task_id)
         queued = [a for a in (task.fields or {}).get("draft_attempts") or [] if a.get("status") == "queued"]
         attempt = queued[-1]["attempt"] if queued else 1 + len((task.fields or {}).get("draft_attempts") or [])
-        Runner(db, task).retry_draft(attempt)
+        with tenancy.scope(task.workspace_id):
+            Runner(db, task).retry_draft(attempt)
         return task.status
     finally:
         db.close()
@@ -1678,7 +1691,8 @@ def run_task(task_id: str) -> str:
         task = db.get(Task, task_id)
         if not task:
             raise NotFound("Task not found")
-        Runner(db, task).run()
+        with tenancy.scope(task.workspace_id):  # the worker runs as the task's workspace (data, AI model, plan limits)
+            Runner(db, task).run()
         return task.status
     finally:
         db.close()

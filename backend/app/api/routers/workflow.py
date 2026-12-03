@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import logging
-import threading
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core import tenancy
 from app.adapters import registry
 from app.api.deps import current_user, require
 from app.core.config import get_settings
@@ -32,7 +32,7 @@ def dispatch(task_id: str, job: str = "run") -> str:
         except Exception as exc:  # noqa: BLE001
             log.warning("Celery dispatch failed (%s); running task inline", type(exc).__name__)
     target = tasks_service.run_retry_draft if job == "retry_draft" else tasks_service.run_task
-    threading.Thread(target=target, args=(task_id,), daemon=True).start()
+    tenancy.spawn(target, task_id)
     return "thread"
 
 

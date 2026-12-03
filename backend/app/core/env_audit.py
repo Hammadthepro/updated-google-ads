@@ -36,7 +36,7 @@ REGISTRY: list[dict] = [
     _v("AUTO_NEGATIVES_DAILY_LIMIT", "Safety", "optional", "Maximum automatic negatives per day.", "services/optimization.py", default="25"),
     _v("EMERGENCY_BRAKE_WRITE_MODE", "Safety", "optional", "simulate | disabled | real — what the emergency brake does to Google Ads.", "services/emergency.py, safety.py", default="simulate", allowed=["simulate", "disabled", "real"]),
     # ---- per integration modes
-    _v("AUTH_PROVIDER", "Login", "optional", "dev = email login for users that already exist (local development only; never allowed in production); google = Google sign-in.", "adapters/registry.py, auth_users.py", default="dev", allowed=["dev", "google"]),
+    _v("APP_URL", "Core", "optional", "Public address of the app (links in emails, Creem return URL, OAuth callbacks).", "auth service, services/saas/billing.py", default="http://localhost:5173"),
     # ---- infrastructure
     _v("DATABASE_URL", "Infrastructure", "required", "PostgreSQL connection string (local Postgres or the Supabase Session Pooler).", "db/session.py, migrations", secret=True),
     _v("COMPOSE_DATABASE_URL", "Infrastructure", "optional", "Docker Compose / Codespaces only: DATABASE_URL for the containers (blank = the bundled postgres).", "docker-compose.yml", secret=True),
@@ -46,13 +46,20 @@ REGISTRY: list[dict] = [
     _v("TOKEN_ENCRYPTION_KEY", "Security", "conditional", "Fernet key that encrypts credentials saved on the Integrations page. Required in production.", "adapters/ads_oauth/__init__.py", secret=True, when="production, or saving credentials on the Integrations page"),
     _v("CORS_ORIGINS", "Security", "optional", "Comma-separated browser origins allowed to call the API.", "main.py (cors_origins)", default="http://localhost:5173"),
     _v("SESSION_COOKIE_SECURE", "Security", "optional", "true sends the session cookie over HTTPS only. Must be true in production.", "main.py, auth_users.py", default="false", allowed=["true", "false"]),
-    _v("SESSION_TTL_HOURS", "Security", "optional", "Login session lifetime.", "services/auth_service.py", default="12"),
+    _v("BETTER_AUTH_SECRET", "Security", "conditional", "Signs Better Auth session cookies (32+ random chars). Blank = APP_SECRET_KEY.", "auth/src/config.ts, services/auth_bridge.py", secret=True, when="production"),
+    _v("SESSION_TTL_HOURS", "Security", "optional", "Login session lifetime.", "auth/src/auth.ts", default="168"),
     _v("RATE_LIMIT_PER_MINUTE", "Security", "optional", "API requests per minute per client.", "main.py", default="300"),
     _v("AUTH_RATE_LIMIT_PER_MINUTE", "Security", "optional", "Login attempts per minute per client.", "main.py", default="30"),
-    # ---- app login (Google sign-in)
-    _v("BOOTSTRAP_ADMIN_EMAIL", "App login (Google)", "conditional", "The first Google account allowed to sign in; it becomes Super Admin. Everyone else must be invited.", "services/auth_service.py", when="AUTH_PROVIDER=google and no Super Admin exists yet"),
-    _v("ALLOWED_LOGIN_DOMAINS", "App login (Google)", "optional", "Comma-separated email domains allowed to sign in (blank = any invited account).", "adapters/auth (allowed_login_domains)"),
-    _v("GOOGLE_CLIENT_ID", "App login (Google)", "conditional", "OAuth Web client ID for Google SIGN-IN (ID-token flow). The only Google sign-in credential the app uses.", "adapters/auth/__init__.py, auth_users.py", when="AUTH_PROVIDER=google"),
+    # ---- sign-in (Better Auth)
+    _v("BOOTSTRAP_ADMIN_EMAIL", "Sign-in", "optional", "This account becomes the platform Super Admin at its first sign-in (while none exists).", "services/saas/provisioning.py"),
+    _v("ALLOWED_LOGIN_DOMAINS", "Sign-in", "optional", "Comma-separated email domains allowed to use the app (blank = anyone can sign up).", "services/saas/provisioning.py"),
+    _v("GOOGLE_CLIENT_ID", "Sign-in", "optional", "OAuth Web client ID for 'Sign in with Google' (openid/email/profile only; grants no Ads/GA4/Search Console access).", "auth/src/auth.ts"),
+    _v("GOOGLE_CLIENT_SECRET", "Sign-in", "optional", "Client secret of the Google sign-in client above.", "auth/src/auth.ts", secret=True),
+    _v("MAIL_DEV_HOST", "Sign-in", "optional", "Development only: host:port of a local mail catcher (the bundled Mailpit) used by the auth service when SMTP_HOST is blank.", "auth/src/config.ts"),
+    # ---- payments (Creem)
+    _v("CREEM_API_KEY", "Payments", "conditional", "Creem API key (creem_test_... = sandbox). Without it plans cannot be bought.", "services/saas/creem.py", secret=True, when="paid plans"),
+    _v("CREEM_WEBHOOK_SECRET", "Payments", "conditional", "Creem webhook signing secret (Developers > Webhooks). Webhooks without a valid signature are refused.", "services/saas/creem.py", secret=True, when="paid plans"),
+    _v("CREEM_API_BASE", "Payments", "optional", "Override of the Creem API base URL (blank = chosen from the key).", "services/saas/creem.py"),
     # ---- google ads
     _v("GOOGLE_ADS_CLIENT_ID", "Google Ads", "conditional", "OAuth client ID used to authorise Google Ads (and GA4 / Business Profile). NOT the sign-in client.", "integrations_service.py", when="real Google Ads"),
     _v("GOOGLE_ADS_CLIENT_SECRET", "Google Ads", "conditional", "OAuth client secret for the Google Ads client above.", "integrations_service.py", secret=True, when="real Google Ads"),
@@ -83,7 +90,7 @@ REGISTRY: list[dict] = [
     _v("AI_TOKEN_SAFETY_MARGIN", "AI (Groq)", "optional", "Share of a per-minute token limit kept unused. Default 0.08.", "services/ai_service.py"),
     _v("ANTHROPIC_API_KEY", "AI (Claude)", "optional", "Fallback key for the Claude integration (model is chosen on the Integrations page; default claude-opus-5-5).", "integrations_service.py", secret=True),
     # ---- email
-    _v("SMTP_HOST", "Email", "conditional", "SMTP server for alert emails.", "adapters/notifications", when="alert emails are wanted"),
+    _v("SMTP_HOST", "Email", "conditional", "SMTP server for sign-up verification, password reset and alert emails.", "auth/src/mailer.ts, adapters/notifications", when="production"),
     _v("SMTP_PORT", "Email", "optional", "SMTP port (STARTTLS).", "adapters/notifications", default="587"),
     _v("SMTP_USER", "Email", "optional", "SMTP username (blank = no login).", "adapters/notifications"),
     _v("SMTP_PASSWORD", "Email", "optional", "SMTP password.", "adapters/notifications", secret=True),
@@ -104,7 +111,7 @@ BY_NAME = {v["name"]: v for v in REGISTRY}
 # Variables that older versions (and some .env files) still contain. They do nothing; the audit says so.
 RETIRED = {
     "GOOGLE_ADS_DEVELOPER_TOKEN": "Not needed: Google sunset developer tokens on 2026-09-09. API access is now tied to the Google Cloud project that owns your OAuth client (see the Google Ads API overview page in Cloud Console). The app no longer sends or requires it. Remove it from .env.",
-    "GOOGLE_CLIENT_SECRET": "Not used: sign-in verifies Google ID tokens with the client ID only (no authorization-code exchange). Remove it from .env. Do not confuse it with GOOGLE_ADS_CLIENT_SECRET.",
+    "AUTH_PROVIDER": "Retired: sign-in is Better Auth (email + password, optional Google). Remove it from .env.",
     "GOOGLE_REDIRECT_URI": "Not used: Google sign-in has no redirect (the Google button returns a token to the page). The Ads redirect is GOOGLE_ADS_REDIRECT_URI.",
     "KEYWORD_RESEARCH_MODE": "Not used: Keyword Planner follows the Google Ads connection on the Integrations page.",
     "INTEGRATION_MODE": "Removed: there is no mock mode any more. Every integration is real; configure it on the Integrations page.",
@@ -247,8 +254,10 @@ def audit(values: dict[str, str], *, files: list[str] | None = None, duplicates:
             add("error", "APP_SECRET_KEY", "Production needs a random secret of 32+ characters.", 'python -c "import secrets; print(secrets.token_urlsafe(48))"')
         if not tek:
             add("error", "TOKEN_ENCRYPTION_KEY", "Required in production.", "Generate a Fernet key (see .env.example).")
-        if g("AUTH_PROVIDER").lower() in ("", "dev", "mock"):
-            add("error", "AUTH_PROVIDER", "dev login is not allowed in production.", "Set AUTH_PROVIDER=google.")
+        if not g("SMTP_HOST"):
+            add("error", "SMTP_HOST", "Production needs SMTP: sign-up verification and password-reset emails cannot be sent.", "Configure SMTP_*.")
+        if g("CREEM_API_KEY").startswith("creem_test_"):
+            add("warn", "CREEM_API_KEY", "A Creem TEST key is configured in production: payments go to the sandbox.", "Use the live key.")
         if not flag("SESSION_COOKIE_SECURE"):
             add("error", "SESSION_COOKIE_SECURE", "Must be true in production (HTTPS-only cookie).", "Set true.")
     elif weak and not tek:
@@ -273,20 +282,12 @@ def audit(values: dict[str, str], *, files: list[str] | None = None, duplicates:
             add("warn", k, "Supabase requires SSL; add ?sslmode=require.", "Append ?sslmode=require.")
         elif k == "DATABASE_URL" and p.password and any(c in g(k)[len(p.scheme) + 3:].rsplit("@", 1)[0].split(":", 1)[-1] for c in "/#?"):
             add("warn", k, "The password contains / # or ? unencoded, which breaks the URL.", "Percent-encode special characters (@ → %40, / → %2F).")
-    # -- app login
-    ap = (g("AUTH_PROVIDER") or "dev").lower()
-    ap = "dev" if ap == "mock" else ap
+    # -- sign-in
     cid, ads_cid = g("GOOGLE_CLIENT_ID"), g("GOOGLE_ADS_CLIENT_ID")
-    if ap == "google":
-        if not cid:
-            add("error", "GOOGLE_CLIENT_ID", "AUTH_PROVIDER=google needs the Google sign-in client ID or nobody can sign in.", "Create an OAuth Web client in Google Cloud and paste its client ID.")
-        if not g("BOOTSTRAP_ADMIN_EMAIL"):
-            add("warn", "BOOTSTRAP_ADMIN_EMAIL", "No bootstrap admin: only users already in the database can sign in.", "Set it to the first admin's Google email (or run python -m app.cli create-super-admin EMAIL).")
-    else:
-        if cid:
-            add("info", "GOOGLE_CLIENT_ID", "Set, but ignored while AUTH_PROVIDER=dev (email login for existing users).", "Set AUTH_PROVIDER=google to use Google sign-in.")
-        if g("BOOTSTRAP_ADMIN_EMAIL"):
-            add("info", "BOOTSTRAP_ADMIN_EMAIL", "Only used with AUTH_PROVIDER=google.", "")
+    if bool(cid) != bool(g("GOOGLE_CLIENT_SECRET")):
+        add("warn", "GOOGLE_CLIENT_ID", "Google sign-in needs both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET; it stays off until both are set.", "")
+    if g("CREEM_API_KEY") and not g("CREEM_WEBHOOK_SECRET"):
+        add("error", "CREEM_WEBHOOK_SECRET", "Creem is configured without its webhook secret: payments would never activate plans.", "Copy it from Creem.")
     if cid and not cid.endswith(".apps.googleusercontent.com"):
         add("error", "GOOGLE_CLIENT_ID", "A Google OAuth client ID ends with .apps.googleusercontent.com.", "Copy the client ID, not the secret or project number.")
     if g("BOOTSTRAP_ADMIN_EMAIL") and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", g("BOOTSTRAP_ADMIN_EMAIL")):
@@ -338,7 +339,7 @@ def audit(values: dict[str, str], *, files: list[str] | None = None, duplicates:
         val = g(k)
         errs = [p for p in per_var.get(k, []) if p["level"] == "error"]
         warns = [p for p in per_var.get(k, []) if p["level"] == "warn"]
-        needed = v["need"] == "required" or (v["need"] == "conditional" and _needed(k, g, flag, ap, groq_in_use, prod))
+        needed = v["need"] == "required" or (v["need"] == "conditional" and _needed(k, g, flag, "", groq_in_use, prod))
         rows.append({"name": k, "group": v["group"], "need": v["need"], "needed_now": needed, "when": v["when"], "purpose": v["purpose"], "secret": v["secret"],
                      "configured": "set" if val else ("default" if v["default"] else "blank"), "default": v["default"], "used": True, "used_by": v["used_by"],
                      "status": "error" if errs else "warn" if warns else "ok", "notes": [p["message"] for p in per_var.get(k, [])], "actions": [p["action"] for p in per_var.get(k, []) if p["action"]]})
@@ -347,20 +348,16 @@ def audit(values: dict[str, str], *, files: list[str] | None = None, duplicates:
                      "default": "", "used": False, "used_by": "—", "status": "warn" if g(k) else "ok", "notes": [why] if g(k) else [], "actions": ["Remove from .env."] if g(k) else []})
     counts = {lvl: sum(1 for p in problems if p["level"] == lvl) for lvl in ("error", "warn", "info")}
     return {"files": files or [], "rows": rows, "problems": problems, "counts": counts, "ok": counts["error"] == 0,
-            "mode": {"app_env": env, "auth_provider": ap, "real_writes_key1": flag("GOOGLE_ADS_WRITES_ENABLED"),
+            "mode": {"app_env": env, "real_writes_key1": flag("GOOGLE_ADS_WRITES_ENABLED"),
                      "emergency_mode": g("EMERGENCY_BRAKE_WRITE_MODE") or "simulate"}}
 
 
 def _needed(k: str, g, flag, ap: str, groq: bool, prod: bool) -> bool:
-    if k == "GOOGLE_CLIENT_ID":
-        return ap == "google"
-    if k == "BOOTSTRAP_ADMIN_EMAIL":
-        return False  # needed only before the first admin exists: reported as a warning when AUTH_PROVIDER=google
+    if k in ("GOOGLE_CLIENT_ID", "BOOTSTRAP_ADMIN_EMAIL"):
+        return False
     if k in ("GROQ_API_KEY", "GROQ_MODEL"):
         return groq
-    if k == "SMTP_HOST":
-        return False
-    if k in ("APP_SECRET_KEY", "TOKEN_ENCRYPTION_KEY"):
+    if k in ("APP_SECRET_KEY", "TOKEN_ENCRYPTION_KEY", "BETTER_AUTH_SECRET", "SMTP_HOST"):
         return prod
     if k.startswith("GOOGLE_ADS_"):
         return False  # entered on the Integrations page, or reported as 'partly set'
@@ -370,7 +367,7 @@ def _needed(k: str, g, flag, ap: str, groq: bool, prod: bool) -> bool:
 # -------------------------------------------------------------------------------------------------- populate .env
 # Never copied from the environment unless the value is the safe one: the test environment stays a test environment.
 SAFE_VALUES = {"GOOGLE_ADS_WRITES_ENABLED": {"false"}, "EMERGENCY_BRAKE_WRITE_MODE": {"simulate", "disabled"}, "AUTO_NEGATIVES_MODE": {"shadow"},
-               "AUTH_PROVIDER": {"dev"}, "APP_ENV": {"development", "test"}}
+               "APP_ENV": {"development", "test"}}
 
 
 def _quote(v: str) -> str:
@@ -457,7 +454,7 @@ def render_populate(res: dict, path: str) -> str:
 def render(report: dict, *, brief: bool = False) -> str:
     out = []
     m = report["mode"]
-    out.append(f"Environment audit — app env: {m['app_env']} · login: {m['auth_provider']} · "
+    out.append(f"Environment audit — app env: {m['app_env']} · sign-in: Better Auth · "
                f"real-write key 1: {'ON' if m['real_writes_key1'] else 'off'} · emergency brake: {m['emergency_mode']}")
     out.append("File(s) read: " + (", ".join(report["files"]) or "none (process environment only)"))
     if not brief:

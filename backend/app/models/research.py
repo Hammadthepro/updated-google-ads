@@ -14,10 +14,10 @@ from sqlalchemy import Boolean, DateTime, Float, Index, Integer, String, Text, U
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base, IdMixin, utcnow
+from app.models.base import Base, IdMixin, utcnow, TenantMixin
 
 
-class ResearchEvent(IdMixin, Base):
+class ResearchEvent(TenantMixin, IdMixin, Base):
     __tablename__ = "research_events"
     # created by migrations 0011 / 0012: event order is unique within a report and within a run
     __table_args__ = (Index("ix_research_events_report_seq", "audit_report_id", "seq", unique=True),

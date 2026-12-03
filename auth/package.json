@@ -1,0 +1,28 @@
+{
+  "name": "google-ads-ai-agent-auth",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Better Auth service: sign-up, sign-in, Google sign-in, email verification, password reset and sessions.",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "cli": "node dist/cli.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test dist/"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "better-auth": "^1.7.29",
+    "nodemailer": "^8.0.2",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "typescript": "^5.6.2"
+  }
+}

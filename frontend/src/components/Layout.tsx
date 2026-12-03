@@ -3,11 +3,11 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
-import { ROLE_LABEL, useAuth } from "../lib/auth";
+import { Me, ROLE_LABEL, useAuth } from "../lib/auth";
 import { Icon } from "./icons";
 import { cx } from "./ui";
 
-type Item = { to: string; label: string; icon: string; perm?: string };
+type Item = { to: string; label: string; icon: string; perm?: string; platform?: boolean; admin?: boolean };
 /** Product areas, not workflow steps. The agent is the home; everything else is a view onto the same shared record. */
 const NAV: { group: string; items: Item[] }[] = [
   { group: "Workspace", items: [{ to: "/", label: "Agent", icon: "agent" }, { to: "/overview", label: "Overview", icon: "overview" }] },
@@ -16,8 +16,10 @@ const NAV: { group: string; items: Item[] }[] = [
     { to: "/approvals", label: "Approvals", icon: "approvals" }] },
   { group: "Intelligence", items: [{ to: "/audits", label: "Research & audits", icon: "research" }, { to: "/monitor", label: "Monitoring", icon: "monitoring" },
     { to: "/weekly", label: "Reports", icon: "reports" }, { to: "/experiments", label: "Experiments", icon: "experiments" }, { to: "/learning", label: "Playbook", icon: "playbook" }] },
-  { group: "Admin", items: [{ to: "/integrations", label: "Integrations", icon: "integrations" }, { to: "/users", label: "Users & roles", icon: "users", perm: "users.manage" },
-    { to: "/settings", label: "Settings", icon: "settings", perm: "settings.view" }, { to: "/activity", label: "Activity log", icon: "activity" }] },
+  { group: "Account", items: [{ to: "/integrations/google", label: "Google connections", icon: "globe" }, { to: "/ai-model", label: "AI model & usage", icon: "layers" },
+    { to: "/billing", label: "Billing", icon: "key" }, { to: "/users", label: "Users & roles", icon: "users", perm: "users.manage" }, { to: "/activity", label: "Activity log", icon: "activity" }] },
+  { group: "Platform", items: [{ to: "/admin", label: "Admin", icon: "shield", admin: true }, { to: "/integrations", label: "Integrations", icon: "integrations", platform: true },
+    { to: "/settings", label: "Settings", icon: "settings", perm: "settings.view", platform: true }] },
 ];
 
 /** Where a route lives in the product, for the header trail. Detail pages name their parent list. */
@@ -27,11 +29,16 @@ const TRAIL: [RegExp, string, string?][] = [
   [/^\/tasks\/./, "Task", "/tasks"], [/^\/tasks/, "Work queue"], [/^\/audits\/./, "Audit", "/audits"], [/^\/audits/, "Research & audits"],
   [/^\/planner\/./, "Plan", "/planner"], [/^\/planner/, "Campaign plans"], [/^\/approvals\/./, "Approval", "/approvals"], [/^\/approvals/, "Approvals"],
   [/^\/monitor/, "Monitoring"], [/^\/weekly/, "Reports"], [/^\/experiments/, "Experiments"], [/^\/learning/, "Playbook"], [/^\/users/, "Users & roles"],
-  [/^\/integrations/, "Integrations"], [/^\/settings/, "Settings"], [/^\/activity/, "Activity log"],
+  [/^\/integrations\/google/, "Google connections"], [/^\/integrations/, "Integrations"], [/^\/settings/, "Settings"], [/^\/activity/, "Activity log"],
+  [/^\/ai-model/, "AI model & usage"], [/^\/billing/, "Billing"], [/^\/account/, "Account settings"], [/^\/admin/, "Admin"],
 ];
 const PARENT_LABEL: Record<string, string> = { "/clients": "Clients", "/audits": "Research & audits", "/businesses": "Businesses", "/tasks": "Work queue",
   "/planner": "Campaign plans", "/approvals": "Approvals" };
 const groupOf = (path: string) => NAV.find((g) => g.items.some((i) => i.to !== "/" && path.startsWith(i.to)))?.group;
+/** Workspace admin pages vs the company's own configuration: tenants never see the latter. */
+function visible(i: Item, can: (p: string) => boolean, me: Me | null) {
+  return (!i.perm || can(i.perm)) && (!i.platform || !!me?.workspace.is_platform) && (!i.admin || !!me?.is_platform_admin);
+}
 
 function Trail() {
   const { pathname } = useLocation();
@@ -53,7 +60,8 @@ function Trail() {
 
 /** Write protection, stated once and quietly. It turns amber only when writes are actually possible. */
 export function SafetyBanner() {
-  const { data } = useQuery({ queryKey: ["integration-banner"], queryFn: () => api.get("/integrations/mode"), staleTime: 30_000 });
+  const { me } = useAuth();
+  const { data } = useQuery({ queryKey: ["integration-banner"], queryFn: () => api.get("/integrations/mode"), staleTime: 30_000, enabled: !!me?.workspace.is_platform });
   if (!data) return null;
   const writes = !!data.real_writes_possible;
   const missing = [!data.write_keys?.environment_enabled && "deployment permit", data.mode !== "execution" && "execution mode",
@@ -92,11 +100,11 @@ function SelectedAccountChip({ rail }: { rail?: boolean }) {
 }
 
 function Nav({ onNavigate, rail }: { onNavigate?: () => void; rail?: boolean }) {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   return (
     <nav aria-label="Main" className={cx("pane-scroll-dark flex-1 overflow-y-auto py-3", rail ? "px-2" : "px-3")}>
       {NAV.map((g, gi) => {
-        const items = g.items.filter((i) => !i.perm || can(i.perm));
+        const items = g.items.filter((i) => visible(i, can, me));
         if (!items.length) return null;
         return (
           <div key={g.group} className={gi ? (rail ? "mt-3 border-t border-ink-line pt-3" : "mt-5") : ""}>
@@ -147,7 +155,7 @@ function Brand({ rail, onToggle }: { rail?: boolean; onToggle?: () => void }) {
 }
 
 function UserBox({ rail }: { rail?: boolean }) {
-  const { user, logout } = useAuth();
+  const { user, me, logout } = useAuth();
   if (!user) return null;
   const initials = (user.name || user.email).slice(0, 2).toUpperCase();
   if (rail) return (
@@ -158,10 +166,10 @@ function UserBox({ rail }: { rail?: boolean }) {
   return (
     <div className="flex items-center gap-2.5 border-t border-ink-line px-4 py-3">
       <div aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ink-line text-2xs font-semibold text-slate-200">{initials}</div>
-      <div className="min-w-0 flex-1">
+      <Link to="/account" title="Account settings" className="min-w-0 flex-1 rounded hover:opacity-90">
         <div className="truncate text-xs font-medium text-slate-100">{user.name || user.email}</div>
-        <div className="truncate text-2xs text-ink-muted">{ROLE_LABEL[user.role]}</div>
-      </div>
+        <div className="truncate text-2xs text-ink-muted">{ROLE_LABEL[user.role]}{me?.plan ? ` · ${me.plan.name}` : ""}</div>
+      </Link>
       <button onClick={logout} className="rounded px-1.5 py-1 text-2xs text-ink-muted hover:bg-white/[0.06] hover:text-white">Sign out</button>
     </div>
   );

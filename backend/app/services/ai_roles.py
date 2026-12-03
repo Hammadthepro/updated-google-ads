@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from app.adapters.ads_oauth import decrypt_token, encrypt_token
 from app.adapters.ai import providers as P
 from app.adapters.base import AdapterError
-from app.core import clock
+from app.core import clock, tenancy
 from app.core.errors import NotFound, ValidationFailed
 from app.core.util import fingerprint
 from app.db.session import session_scope
@@ -129,8 +129,14 @@ def invalidate() -> None:
 
 
 def resolve(role: str) -> dict:
-    """What the adapter registry needs for a role (own short session, cached ~15 s, cleared on every change)."""
-    ckey = f"{integrations_service._workspace_override.get() or 'default'}:{role}"
+    """What the adapter registry needs for a role (own short session, cached ~15 s, cleared on every change).
+    Customer workspaces are routed through the central catalogue (company keys, the workspace's chosen model); the AI role
+    configuration below is the platform workspace's own."""
+    wid = tenancy.current()
+    if tenancy.is_tenant_workspace(wid):
+        from app.services.saas import ai_catalog
+        return ai_catalog.resolve_for_workspace(wid, "challenger" if role == "challenger" else "main")
+    ckey = f"platform:{role}"
     hit = _cache.get(ckey)
     if hit and time.monotonic() - hit[0] < 15:
         return hit[1]
@@ -168,6 +174,7 @@ def build_provider(role: str):
                                        missing=[] if v["configured"] else [v["reason"]])
     p = P.build(v["provider"], v["api_key"], v["model"], model_meta=v.get("model_meta"), pricing=v.get("pricing"))
     p.role = role
+    p.catalog_model_id = v.get("catalog_model_id")  # usage attribution for customer workspaces (None on the platform)
     return p
 
 

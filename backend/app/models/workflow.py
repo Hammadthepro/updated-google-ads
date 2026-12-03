@@ -6,10 +6,10 @@ from datetime import datetime
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base, IdMixin, JSONType, TimestampMixin, utcnow
+from app.models.base import Base, IdMixin, JSONType, TimestampMixin, utcnow, TenantMixin
 
 
-class Task(TimestampMixin, Base):
+class Task(TenantMixin, TimestampMixin, Base):
     __tablename__ = "tasks"
     client_id: Mapped[str] = mapped_column(ForeignKey("clients.id"), index=True)
     business_id: Mapped[str | None] = mapped_column(ForeignKey("businesses.id"), nullable=True)
@@ -31,7 +31,7 @@ class Task(TimestampMixin, Base):
     intake: Mapped[dict] = mapped_column(JSONType, default=dict)  # intake validation result + clarifications
 
 
-class MeasurementAudit(TimestampMixin, Base):
+class MeasurementAudit(TenantMixin, TimestampMixin, Base):
     """One conversion-measurement audit of a business: findings with evidence and the facts specific operations depend on. No status."""
     __tablename__ = "measurement_audits"
     business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
@@ -42,7 +42,7 @@ class MeasurementAudit(TimestampMixin, Base):
     source_type: Mapped[str] = mapped_column(String(8), default="NONE")
 
 
-class Audit(TimestampMixin, Base):
+class Audit(TenantMixin, TimestampMixin, Base):
     __tablename__ = "audits"
     client_id: Mapped[str] = mapped_column(ForeignKey("clients.id"), index=True)
     business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
@@ -58,7 +58,7 @@ class Audit(TimestampMixin, Base):
     created_by_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
-class FeasibilityResult(TimestampMixin, Base):
+class FeasibilityResult(TenantMixin, TimestampMixin, Base):
     __tablename__ = "feasibility_results"
     client_id: Mapped[str] = mapped_column(ForeignKey("clients.id"), index=True)
     business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"))
@@ -80,7 +80,7 @@ class FeasibilityResult(TimestampMixin, Base):
     accepted_weekly_target: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
-class FixTrackerItem(TimestampMixin, Base):
+class FixTrackerItem(TenantMixin, TimestampMixin, Base):
     __tablename__ = "fix_tracker_items"
     client_id: Mapped[str] = mapped_column(ForeignKey("clients.id"), index=True)
     business_id: Mapped[str | None] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), nullable=True)
@@ -96,7 +96,7 @@ class FixTrackerItem(TimestampMixin, Base):
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class AIRun(TimestampMixin, Base):
+class AIRun(TenantMixin, TimestampMixin, Base):
     __tablename__ = "ai_runs"
     __table_args__ = (Index("ix_ai_runs_created_role", "created_at", "role"),)  # created by migration 0014 (usage by role and period)
     task_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
@@ -127,7 +127,7 @@ class AIRun(TimestampMixin, Base):
     cost_source: Mapped[str] = mapped_column(String(20), default="")          # provider | configured_price | "" (unknown)
 
 
-class CampaignPlan(TimestampMixin, Base):
+class CampaignPlan(TenantMixin, TimestampMixin, Base):
     __tablename__ = "campaign_plans"
     task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), index=True)
     client_id: Mapped[str] = mapped_column(ForeignKey("clients.id"), index=True)
@@ -152,7 +152,7 @@ class CampaignPlan(TimestampMixin, Base):
     evidence: Mapped[dict] = mapped_column(JSONType, default=dict)
 
 
-class ValidationRun(TimestampMixin, Base):
+class ValidationRun(TenantMixin, TimestampMixin, Base):
     __tablename__ = "validation_runs"
     task_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     approval_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
@@ -164,7 +164,7 @@ class ValidationRun(TimestampMixin, Base):
     ai_fix_attempts: Mapped[int] = mapped_column(Integer, default=0)
 
 
-class Approval(TimestampMixin, Base):
+class Approval(TenantMixin, TimestampMixin, Base):
     __tablename__ = "approvals"
     client_id: Mapped[str] = mapped_column(ForeignKey("clients.id"), index=True)
     business_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
@@ -200,7 +200,7 @@ class Approval(TimestampMixin, Base):
     source_type: Mapped[str] = mapped_column(String(8), default="NONE")
 
 
-class ApprovalEvent(IdMixin, Base):
+class ApprovalEvent(TenantMixin, IdMixin, Base):
     __tablename__ = "approval_events"
     approval_id: Mapped[str] = mapped_column(ForeignKey("approvals.id", ondelete="CASCADE"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -214,7 +214,7 @@ class ApprovalEvent(IdMixin, Base):
     after: Mapped[dict | None] = mapped_column(JSONType, nullable=True)
 
 
-class Operation(TimestampMixin, Base):
+class Operation(TenantMixin, TimestampMixin, Base):
     __tablename__ = "operations"
     client_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     google_ads_account_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
@@ -242,7 +242,7 @@ class Operation(TimestampMixin, Base):
 
 
 
-class ChallengerResolution(TimestampMixin, Base):
+class ChallengerResolution(TenantMixin, TimestampMixin, Base):
     """What the team did about one Challenger objection: applied its fix (a new plan version), edited manually, asked the Main AI to
     revise, or dismissed it with a reason. Kept for every action; never deleted, so dismissed concerns stay in the audit history."""
 

@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import require
+from app.api.deps import platform_require
 from app.core import clock
 from app.core.errors import NotFound
 from app.db.session import get_db
@@ -42,42 +42,42 @@ class ProbeIn(BaseModel):
 
 
 @router.get("/ai/roles")
-def roles(user: User = Depends(require("reports.view")), db: Session = Depends(get_db)):
+def roles(user: User = Depends(platform_require("reports.view")), db: Session = Depends(get_db)):
     out = ai_roles.overview(db)
     db.commit()  # persists a first-time adoption of the existing Groq settings
     return out
 
 
 @router.put("/ai/roles/{role}")
-def save_role(role: str, body: RoleIn, user: User = Depends(require("integrations.manage")), db: Session = Depends(get_db)):
+def save_role(role: str, body: RoleIn, user: User = Depends(platform_require("integrations.manage")), db: Session = Depends(get_db)):
     row = ai_roles.save(db, _role(role), body.model_dump(exclude_unset=True), user)
     db.commit()
     return ai_roles.serialize(db, row, role)
 
 
 @router.post("/ai/roles/{role}/test")
-def test_role(role: str, body: ProbeIn, user: User = Depends(require("integrations.manage")), db: Session = Depends(get_db)):
+def test_role(role: str, body: ProbeIn, user: User = Depends(platform_require("integrations.manage")), db: Session = Depends(get_db)):
     out = ai_roles.test(db, _role(role), body.model_dump(exclude_unset=True), user)
     db.commit()
     return {**out, "role": ai_roles.serialize(db, ai_roles._row(db, role), role)}
 
 
 @router.post("/ai/roles/{role}/models")
-def discover_models(role: str, body: ProbeIn, user: User = Depends(require("integrations.manage")), db: Session = Depends(get_db)):
+def discover_models(role: str, body: ProbeIn, user: User = Depends(platform_require("integrations.manage")), db: Session = Depends(get_db)):
     out = ai_roles.discover(db, _role(role), body.model_dump(exclude_unset=True))
     db.commit()
     return out
 
 
 @router.post("/ai/roles/{role}/revoke")
-def revoke_role_key(role: str, user: User = Depends(require("integrations.manage")), db: Session = Depends(get_db)):
+def revoke_role_key(role: str, user: User = Depends(platform_require("integrations.manage")), db: Session = Depends(get_db)):
     row = ai_roles.revoke(db, _role(role), user)
     db.commit()
     return ai_roles.serialize(db, row, role)
 
 
 @router.get("/ai/roles/{role}/budget")
-def role_budget(role: str, user: User = Depends(require("integrations.manage")), db: Session = Depends(get_db)):
+def role_budget(role: str, user: User = Depends(platform_require("integrations.manage")), db: Session = Depends(get_db)):
     """The application caps of a role and what each client has left today and this month (from the enforcement ledger)."""
     from datetime import datetime, timezone
     from app.models import AITokenLedger
@@ -105,7 +105,7 @@ def role_budget(role: str, user: User = Depends(require("integrations.manage")),
 
 
 @router.get("/ai/usage")
-def usage(days: int = 30, user: User = Depends(require("integrations.manage")), db: Session = Depends(get_db)):
+def usage(days: int = 30, user: User = Depends(platform_require("integrations.manage")), db: Session = Depends(get_db)):
     """What each role, provider and model consumed. Tokens and latency come from provider responses; cost only where it is known
     (provider-reported, or from a price an admin entered). Assembled-draft records are summaries of stage calls and are not counted."""
     days = max(1, min(days, 365))

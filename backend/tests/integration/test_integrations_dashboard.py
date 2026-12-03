@@ -32,7 +32,8 @@ def test_every_implemented_integration_is_listed_with_the_six_statuses():
     sup = Api(SUPER)
     items = sup.get("/integrations").json()["integrations"]
     assert {i["provider"] for i in items} >= {"google_ads", "pagespeed", "places", "ga4", "keyword_planner", "crawler",
-                                               "smtp", "database", "redis", "google_login"}
+                                               "smtp", "database", "redis", "search_console"}
+    assert "google_login" not in {i["provider"] for i in items}  # signing in with Google grants no Google data access
     assert not {"groq", "claude"} & {i["provider"] for i in items}  # superseded by the Main AI / Challenger AI roles
     allowed = {"Not configured", "Connected", "Connection failed", "Rate limited", "Configured, not tested", "Blocked by dependency", "Requires approval", "Disabled",
                "Verified by signing in", "Not verified — sign in with Google to verify", "Partly connected",
@@ -91,14 +92,6 @@ def test_database_and_redis_are_real_checks():
     assert db_card["readonly"] and db_card["info"]["host"] and "password" not in json.dumps(db_card).lower()
     assert sup.c.put("/api/v1/integrations/database", json={"settings": {}}, headers=sup._h()).status_code in (400, 422)  # env-only
     assert sup.post("/integrations/redis/disconnect").status_code in (400, 422)
-
-
-def test_google_sign_in_card_is_read_only_and_cannot_be_tested():
-    sup = Api(SUPER)
-    g = by(sup.get("/integrations").json()["integrations"], "google_login")
-    assert g["readonly"] and g["display"]["testable"] is False and g["info"]["auth_provider"] == "dev"
-    r = sup.post("/integrations/google_login/test")
-    assert r.status_code in (400, 422) and "signing in" in r.text
 
 
 def test_smtp_test_is_a_real_connection(monkeypatch):

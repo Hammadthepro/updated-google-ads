@@ -7,6 +7,7 @@ import pytest
 
 from app.adapters import registry
 from app.adapters.ads_oauth import decrypt_token
+from app.core import tenancy
 from app.core.errors import IntegrationNotConfigured, ValidationFailed
 from app.db.session import session_scope
 from app.models import AIRoleConfig, AIRun, User, Workspace
@@ -19,21 +20,26 @@ KEY = "sk-proj-abcdefghijklmnop1234"
 
 @pytest.fixture
 def ws():
-    """A fresh workspace per test (credentials never cross workspaces)."""
-    import uuid
-    with session_scope() as db:
-        w = Workspace(name="AI roles test", slug=f"ai-{uuid.uuid4().hex[:10]}")
-        db.add(w)
-        db.flush()
-        wid = w.id
-    with svc.use_workspace(wid):
+    """The platform workspace, whose AI roles are the company's own (customer workspaces use the central catalogue), cleaned per test."""
+    from app.models import IntegrationConfig
+
+    def clean():
+        with session_scope() as db:
+            db.query(AIRoleConfig).filter(AIRoleConfig.workspace_id == wid).delete()
+            db.query(IntegrationConfig).filter(IntegrationConfig.provider.in_(("groq", "claude")), IntegrationConfig.id.not_in(kept or [""])).delete()
         ai_roles.invalidate()
+    with session_scope() as db:
+        wid = tenancy.platform_workspace_id(db)
+        kept = [i for (i,) in db.query(IntegrationConfig.id).filter(IntegrationConfig.provider.in_(("groq", "claude")))]
+    clean()
+    with svc.use_workspace(wid):
         yield wid
-    ai_roles.invalidate()
+    clean()
 
 
 def _user(db, email=SUPER):
-    return db.query(User).filter(User.email == email).one()
+    with tenancy.unscoped():
+        return db.query(User).filter(User.email == email).one()
 
 
 def _http(handler):
@@ -90,7 +96,7 @@ def test_existing_groq_settings_become_the_main_ai_by_reference(ws):
     assert p.model == "llama-x" and type(p).__name__ == "GroqAIProvider"
 
 
-def test_roles_are_isolated_per_workspace(ws):
+def test_customer_workspaces_never_see_the_platform_roles_or_keys(ws):
     with session_scope() as db:
         ai_roles.save(db, "main", {"provider": "openai", "model": "gpt-x", "api_key": KEY, "enabled": True}, _user(db))
     import uuid
@@ -101,9 +107,8 @@ def test_roles_are_isolated_per_workspace(ws):
         oid = other.id
     with svc.use_workspace(oid):
         ai_roles.invalidate()
-        assert ai_roles.resolve("main")["configured"] is False
-        with session_scope() as db:
-            assert KEY not in str(ai_roles.overview(db)) and ai_roles.overview(db)["roles"]["main"]["provider"] == ""
+        assert ai_roles.resolve("main")["configured"] is False  # routed to the catalogue, which offers this workspace no model yet
+        assert KEY not in str(ai_roles.resolve("main"))
     ai_roles.invalidate()
     assert ai_roles.resolve("main")["configured"] is True
 
@@ -168,6 +173,7 @@ def test_cost_is_recorded_only_when_known(ws):
 
 def test_disabled_challenger_is_recorded_as_not_performed(ws, monkeypatch):
     registry._overrides.pop("challenger_ai", None)  # the real gate: no challenger configured in this workspace
+    monkeypatch.setattr(ai_roles, "bootstrap", lambda db: [])  # and none adopted from the platform's existing Groq integration
     ai_roles.invalidate()
     with session_scope() as db:
         report, run_id = challenger.review_draft(db, {"campaign_name": "x"}, {}, kind="campaign_draft", task_id=None)

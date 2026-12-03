@@ -43,8 +43,8 @@ class Settings(BaseSettings):
     AUTO_NEGATIVES_DAILY_LIMIT: int = 25
     EMERGENCY_BRAKE_WRITE_MODE: Literal["simulate", "disabled", "real"] = "simulate"
 
-    # "dev" = email-only local login for users that already exist (refused in production); "google" = Google sign-in.
-    AUTH_PROVIDER: Literal["dev", "google"] = "dev"
+    # Public address of the application (the browser's origin). Used for links in emails, Creem redirects and OAuth callbacks.
+    APP_URL: str = "http://localhost:5173"
 
     # Infrastructure
     DATABASE_URL: str = "postgresql+psycopg://app:app@localhost:5432/google_ads_agent"
@@ -54,15 +54,23 @@ class Settings(BaseSettings):
     TOKEN_ENCRYPTION_KEY: str = ""
     CORS_ORIGINS: str = "http://localhost:5173"
     SESSION_COOKIE_SECURE: bool = False
-    SESSION_TTL_HOURS: int = 12
+    SESSION_TTL_HOURS: int = 168
+    # Better Auth signs its session cookie with this secret; the backend verifies the same signature. Blank = APP_SECRET_KEY.
+    BETTER_AUTH_SECRET: str = ""
     RATE_LIMIT_PER_MINUTE: int = 300
     AUTH_RATE_LIMIT_PER_MINUTE: int = 30
 
-    # Login
+    # Login (Better Auth). BOOTSTRAP_ADMIN_EMAIL: the first account with this email becomes the platform Super Admin.
     BOOTSTRAP_ADMIN_EMAIL: str = ""
     ALLOWED_LOGIN_DOMAINS: str = ""
-    # Google *sign-in* (Identity Services ID-token flow) needs ONLY the client ID. It is NOT the Google Ads OAuth client.
+    # Optional "Continue with Google" SIGN-IN (Better Auth; scopes openid/email/profile only). NOT the Google integrations client.
     GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: str = ""
+
+    # Payments (Creem). Test keys (creem_test_...) use the sandbox API; live keys the production API.
+    CREEM_API_KEY: str = ""
+    CREEM_WEBHOOK_SECRET: str = ""
+    CREEM_API_BASE: str = ""  # blank = chosen from the key (test-api.creem.io for creem_test_ keys, api.creem.io otherwise)
 
     # Google Ads
     GOOGLE_ADS_CLIENT_ID: str = ""
@@ -126,11 +134,6 @@ class Settings(BaseSettings):
                 v = v[1:-1].strip()
         return v
 
-    @field_validator("AUTH_PROVIDER", mode="before")
-    @classmethod
-    def _legacy_auth_provider(cls, v):
-        return "dev" if isinstance(v, str) and v.strip().lower() == "mock" else v  # old .env files
-
     @field_validator(*_ID_FIELDS, mode="after")
     @classmethod
     def _customer_ids(cls, v: str) -> str:
@@ -148,14 +151,14 @@ class Settings(BaseSettings):
     def _production_guards(self) -> "Settings":
         if self.APP_ENV == "production":
             problems = []
-            if self.AUTH_PROVIDER == "dev":
-                problems.append("AUTH_PROVIDER=dev is not allowed in production (use google)")
             if self.APP_SECRET_KEY.startswith("dev-") or len(self.APP_SECRET_KEY) < 32:
                 problems.append("APP_SECRET_KEY must be a strong secret in production")
+            if self.BETTER_AUTH_SECRET and len(self.BETTER_AUTH_SECRET) < 32:
+                problems.append("BETTER_AUTH_SECRET must be at least 32 characters")
+            if not self.SESSION_COOKIE_SECURE:
+                problems.append("SESSION_COOKIE_SECURE must be true in production (HTTPS-only session cookie)")
             if problems:
                 raise ValueError("; ".join(problems))
-        if self.AUTH_PROVIDER == "google" and not self.GOOGLE_CLIENT_ID:
-            raise ValueError("AUTH_PROVIDER=google requires GOOGLE_CLIENT_ID (nobody could sign in otherwise)")
         return self
 
     @property
@@ -173,7 +176,8 @@ class Settings(BaseSettings):
             "google_ads_writes_enabled": self.GOOGLE_ADS_WRITES_ENABLED,
             "auto_negatives_mode": self.AUTO_NEGATIVES_MODE,
             "emergency_brake_write_mode": self.EMERGENCY_BRAKE_WRITE_MODE,
-            "auth_provider": self.AUTH_PROVIDER,
+            "google_sign_in": bool(self.GOOGLE_CLIENT_ID and self.GOOGLE_CLIENT_SECRET),
+            "payments_configured": bool(self.CREEM_API_KEY and self.CREEM_WEBHOOK_SECRET),
             "groq_model_configured": bool(self.GROQ_MODEL),
             "groq_key_configured": bool(self.GROQ_API_KEY),
         }

@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import logging
 import re
-import threading
 from collections import Counter
 from urllib.parse import urlparse
 
@@ -28,7 +27,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.adapters import registry
-from app.core import clock
+from app.core import clock, tenancy
 from app.adapters.base import AdapterError
 from app.core.errors import AppError, Conflict, IntegrationNotConfigured, NotFound, ValidationFailed
 from app.core.util import normalize_term
@@ -370,7 +369,7 @@ def launch(db: Session, s: OnboardingSession, *, sync: bool = False) -> None:
         run(s.id)
         db.expire_all()
         return
-    threading.Thread(target=run, args=(s.id,), daemon=True).start()
+    tenancy.spawn(run, s.id)
 
 
 def get(db: Session, user: User, session_id: str) -> OnboardingSession:

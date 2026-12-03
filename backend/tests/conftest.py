@@ -10,13 +10,13 @@ import os
 # otherwise "not configured" cases would call real Google/Groq/PageSpeed endpoints.
 for _k in list(os.environ):
     if _k.startswith(("GOOGLE_", "GROQ_", "SMTP_", "ANTHROPIC_")) or _k in ("PAGESPEED_API_KEY", "BOOTSTRAP_ADMIN_EMAIL", "ALLOWED_LOGIN_DOMAINS", "APP_SECRET_KEY",
-                                                                             "COMPOSE_DATABASE_URL"):
+                                                                             "COMPOSE_DATABASE_URL", "BETTER_AUTH_SECRET") or _k.startswith("CREEM_"):
         os.environ.pop(_k)
 
 os.environ.setdefault("TEST_DATABASE_URL", "postgresql+psycopg://app:app@localhost:5432/google_ads_agent_test")
 os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
 os.environ.update({"GAA_ENV_FILE": "none", "TOKEN_ENCRYPTION_KEY": "9ZKj5vNq0y3uW8cFhB2tXsL1mP6dRaQe4oYiTnVgHwE=", "APP_ENV": "test", "GOOGLE_ADS_WRITES_ENABLED": "false",
-                   "AUTH_PROVIDER": "dev", "CELERY_TASK_ALWAYS_EAGER": "true",
+                   "CELERY_TASK_ALWAYS_EAGER": "true", "APP_URL": "http://localhost:5173", "CORS_ORIGINS": "http://localhost:5173",
                    "AUTO_NEGATIVES_MODE": "shadow",
                    "RATE_LIMIT_PER_MINUTE": "100000", "AUTH_RATE_LIMIT_PER_MINUTE": "100000"})
 
@@ -140,20 +140,41 @@ def sim_clock(monkeypatch):
     return SimClock(monkeypatch)
 
 
+ORIGIN = "http://localhost:5173"
+
+
+def session_for(email: str, *, hours: int = 1) -> str:
+    """A Better Auth session row for an existing user, as the auth service creates at sign-in; returns the signed cookie value."""
+    import secrets
+    from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy import select
+
+    from app.core import tenancy
+    from app.db.session import session_scope
+    from app.models import AuthSession, User
+    from app.services import auth_bridge
+    token = secrets.token_urlsafe(24)
+    now = datetime.now(timezone.utc)
+    with session_scope() as s, tenancy.unscoped():
+        uid = s.scalar(select(User.id).where(User.email == email.lower()))
+        assert uid, f"no user {email}"
+        s.add(AuthSession(id=secrets.token_hex(16), user_id=uid, token=token, expires_at=now + timedelta(hours=hours),
+                          created_at=now, updated_at=now))
+    return auth_bridge.sign(token)
+
+
 class Api:
-    """TestClient wrapper that logs in through the real dev-login endpoint and sends the CSRF header."""
+    """TestClient wrapper signed in with a real Better Auth session cookie; unsafe requests carry the app's Origin (CSRF check)."""
 
     def __init__(self, email: str | None = None):
         from app.main import app
         self.c = TestClient(app)
-        self.csrf = ""
         if email:
-            r = self.c.post("/api/v1/auth/dev-login", json={"email": email})
-            assert r.status_code == 200, r.text
-            self.csrf = r.json()["csrf_token"]
+            self.c.cookies.set("gaa.session_token", session_for(email))
 
     def _h(self):
-        return {"X-CSRF-Token": self.csrf} if self.csrf else {}
+        return {"Origin": ORIGIN}
 
     def get(self, path, **kw):
         return self.c.get("/api/v1" + path, **kw)
