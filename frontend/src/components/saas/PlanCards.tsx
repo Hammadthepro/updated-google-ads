@@ -41,6 +41,10 @@ export function IntervalToggle({ value, onChange }: { value: Interval; onChange:
 
 const COLS: Record<number, string> = { 1: "xl:grid-cols-1", 2: "xl:grid-cols-2", 3: "xl:grid-cols-3", 4: "xl:grid-cols-4", 5: "xl:grid-cols-5" };
 
+/** The bottom row of every card: one button height, so buttons and text-only states line up across cards; children fill the width. */
+const ActionRow = ({ children }: { children: ReactNode }) => (
+  <div className="mt-5 flex min-h-10 items-center [&>*]:w-full">{children}</div>);
+
 /** The last card: bigger or custom plans through sales. Without a configured contact it shows without a button. */
 function SalesCard({ contact }: { contact: SalesContact }) {
   return (
@@ -53,11 +57,11 @@ function SalesCard({ contact }: { contact: SalesContact }) {
         <li>Limits and models set for your team</li>
         <li>A bigger or custom plan</li>
       </ul>
-      <div className="mt-5">
+      <ActionRow>
         {contact
-          ? <a href={contact.href} className={`${buttonCls("primary")} w-full`} {...(contact.kind === "url" ? { target: "_blank", rel: "noopener noreferrer" } : {})}>Contact sales</a>
+          ? <a href={contact.href} className={buttonCls("secondary")} {...(contact.kind === "url" ? { target: "_blank", rel: "noopener noreferrer" } : {})}>Contact sales</a>
           : <div className="text-center text-xs text-muted">Sales contact coming soon</div>}
-      </div>
+      </ActionRow>
     </div>
   );
 }
@@ -95,7 +99,7 @@ export function PlanCards({ plans, interval, currentPlanId, action, sales }: {
               {Object.entries(p.features).filter(([, on]) => on).map(([k]) => <li key={k}>{FEATURE_LABEL[k] ?? k}</li>)}
               {p.highlights.filter((h) => !DUPLICATE_HIGHLIGHT.test(h)).map((h) => <li key={h}>{h}</li>)}
             </ul>
-            <div className="mt-5">{action(p)}</div>
+            <ActionRow>{action(p)}</ActionRow>
           </div>);
       })}
       {withSales && <SalesCard contact={sales ?? null} />}

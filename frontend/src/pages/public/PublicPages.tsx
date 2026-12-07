@@ -77,9 +77,10 @@ export function Pricing() {
           {q.isLoading && <Skeleton lines={6} />}
           {q.error ? <ErrorBox error={q.error} /> : null}
           {q.data && <PlanCards plans={q.data.plans} interval={interval} sales={q.data.sales_contact ?? null} action={(p) => (
-            <Link to={`/signup?plan=${p.code}`} className={`${buttonCls("primary")} w-full`}>
-              {p.is_free ? "Start free" : "Start free, upgrade inside"}
+            <Link to={`/signup?plan=${p.code}`} className={buttonCls(p.is_free ? "secondary" : "primary")}>
+              {p.is_free ? "Start free" : `Choose ${p.name}`}
             </Link>)} />}
+          {q.data && <p className="mt-4 text-[13px] text-muted">Every account starts on Free. Paid plans are activated from Billing after you sign up.</p>}
         </div>
       </section>
     </PublicFrame>
