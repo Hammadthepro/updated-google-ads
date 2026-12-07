@@ -252,8 +252,7 @@ def _ai_reading(f: dict, pages: list[dict], name: str, notes: list[str]) -> bool
         try:
             ex, _ = ai_service.generate(db, "EXTRACT_SERVICES", {
                 "business_name": name, "known_services": [i["value"] for i in f["services"]["items"]],
-                "pages": [{"url": p["url"], "title": p["title"], "h1": (p.get("h1") or [""])[0], "h2": (p.get("main_headings") or p.get("h2") or [])[:8],
-                           "text": (p.get("main_text") or p.get("text_excerpt") or "")[:900]} for p in pages[:15]]})
+                "pages": wi.page_digest(pages, max_pages=15)})
         except (IntegrationNotConfigured, AppError) as exc:
             failed = exc
     if failed is not None:

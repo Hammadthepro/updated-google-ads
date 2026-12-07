@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.adapters import registry
 from app.core.config import get_settings
 from app.services import geo_normalize
-from app.services import competitor_verify, keyword_classify
+from app.services import competitor_verify, keyword_classify, website_intelligence
 from app.services.keyword_labels import label_keyword
 from app.adapters.base import AdapterError
 from app.core import clock
@@ -106,8 +106,7 @@ def website_audit(ctx: dict, task_id: str | None) -> dict:
     with session_scope() as db:
         extraction, _ = ai_service.generate(db, "EXTRACT_SERVICES", {
             "business_name": ctx["business_name"], "known_services": ctx["service_names"],
-            "pages": [{"url": p["url"], "title": p["title"], "h1": (p["h1"] or [""])[0], "h2": p["h2"][:8],
-                       "text": p["text_excerpt"][:900]} for p in pages[:20]]}, task_id=task_id)
+            "pages": website_intelligence.page_digest(pages, max_pages=20)}, task_id=task_id)
     site_services = [s.model_dump() for s in extraction.services]
     form_services = ctx["service_names"]
     page_for = {}

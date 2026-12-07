@@ -16,6 +16,7 @@ an advertiser performs well, and suggestions carry no volume. Without SerpApi (o
 """
 from __future__ import annotations
 
+import re
 import time
 from datetime import timedelta
 
@@ -302,3 +303,52 @@ def evidence_summary(serp: dict | None) -> dict | None:
             "related_searches": [r["phrase"] for r in serp.get("related_searches", [])][:10],
             "questions": [r["question"] for r in serp.get("related_questions", [])][:6],
             "note": "Observed Google results for the listed queries and place. Ranks are not search volume; ads are not CPCs or proof of performance."}
+
+
+def search_evidence_for_ai(ev: dict | None) -> dict | None:
+    """evidence_summary() for the AI request only: no retrieval times, cache flags, repeated places or empty values, and the queries
+    grouped by engine as plain strings. The full summary stays what the UI and the audit trail show."""
+    if not ev:
+        return None
+    by_engine: dict[str, list[str]] = {}
+    for q in ev.get("queries") or []:
+        by_engine.setdefault(q.get("engine") or "google", []).append(q["q"])
+    out = {**{k: v for k, v in ev.items() if k != "queries"}, "queries": by_engine}
+    return {k: v for k, v in out.items() if v not in (None, "", [], {})}
+
+
+def _looks_like_page_title(name: str, domain: str, queries: list[str]) -> bool:
+    """A competitor "name" that is only a search-result page title (repeats the query or the domain, or has a title separator), not a business name."""
+    from app.core.util import normalize_term
+    n = normalize_term(name)
+    if not n or n == normalize_term(domain) or n == normalize_term(domain.split(".")[0]):
+        return True
+    if any(normalize_term(q) and (normalize_term(q) in n or n in normalize_term(q)) for q in queries):
+        return True
+    return len(name) > 60 or bool(re.search(r"\s[|–—-]\s", name))
+
+
+def competitor_evidence_for_ai(cv: dict, rejected: tuple = ()) -> dict:
+    """The competitor verification records for the AI request: counts, and per competitor its domain, status, verified flag and the
+    queries (with position, and the ad title when there is one) it appeared for. Provider, place and retrieval time are dropped."""
+    counts = {k: (cv.get("counts") or {}).get(k) for k in ("discovered", "verified", "serp_overlap", "candidates", "rejected")}
+    out = []
+    for r in cv.get("records") or []:
+        if r["status"] in rejected:
+            continue
+        seen, appeared = set(), []
+        for e in (r.get("serp_evidence") or [])[:3]:
+            item = {k: v for k, v in (("q", e.get("query")), ("position", e.get("position")), ("ad_title", e.get("ad_title"))) if v not in (None, "")}
+            key = (item.get("q"), item.get("position"), item.get("ad_title"))
+            if item and key not in seen:
+                seen.add(key)
+                appeared.append(item)
+        c = {"domain": r["domain"], "status": r["status"], "verified": bool(r.get("verified")), "origin": r.get("classification")}
+        if appeared:
+            c["appeared_for"] = appeared
+        elif r.get("service_evidence"):
+            c["service_evidence"] = r["service_evidence"][0].get("detail") or r["service_evidence"][0].get("source")
+        if not _looks_like_page_title(r.get("name") or "", r["domain"], [a["q"] for a in appeared if a.get("q")]):
+            c["name"] = r["name"]
+        out.append({k: v for k, v in c.items() if v not in (None, "")})
+    return {"counts": counts, "competitors": out[:12]}

@@ -650,7 +650,8 @@ class Runner:
         tt = self.task.task_type
         kw = self.ctx.get("keywords", {}).get("keywords", [])
         from app.services import serp_research
-        serp_ev = serp_research.evidence_summary(((self.ctx.get("keywords") or {}).get("discovery") or {}).get("serp"))
+        serp_ev = serp_research.search_evidence_for_ai(  # the AI copy is compact; the full summary stays for the UI / audit trail
+            serp_research.evidence_summary(((self.ctx.get("keywords") or {}).get("discovery") or {}).get("serp")))
         ev = {"search_evidence": serp_ev} if serp_ev else {}  # absent = no Google search was performed; the prompt says so
         web = ((self.ctx.get("audits") or {}).get("website") or {})
         known = [p.get("url") for p in (web.get("pages") or []) if isinstance(p, dict) and p.get("url")]
@@ -660,10 +661,7 @@ class Runner:
         cv = (((self.ctx.get("audits") or {}).get("competitor") or {}).get("verification") or {})
         if cv.get("records"):  # each competitor with its verification status: the AI must not call an unverified one verified
             from app.services import competitor_verify
-            ev["competitor_evidence"] = {"counts": {k: cv["counts"].get(k) for k in ("discovered", "verified", "serp_overlap", "candidates", "rejected")},
-                                         "competitors": [{"name": r["name"], "domain": r["domain"], "status": r["status"], "verified": bool(r.get("verified")),
-                                                          "origin": r["classification"], "evidence": (r["serp_evidence"][:1] or r["service_evidence"][:1])}
-                                                         for r in cv["records"] if r["status"] not in competitor_verify.REJECTED + ("Rejected",)][:12]}
+            ev["competitor_evidence"] = serp_research.competitor_evidence_for_ai(cv, competitor_verify.REJECTED + ("Rejected",))
         if self.ctx.get("revision"):
             ev["revision"] = self.ctx["revision"]
         if tt == "BUILD_CAMPAIGN":
@@ -840,9 +838,12 @@ class Runner:
             ads = d.get("ads", [])
         else:
             ads = [d]
-        parsed, _ = ai_service.generate(self.db, "FIX_ADS", {"ads": ads, "errors": errors,
-                                                              "verified_claims": self.business.verified_claims}, task_id=self.task.id)
-        fixed = [a.model_dump() for a in parsed.ads]
+        pick = validation.ads_with_errors(ads, errors)  # only the ads the errors are about are sent; the others are never touched
+        parsed, _ = ai_service.generate(self.db, "FIX_ADS", {"ads": [ads[i] for i in pick], "errors": errors,
+                                                              "verified_claims": self.business.verified_claims}, task_id=self.task.id,
+                                        check=lambda r: [] if len(r.ads) == len(pick) else [f"return exactly {len(pick)} ads, in the same order"])
+        fixed_at = {i: a.model_dump() for i, a in zip(pick, parsed.ads)}
+        fixed = [fixed_at.get(i, a) for i, a in enumerate(ads)]
         it = iter(fixed)
         if plan.scope == "CAMPAIGN":
             groups = []

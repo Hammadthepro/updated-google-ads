@@ -207,3 +207,12 @@ def test_revenue_report_groups_payments_by_month_on_postgres():
     assert r.status_code == 200, r.text
     month = next(m for m in r.json()["months"] if m["month"] == now.strftime("%Y-%m") and m["currency"] == "USD")
     assert month["payments"] >= 2 and month["gross_cents"] >= 19800 and month["net_cents"] == month["gross_cents"] - month["refunded_cents"]
+
+
+def test_platform_workspace_is_recognised_right_after_a_restart():
+    """With an empty platform-id cache (a fresh process) the platform admins' workspace must not be taken for a customer's."""
+    with session_scope() as db:
+        pid = tenancy.platform_workspace_id(db)
+    tenancy.reset_cache()
+    assert tenancy.is_tenant_workspace(pid) is False
+    assert tenancy.is_tenant_workspace("some-customer-workspace") is True

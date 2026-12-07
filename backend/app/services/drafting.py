@@ -209,8 +209,7 @@ def _batch_payload(payload: dict, spec, batch: list) -> dict:
     # ad copy never carries the phone number (the call asset does): not sending it stops a free model writing "Call (602) ..." into
     # every headline, which failed both attempts of a live draft
     return {**{k: v for k, v in _base(payload).items() if k != "phone"},
-            "campaign": {"campaign_name": spec.campaign_name, "bidding_strategy": spec.bidding_strategy, "location_note": spec.location_note,
-                         "campaign_negatives": spec.campaign_negatives},
+            "campaign": {"campaign_name": spec.campaign_name, "bidding_strategy": spec.bidding_strategy, "location_note": spec.location_note},  # campaign negatives are applied by code (drop_campaign_negatives)
             "other_ad_groups": [{"name": g.name, "service": g.service} for g in spec.ad_groups if g.name not in names],
             "ad_groups": [{"name": g.name, "service": g.service, "landing_page": g.landing_page,
                            "researched_keywords": kws.get(g.service, [])} for g in batch]}
@@ -259,6 +258,13 @@ def strip_phone_text(draft: CampaignDraft) -> tuple[CampaignDraft, list[str]]:
         return draft, []
     d["use_call_asset"] = True
     return CampaignDraft.model_validate(d), removed
+
+
+def drop_campaign_negatives(groups: list[dict], campaign_negatives: list[str]) -> list[dict]:
+    """Ad group negatives that repeat a campaign negative (case and spacing ignored) are removed: the campaign negative already applies to
+    every ad group. The AI is not shown the campaign negatives for the content stage, so this is done here, not by the prompt."""
+    have = {normalize_term(n) for n in campaign_negatives or []}
+    return [{**g, "negatives": [n for n in g.get("negatives", []) if normalize_term(n) not in have]} for g in groups]
 
 
 def _batch_check(batch: list):
@@ -399,7 +405,7 @@ def _staged(db, payload, *, provider, label, task_id, reason: str, role: str = "
                                              details={"error_kind": "schema_invalid"})
         groups.append({"name": g.name, "service": g.service, "landing_page": g.landing_page,
                        "keywords": [k.model_dump() for k in c.keywords], "negatives": c.negatives, "ads": [a.model_dump() for a in c.ads]})
-    assembled = {**spec.model_dump(exclude={"ad_groups"}), "ad_groups": groups}
+    assembled = {**spec.model_dump(exclude={"ad_groups"}), "ad_groups": drop_campaign_negatives(groups, spec.campaign_negatives)}
     try:
         draft, phone_removed = strip_phone_text(CampaignDraft.model_validate(assembled))
     except ValidationError as exc:

@@ -22,7 +22,7 @@ const ROLE_TEXT: Record<string, { title: string; short: string; text: string }> 
   main: { title: "Main AI", short: "Does the agent's AI work", text: "Does the work: research synthesis, planning, campaign drafting, diagnosis and the agent's other AI tasks." },
 };
 
-type Form = { provider: string; model: string; api_key: string; enabled: boolean; pricing: { input: string; output: string };
+type Form = { provider: string; model: string; light_model: string; api_key: string; enabled: boolean; pricing: { input: string; output: string };
   caps: Record<string, string> };
 const CAP_ORDER = ["max_input_tokens", "max_output_tokens", "max_total_tokens", "task_budget_tokens", "client_daily_tokens", "client_monthly_tokens"];
 const capsOf = (c: any): Record<string, string> => Object.fromEntries(CAP_ORDER.map((k) => [k, c?.[k] != null ? String(c[k]) : ""]));
@@ -57,13 +57,13 @@ export function AIRoleRow({ role, data, providers, canManage, open, onToggle }: 
   canManage: boolean; open: boolean; onToggle: () => void }) {
   const qc = useQueryClient();
   const t = ROLE_TEXT[role];
-  const init = (): Form => ({ provider: data.provider || "", model: data.model || "", api_key: "", enabled: !!data.enabled,
+  const init = (): Form => ({ provider: data.provider || "", model: data.model || "", light_model: data.light_model || "", api_key: "", enabled: !!data.enabled,
     pricing: { input: data.pricing?.input?.toString() ?? "", output: data.pricing?.output?.toString() ?? "" },
     caps: capsOf(data.caps) });
   const [f, setF] = useState<Form>(init);
   const [manual, setManual] = useState(false);
   const [revokeOpen, setRevokeOpen] = useState(false);
-  useEffect(() => { setF(init()); }, [data.updated_at, data.provider, data.model, data.enabled]);  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setF(init()); }, [data.updated_at, data.provider, data.model, data.light_model, data.enabled]);  // eslint-disable-line react-hooks/exhaustive-deps
   const spec = providers.find((p) => p.key === f.provider);
   const sameProvider = f.provider === data.provider;
   const keyNote = !f.provider ? "" : !sameProvider ? `Enter a ${spec?.label ?? ""} API key (the saved key belongs to another provider).`
@@ -79,20 +79,20 @@ export function AIRoleRow({ role, data, providers, canManage, open, onToggle }: 
   const hidden: any[] = discover.data?.hidden ?? [];
   const selected = models.find((m) => m.id === f.model) ?? hidden.find((m) => m.id === f.model) ?? (f.model === data.model ? data.model_meta : null);
   const probe = () => ({ provider: f.provider, model: f.model, ...(f.api_key ? { api_key: f.api_key } : {}) });
-  const dirty = f.provider !== (data.provider || "") || f.model !== (data.model || "") || !!f.api_key || f.enabled !== !!data.enabled
+  const dirty = f.provider !== (data.provider || "") || f.model !== (data.model || "") || f.light_model !== (data.light_model || "") || !!f.api_key || f.enabled !== !!data.enabled
     || f.pricing.input !== (data.pricing?.input?.toString() ?? "") || f.pricing.output !== (data.pricing?.output?.toString() ?? "")
     || JSON.stringify(capsBody(f.caps)) !== JSON.stringify(capsBody(capsOf(data.caps)));
   const [label, tone] = STATUS[data.status] ?? STATUS.NOT_CONFIGURED;
   const lastTest = test.data ?? (data.last_test?.at ? { ok: data.last_test.ok, steps: data.last_test.steps, error: data.last_test.error ? { message: data.last_test.error, kind: data.last_test.error_kind } : null, recorded: true, at: data.last_test.at } : null);
   const doSave = () => save.mutate({
-    provider: f.provider, model: f.model, enabled: f.enabled, ...(f.api_key ? { api_key: f.api_key } : {}),
+    provider: f.provider, model: f.model, light_model: f.light_model, enabled: f.enabled, ...(f.api_key ? { api_key: f.api_key } : {}),
     pricing: f.pricing.input !== "" && f.pricing.output !== "" ? { input: f.pricing.input, output: f.pricing.output } : {},
     caps: capsBody(f.caps),
   }, { onSuccess: () => { setF((x) => ({ ...x, api_key: "" })); qc.invalidateQueries({ queryKey: ["ai-roles"] }); } });
   const id = `ai_${role}`;
   const configured = data.status !== "NOT_CONFIGURED";
   const nCaps = Object.keys(capsBody(capsOf(data.caps))).length;
-  const summary = (data.provider ? `${data.provider_label} · ${data.model || "no model selected"}` : "Not configured") + ` · token limits: ${nCaps ? `${nCaps} set` : "none"}`;
+  const summary = (data.provider ? `${data.provider_label} · ${data.model || "no model selected"}${data.light_model ? ` · light: ${data.light_model}` : ""}` : "Not configured") + ` · token limits: ${nCaps ? `${nCaps} set` : "none"}`;
   const canQuickTest = canManage && !!data.provider && data.key.present;
 
   return (
@@ -129,7 +129,7 @@ export function AIRoleRow({ role, data, providers, canManage, open, onToggle }: 
       <div className="max-w-3xl space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Provider">
-            <Select value={f.provider} disabled={!canManage} onChange={(e) => { setF({ ...f, provider: e.target.value, model: "", api_key: "" }); discover.reset(); test.reset(); setManual(false); }}
+            <Select value={f.provider} disabled={!canManage} onChange={(e) => { setF({ ...f, provider: e.target.value, model: "", light_model: "", api_key: "" }); discover.reset(); test.reset(); setManual(false); }}
               options={[{ value: "", label: "Choose a provider…" }, ...providers.map((p) => ({ value: p.key, label: p.label }))]} />
           </Field>
           <Field label="API key" hint={keyNote}>
@@ -161,6 +161,12 @@ export function AIRoleRow({ role, data, providers, canManage, open, onToggle }: 
           {discover.data && !discover.data.error && <p className="mt-1.5 text-2xs text-muted">{models.length} model(s) from {spec?.label}{discover.data.cached ? " (cached)" : ""}, {since(discover.data.fetched_at)}{hidden.length ? ` · ${hidden.length} hidden (not chat models)` : ""}.</p>}
           <ErrorBox error={discover.error} />
         </div>
+
+        <Field label="Light model (optional)" hint="Used for simple tasks (keyword labels, summaries, ad text fixes). Harder tasks stay on the main model.">
+          <Select value={f.light_model} disabled={!canManage || !f.provider} onChange={(e) => setF({ ...f, light_model: e.target.value })}
+            options={[{ value: "", label: "None — the main model does everything" }, ...models.map((m) => ({ value: m.id, label: `${m.id}${m.deprecated ? " (deprecated)" : ""}` })),
+              ...(f.light_model && !models.some((m) => m.id === f.light_model) ? [{ value: f.light_model, label: f.light_model }] : [])]} />
+        </Field>
 
         <div className="rounded-ctrl bg-subtle px-3 py-2.5"><ModelFacts m={selected?.id ? selected : f.model ? { id: f.model } : null} hiddenReason={selected?.hidden_reason} /></div>
 

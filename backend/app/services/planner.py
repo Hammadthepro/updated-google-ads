@@ -38,9 +38,9 @@ PER_SERVICE, MAX_IRRELEVANT = 25, 40
 
 def compact_keywords(table: list[dict]) -> dict:
     """The researched keywords in the shape the AI needs: per service, [keyword, monthly searches, CPC USD] triples strongest first (a value
-    is given only where a source reported one; null means unknown, never zero), plus the terms to exclude. Each keyword appears once:
+    is given only where a source reported one; null means unknown, never zero; a keyword with neither known is a plain string), plus the terms to exclude. Each keyword appears once:
     the earlier format repeated every keyword again in a separate volume map, which alone cost ~20% of the draft request."""
-    by_service: dict[str, list[list]] = {}
+    by_service: dict[str, list[list | str]] = {}
     irrelevant: list[str] = []
     ranked = sorted(table, key=lambda r: (-(r.get("avg_monthly_searches") or 0), -(r.get("relevance_score") or 0)))
     for r in ranked:
@@ -55,8 +55,9 @@ def compact_keywords(table: list[dict]) -> dict:
             continue
         group = by_service.setdefault(r.get("service") or "Generic", [])
         if len(group) < PER_SERVICE:
-            cpc = r.get("cpc")
-            group.append([kw, r.get("avg_monthly_searches"), round(float(cpc), 2) if isinstance(cpc, (int, float)) else None])
+            cpc = round(float(r["cpc"]), 2) if isinstance(r.get("cpc"), (int, float)) else None
+            vol = r.get("avg_monthly_searches")
+            group.append([kw, vol, cpc] if (vol is not None or cpc is not None) else kw)  # no metric known: just the keyword
     return {"keywords_by_service": by_service, "irrelevant_terms": irrelevant}
 
 

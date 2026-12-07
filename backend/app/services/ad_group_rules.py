@@ -155,6 +155,53 @@ def totals(draft: dict) -> dict:
             "in_several_groups": sorted(t for t, o in owners.items() if len(o) > 1)}
 
 
+US_STATES = frozenset("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI "
+                      "SC SD TN TX UT VT VA WA WV WI WY DC".split())
+ENGLISH_2 = frozenset("me in or ok hi oh id".split())  # state codes that are also everyday words ("near me")
+SMALL_WORDS = frozenset("a an and or of in on for to the with at by near".split())
+
+
+def keyword_headline(text: str) -> str:
+    """'braces cost near me' -> 'Braces Cost Near Me'; 'dentist frisco tx' -> 'Dentist Frisco TX'."""
+    words = text.split()
+    out = []
+    for i, w in enumerate(words):
+        if len(w) == 2 and i == len(words) - 1 and i and w.upper() in US_STATES and w.lower() not in ENGLISH_2:  # "frisco tx"
+            out.append(w.upper())
+        elif i and w.lower() in SMALL_WORDS - {"near"}:
+            out.append(w.lower())
+        else:
+            out.append(w[:1].upper() + w[1:])
+    return " ".join(out)
+
+
+def themed_ad(ad: dict, keywords: list[dict], theme: str, *, own: int = 4, max_len: int = 30) -> dict:
+    """The parent ad rewritten for one split ad group: it leads with headlines made from the group's own keywords, and parent headlines
+    about another sub-theme (e.g. pricing in the "Near me" group) are dropped. Descriptions and paths stay. No AI call."""
+    from app.services.ad_policy import policy_issues_for_text
+    seen: set[str] = set()
+    heads: list[str] = []
+
+    def add(h: str) -> None:
+        k = h.lower().strip()
+        if h and k not in seen and len(h) <= max_len and not policy_issues_for_text(h, "headline"):
+            seen.add(k)
+            heads.append(h)
+    for k in keywords:
+        if len(heads) >= own:
+            break
+        add(keyword_headline(k["text"]))
+    parent = list(ad.get("headlines") or [])
+    for h in parent:
+        if theme_of(h) in ("Core service", theme):
+            add(h)
+    for h in parent:  # never fewer than Google's minimum of 3
+        if len(heads) >= 3:
+            break
+        add(h)
+    return {**ad, "headlines": heads[:15]}
+
+
 def split_by_theme(name: str, keywords: list[dict], lo: int = MIN_KEYWORDS) -> list[tuple[str, list[dict]]] | None:
     """Split a large group into sub-themes when every sub-theme has at least `lo` unique keywords; otherwise None (no split justified)."""
     buckets: dict[str, list[dict]] = {}

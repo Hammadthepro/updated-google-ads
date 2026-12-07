@@ -127,4 +127,36 @@ describe("AI roles", () => {
     expect(within(byClient).getByText("ABC Home & Commercial Services")).toBeInTheDocument();
     expect(within(byClient).getByText("1,200")).toBeInTheDocument();
   });
+
+  it("offers an optional light model from the loaded model list and saves it with the configuration", async () => {
+    const puts: any[] = [];
+    const main = role({ model: "big/model", light_model: "" });
+    globalThis.fetch = vi.fn(async (u: any, init?: any) => {
+      const url = String(u);
+      if (url.endsWith("/models")) return json({ models: [{ id: "big/model" }, { id: "small/model" }], hidden: [], error: null, fetched_at: "2026-11-13T10:00:00Z", cached: false });
+      if (url.includes("/ai/usage")) return json({ models: [], tasks: [], totals: {} });
+      if (init?.method === "PUT") { puts.push(JSON.parse(init.body)); return json({ ...main, light_model: "small/model" }); }
+      return json(overview(main));
+    }) as any;
+    mount();
+    const region = await screen.findByRole("region", { name: "Main AI settings" });
+    const light = within(region).getByLabelText(/Light model/) as HTMLSelectElement;
+    expect(within(region).getByText(/Used for simple tasks \(keyword labels, summaries, ad text fixes\)\. Harder tasks stay on the main model\./)).toBeInTheDocument();
+    expect(within(light).getByRole("option", { name: "None — the main model does everything" })).toBeInTheDocument();
+    fireEvent.click(within(region).getByRole("button", { name: "Load models" }));
+    await within(light).findByRole("option", { name: "small/model" });
+    fireEvent.change(light, { target: { value: "small/model" } });
+    fireEvent.click(within(region).getByRole("button", { name: "Save configuration" }));
+    await waitFor(() => expect(puts.length).toBe(1));
+    expect(puts[0].light_model).toBe("small/model");
+  });
+
+  it("shows a saved light model in the card summary", async () => {
+    globalThis.fetch = vi.fn(async (u: any) => String(u).includes("/ai/usage") ? json({ models: [], tasks: [], totals: {} }) : json(overview(role({ light_model: "small/model" })))) as any;
+    mount();
+    const region = await screen.findByRole("region", { name: "Main AI settings" });
+    expect((within(region).getByLabelText(/Light model/) as HTMLSelectElement).value).toBe("small/model");
+    fireEvent.click(screen.getAllByRole("button", { expanded: true }).find((b) => b.getAttribute("aria-controls") === "panel-ai_main")!);  // collapse: the summary line appears
+    expect(await screen.findByText(/light: small\/model/)).toBeInTheDocument();
+  });
 });

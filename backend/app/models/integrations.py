@@ -110,6 +110,8 @@ class AIRoleConfig(TimestampMixin, Base):
     role: Mapped[str] = mapped_column(String(16))                       # main
     provider: Mapped[str] = mapped_column(String(20), default="")       # openrouter (older rows may name a provider that is no longer supported)
     model: Mapped[str] = mapped_column(String(200), default="")
+    light_model: Mapped[str] = mapped_column(String(200), default="", server_default="")  # optional cheaper model for simple tasks (same key and provider)
+    light_model_meta: Mapped[dict] = mapped_column(JSONType, default=dict, server_default="{}")
     enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     secrets_ciphertext: Mapped[str] = mapped_column(Text, default="")   # Fernet(api key)
     key_fingerprint: Mapped[str] = mapped_column(String(32), default="")

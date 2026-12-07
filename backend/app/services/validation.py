@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.adapters import registry
 from app.adapters.base import AdapterError
-from app.services.ad_policy import DESCRIPTION_MAX, HEADLINE_MAX, PATH_MAX, policy_issues_for_text
+from app.services.ad_policy import DESCRIPTION_MAX, HEADLINE_MAX, PATH_MAX, caps_from, policy_issues_for_text
 from app.core.util import daily_budget_micros, normalize_term, payload_hash
 from app.models import Business, ValidationRun
 from app.services import crawler_service, settings_service, measurement
@@ -81,6 +81,20 @@ def adapter_errors(exc: AdapterError, ops: list[dict], adapter_name: str) -> lis
 
 def _err(code, message, target="", phrase="", severity="error"):
     return {"code": code, "message": message, "target": target, "phrase": phrase, "fixable": code in FIXABLE, "severity": severity}
+
+
+def ads_with_errors(ads: list[dict], errors: list[dict]) -> list[int]:
+    """Positions of the ads the errors are about, so only those are sent to FIX_ADS. An error names an ad through the text it concerns
+    (`phrase` / `target` equal to one of its headlines, descriptions or paths). When any error cannot be placed in one ad (a count
+    error such as "needs 3-15 headlines", or text no ad contains) every ad is returned: nothing is ever left unfixed by guessing."""
+    owners: list[set[int]] = []
+    for e in errors:
+        texts = {t for t in (e.get("phrase"), e.get("target")) if t}
+        owners.append({i for i, a in enumerate(ads) if texts & {*(a.get("headlines") or []), *(a.get("descriptions") or []),
+                                                                 a.get("path1"), a.get("path2")}})
+    if not ads or any(not o for o in owners):
+        return list(range(len(ads)))
+    return sorted(set().union(*owners)) if owners else list(range(len(ads)))
 
 
 def _campaign_construction(payload: dict, ops: list[dict], has_location: bool, group_names: dict, keywords_by_group: dict,
@@ -263,6 +277,7 @@ def validate(db: Session, payload: dict, business: Business, *, existing_keyword
     if not ops and not internal_only:
         errors.append(_err("REQUIRED", "No operations to validate"))
     verified = business.verified_claims or []
+    own_caps = caps_from(verified)  # e.g. CEREC: a product name the business writes in capitals
     banned = banned_phrases(business)
     excluded = [normalize_term(s.name) for s in business.services if s.is_excluded]
 
@@ -335,7 +350,7 @@ def validate(db: Session, payload: dict, business: Business, *, existing_keyword
             for txt, kind_, limit in [(h, "headline", HEADLINE_MAX) for h in heads] + [(d, "description", DESCRIPTION_MAX) for d in descs]:
                 if len(txt) > limit:
                     errors.append(_err("AD_LENGTH", f"{kind_.capitalize()} over {limit} characters: '{txt}'", txt, txt))
-                for issue in policy_issues_for_text(txt, kind_):
+                for issue in policy_issues_for_text(txt, kind_, own_caps):
                     errors.append(_err("POLICY", issue, txt, txt))
                 for claim in claim_violations(txt, verified):
                     errors.append(_err("UNVERIFIED_CLAIM", f"'{txt}' makes an unverified claim ({claim})", txt, txt))

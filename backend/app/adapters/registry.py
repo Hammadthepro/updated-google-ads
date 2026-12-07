@@ -59,6 +59,13 @@ def ai():
 
 
 @lru_cache
+def ai_light():
+    """The optional light model of the platform's Main AI (simple tasks only). Not configured -> IntegrationNotConfigured."""
+    from app.services import ai_roles
+    return ai_roles.build_light_provider("main")
+
+
+@lru_cache
 def notifier():
     """Email via SMTP when SMTP is configured; otherwise alerts are kept in-app only and recorded as NOT_EMAILED."""
     from app.adapters.notifications import EmailNotifier, InAppNotifier
@@ -118,7 +125,7 @@ def geoapify():
 
 
 ALL = {"google_ads": google_ads, "keyword_research": keyword_research, "places": places, "pagespeed": pagespeed,
-       "crawler": crawler, "ai": ai, "notifier": notifier,
+       "crawler": crawler, "ai": ai, "ai_light": ai_light, "notifier": notifier,
        "tavily": tavily, "serpapi": serpapi, "dataforseo": dataforseo, "brave_search": brave_search, "search_suggestions": search_suggestions, "openstreetmap": openstreetmap, "geoapify": geoapify}
 
 

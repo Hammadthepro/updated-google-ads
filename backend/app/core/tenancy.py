@@ -93,8 +93,22 @@ def platform_workspace_id(db: Session) -> str:
 
 
 def is_tenant_workspace(workspace_id: str | None) -> bool:
-    """True for a customer workspace (anything but the platform's own). Needs the platform id cached (any platform lookup does)."""
-    return bool(workspace_id) and workspace_id not in _platform_ids.values()
+    """True for a customer workspace (anything but the platform's own). The platform id is looked up once when nothing is cached yet
+    (right after a restart): without it the platform's own administrators were refused as if they were a customer."""
+    if not workspace_id:
+        return False
+    if not _platform_ids:
+        _load_platform_id()
+    return workspace_id not in _platform_ids.values()
+
+
+def _load_platform_id() -> None:
+    try:
+        from app.db.session import SessionLocal
+        with SessionLocal() as db:
+            platform_workspace_id(db)
+    except Exception:  # noqa: BLE001 - database unreachable: stay on the safe side (treated as a customer workspace)
+        pass
 
 
 def reset_cache() -> None:

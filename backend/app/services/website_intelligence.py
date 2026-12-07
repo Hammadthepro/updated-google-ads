@@ -77,6 +77,39 @@ PAGE_ROLE_RULES = [
 ]
 
 
+BOILERPLATE_RUN, PAGE_TEXT_LIMIT = 8, 900
+
+
+def strip_shared_boilerplate(texts: list[str]) -> list[str]:
+    """Each text with the word runs it shares with at least half of the others removed (site navigation, header, footer repeated on
+    every page), whitespace collapsed. A run is 8 consecutive words (case-insensitive). With fewer than 3 texts nothing is removed."""
+    words = [t.split() for t in (texts or [])]
+    if len(words) < 3:
+        return [" ".join(w) for w in words]
+    n = BOILERPLATE_RUN
+    keys = [[tuple(x.lower() for x in w[i:i + n]) for i in range(len(w) - n + 1)] for w in words]
+    seen = Counter(g for ks in keys for g in set(ks))
+    need = (len(words) + 1) // 2
+    out = []
+    for w, ks in zip(words, keys):
+        drop = bytearray(len(w))
+        for i, g in enumerate(ks):
+            if seen[g] >= need:
+                drop[i:i + n] = b"" * n
+        out.append(" ".join(x for x, d in zip(w, drop) if not d))
+    return out
+
+
+def page_digest(pages: list[dict], *, limit: int = PAGE_TEXT_LIMIT, max_pages: int = 20) -> list[dict]:
+    """The pages in the shape EXTRACT_SERVICES reads: url, title, first h1, up to 8 subheadings and the page text. Navigation, header and
+    footer text shared across pages is removed BEFORE the text is cut to `limit`, so that room carries each page's own content. Uses the
+    fullest text a page record has (main_text, else text_excerpt); nothing is re-crawled."""
+    pages = [p for p in pages if isinstance(p, dict)][:max_pages]
+    texts = strip_shared_boilerplate([(p.get("main_text") or p.get("text_excerpt") or "") for p in pages])
+    return [{"url": p["url"], "title": p.get("title"), "h1": (p.get("h1") or [""])[0],
+             "h2": (p.get("main_headings") or p.get("h2") or [])[:8], "text": t[:limit]} for p, t in zip(pages, texts)]
+
+
 def page_role(page: dict, home: str) -> str:
     u = page["url"]
     if urlparse(u).path.strip("/") == "" or u.rstrip("/") == home.rstrip("/"):

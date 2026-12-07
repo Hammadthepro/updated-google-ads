@@ -113,7 +113,9 @@ def _split_if_justified(g: dict, info: dict, seen: set) -> list[tuple[dict, dict
         out = []
         for name, ks in parts:
             texts = {k["text"] for k in ks}
-            out.append(({**g, "name": name, "keywords": ks, "split_from": g["name"], "ads_need_theme_review": True},
+            theme = ad_group_rules.theme_of(" ".join(k["text"] for k in ks)) if name != g["name"] else "Core service"
+            ads = [ad_group_rules.themed_ad(a, ks, theme) if name != g["name"] and a.get("headlines") else a for a in g.get("ads") or []]
+            out.append(({**g, "name": name, "keywords": ks, "split_from": g["name"], "ads": ads},
                         {**info, "kept": [k for k in info["kept"] + overflow if k["text"] in texts], "split_from": g["name"],
                          "dropped": info["dropped"] if name == parts[0][0] else []}))
         return out

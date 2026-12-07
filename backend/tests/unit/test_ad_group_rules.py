@@ -117,3 +117,40 @@ def test_plan_editor_records_and_clears_a_documented_exception():
         plan_editor.apply(draft, "CAMPAIGN", [{"op": "set_keyword_exception", "ad_group": "Thin", "reason": "short"}])
     d2, _, _ = plan_editor.apply(d, "CAMPAIGN", [{"op": "set_keyword_exception", "ad_group": "Thin", "reason": ""}])
     assert d2["ad_group_exceptions"] == {}
+
+
+def test_split_ad_groups_get_their_own_headlines_instead_of_a_copied_ad():
+    from app.services.ad_group_rules import keyword_headline
+    near = [f"braces near me {w}" for w in "open now best top kids".split()]
+    cost = [f"braces cost {w}" for w in "frisco tx average adults kids monthly".split()]
+    core = [f"braces {w}" for w in "orthodontist clinic specialist team experts invisible clear metal ceramic adult kids".split()]
+    texts = near + cost + core
+    parent_ad = {"headlines": ["Braces in Frisco TX", "Affordable Braces Near Me", "Braces Cost Near Me", "Flexible Payment Plans",
+                               "Adult Braces Frisco", "Schedule a Consultation"], "descriptions": ["d1", "d2"], "path1": "braces"}
+    side = {"name": "Braces", "service": "Braces", "landing_page": "https://x.example/b", "keywords": kws(*texts), "negatives": [], "ads": [parent_ad]}
+    seen: set = set()
+    g, info = consolidate_group(side, _table("Braces", texts), [], seen)
+    parts = _split_if_justified(g, info, seen)
+    ads = {p["name"]: p["ads"][0] for p, _ in parts}
+    assert ads["Braces"] == parent_ad                                 # the core group keeps the reviewed parent ad
+    pricing = ads["Braces — Pricing & quotes"]
+    assert pricing["headlines"][0] == keyword_headline(next(k["text"] for p, _ in parts if p["name"].endswith("quotes") for k in p["keywords"]))
+    assert "Braces Cost Frisco TX" in pricing["headlines"] or any(h.startswith("Braces Cost") for h in pricing["headlines"])
+    assert "Braces in Frisco TX" in pricing["headlines"] and pricing["descriptions"] == ["d1", "d2"] and pricing["path1"] == "braces"
+    assert len({tuple(a["headlines"]) for a in ads.values()}) == len(ads)  # no two split groups share an identical ad
+    assert all(3 <= len(a["headlines"]) <= 15 and all(len(h) <= 30 for h in a["headlines"]) for a in ads.values())
+
+
+def test_keyword_headline_capitalises_words_and_state_codes():
+    from app.services.ad_group_rules import keyword_headline
+    assert keyword_headline("dentist frisco tx") == "Dentist Frisco TX"
+    assert keyword_headline("braces for adults near me") == "Braces for Adults Near Me"
+
+
+def test_the_business_own_capitalised_names_are_not_flagged_as_shouting():
+    from app.services.ad_policy import caps_from, policy_issues_for_text
+    own = caps_from(["We use CEREC technology to mill your crown in our office"])
+    assert "CEREC" in own
+    assert policy_issues_for_text("CEREC Crowns in One Visit", "headline", own) == []
+    assert policy_issues_for_text("BEST Crowns in One Visit", "headline", own)      # real shouting is still flagged
+    assert policy_issues_for_text("CEREC Crowns in One Visit", "headline")           # unknown without the business's own wording

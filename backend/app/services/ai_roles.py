@@ -98,6 +98,7 @@ def resolve(role: str) -> dict:
             key = _key(row)
             supported = row.provider == P.PROVIDER
             out.update(provider=row.provider, model=row.model, enabled=bool(row.enabled), api_key=key if supported else "",
+                       light_model=row.light_model or "", light_model_meta=row.light_model_meta or {},
                        model_meta=row.model_meta or {}, pricing=row.pricing or None, caps=dict(row.caps or {}))
             out["configured"] = bool(supported and key and row.model)
             out["reason"] = ("" if out["configured"] else
@@ -123,6 +124,19 @@ def build_provider(role: str):
     return p
 
 
+def build_light_provider(role: str = "main"):
+    """The adapter for the optional light model (same OpenRouter key and settings as the main model), or IntegrationNotConfigured
+    when no light model is set or the Main AI is not usable. Platform workspace only."""
+    from app.core.errors import IntegrationNotConfigured
+    v = resolve(role)
+    if tenancy.is_tenant_workspace(tenancy.current()) or not v.get("light_model") or not v["configured"] or not v["enabled"]:
+        raise IntegrationNotConfigured(f"ai_{role}_light", f"{ROLES[role]} light model", missing=["no light model is configured"])
+    p = P.build(v["provider"], v["api_key"], v["light_model"], model_meta=v.get("light_model_meta"))
+    p.role = role
+    p.catalog_model_id = None
+    return p
+
+
 # --------------------------------------------------------------------------------------------- API helpers
 def _failure(row: AIRoleConfig | None) -> dict | None:
     """Why this role cannot be used, in the shared integration vocabulary (None when it works or was never tested)."""
@@ -143,7 +157,8 @@ def serialize(db: Session, row: AIRoleConfig | None, role: str) -> dict:
     key_source = "saved" if row and row.secrets_ciphertext else ""
     return {
         "role": role, "label": ROLES[role], "provider": row.provider if row else "", "provider_label": spec.label if spec else "",
-        "model": row.model if row else "", "enabled": bool(row and row.enabled), "status": ("DISABLED" if row.status == "CONNECTED" and not row.enabled else row.status) if row else "NOT_CONFIGURED",
+        "model": row.model if row else "", "light_model": (row.light_model if row else "") or "",
+        "light_model_meta": (row.light_model_meta if row else {}) or {}, "enabled": bool(row and row.enabled), "status": ("DISABLED" if row.status == "CONNECTED" and not row.enabled else row.status) if row else "NOT_CONFIGURED",
         "source": row.source if row else "",
         "key": {"present": bool(key_source), "source": key_source, "fingerprint": row.key_fingerprint if row and row.secrets_ciphertext else "",
                 "unreadable": bool(row and _key_unreadable(row))},
@@ -203,6 +218,7 @@ def save(db: Session, role: str, body: dict, user) -> AIRoleConfig:
         if not new_key:  # the old key belongs to the old provider
             row.secrets_ciphertext, row.key_fingerprint, row.credential_ref = "", "", ""
         row.models_cache, row.models_fetched_at, row.models_error, row.model_meta = [], None, "", {}
+        row.light_model, row.light_model_meta = "", {}  # a light model of another provider is meaningless
     if new_key:
         integrations_service._require_safe_encryption_key()
         if len(new_key) < 8 or any(c.isspace() for c in new_key):
@@ -217,6 +233,14 @@ def save(db: Session, role: str, body: dict, user) -> AIRoleConfig:
             changed.append("model")
             row.model = model
             row.model_meta = next((m for m in (row.models_cache or []) if m.get("id") == model), {}) if model else {}
+    if "light_model" in body:
+        light = (body.get("light_model") or "").strip()
+        if len(light) > 200:
+            raise ValidationFailed("Model id is too long")
+        if light != (row.light_model or ""):
+            changed.append("light_model")
+            row.light_model = light
+            row.light_model_meta = next((m for m in (row.models_cache or []) if m.get("id") == light), {}) if light else {}
     if "enabled" in body:
         if bool(body["enabled"]) != row.enabled:
             changed.append("enabled")
@@ -227,7 +251,7 @@ def save(db: Session, role: str, body: dict, user) -> AIRoleConfig:
     if "caps" in body:
         row.caps = token_caps.validate(body.get("caps"), row.model_meta or {})
         changed.append("caps")
-    if any(c in changed for c in ("provider", "api_key", "model")):
+    if any(c in changed for c in ("provider", "api_key", "model")):  # (a light-model change alone does not reset the main model's test status)
         row.status = "UNTESTED" if (row.provider and row.model and _key(row)) else "NOT_CONFIGURED"
         row.last_test_ok, row.last_test_steps, row.last_error, row.last_error_kind = None, [], "", ""
         row.source = "configured"
@@ -236,7 +260,7 @@ def save(db: Session, role: str, body: dict, user) -> AIRoleConfig:
     row.updated_by_id = getattr(user, "id", None)
     db.flush()
     activity.log(db, "ai_role.saved", actor=user, entity="ai_role", entity_id=row.id,
-                 details={"role": role, "provider": row.provider, "model": row.model, "enabled": row.enabled, "changed": changed})
+                 details={"role": role, "provider": row.provider, "model": row.model, "light_model": row.light_model or "", "enabled": row.enabled, "changed": changed})
     invalidate()
     return row
 
@@ -298,6 +322,8 @@ def discover(db: Session, role: str, body: dict, *, http=None) -> dict:
         row.models_cache, row.models_fetched_at, row.models_error = found, now, ""
         if row.model:
             row.model_meta = next((m for m in found if m["id"] == row.model), row.model_meta or {})
+        if row.light_model:
+            row.light_model_meta = next((m for m in found if m["id"] == row.light_model), row.light_model_meta or {})
     return _model_lists(found, now.isoformat(), cached=False)
 
 

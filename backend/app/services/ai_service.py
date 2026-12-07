@@ -17,7 +17,7 @@ from app.adapters.base import AdapterError
 from app.core.errors import AppError
 from app.core.util import payload_hash
 from app.models import AIRun
-from app.services import research_events, token_caps
+from app.services import ai_reuse, ai_routing, research_events, token_caps
 from app.services.saas import entitlements
 
 TRUNCATION_CEILING = 16000  # a cut-off answer is retried with up to this many output tokens when the model states no maximum
@@ -218,22 +218,41 @@ def _cost(provider, raw) -> tuple[float | None, str]:
     return None, ""
 
 
-def generate(db: Session, purpose: str, payload: dict, *, task_id: str | None = None,
-             max_attempts: int = 2, provider=None,
-             label: str | None = None, max_output_tokens: int | None = None, stage: str = "",
-             split_on_truncation: bool = False, check=None, role: str | None = None,
-             client_id: str | None = None) -> tuple[BaseModel, AIRun]:
+def generate(db: Session, purpose: str, payload: dict, *, provider=None, check=None, **kw) -> tuple[BaseModel, AIRun]:
+    """Ask the AI for `purpose`. Routing and reuse wrap `_generate` (the request/validate/retry loop, documented there):
+    a simple purpose runs on the optional light model when one is set (and the caller named no provider), falling back once to the
+    main model if the light one gives no valid answer; a validated earlier answer to an identical request is reused without asking."""
+    light = None if provider else ai_routing.light_provider(purpose)
+    served = provider or light or registry.get("ai")
+    hit = ai_reuse.find(db, purpose, payload, served, check, kw.get("stage", ""))
+    if hit:
+        return hit
+    try:
+        # the light model never waits out a rate limit: the main model is there to take over at once
+        return _generate(db, purpose, payload, provider=served, check=check, wait_on_rate_limit=light is None, **kw)
+    except AIOutputInvalid as exc:
+        if light is None or isinstance(exc, TokenCapExceeded):
+            raise
+        ai_routing.announce_escalation(purpose, light, exc, kw.get("stage", ""))
+        return _generate(db, purpose, payload, provider=registry.get("ai"), check=check, **kw)
+
+
+def _generate(db: Session, purpose: str, payload: dict, *, task_id: str | None = None,
+              max_attempts: int = 2, provider,
+              label: str | None = None, max_output_tokens: int | None = None, stage: str = "",
+              split_on_truncation: bool = False, check=None, role: str | None = None, wait_on_rate_limit: bool = True,
+              client_id: str | None = None) -> tuple[BaseModel, AIRun]:
     """`provider`/`label` let a caller name the provider that serves the request and how it is shown (label <= 20 chars); default: the Main AI.
     `max_output_tokens` caps the answer; `stage` names a step of a staged draft; `check(parsed) -> [errors]` adds rules the schema
     cannot express (treated exactly like schema errors). With `split_on_truncation`, a cut-off answer or a request over the per-minute
     limit raises at once (OutputTruncated / TokenBudgetExceeded) so the caller can send smaller requests instead of repeating this one."""
-    # One routing point for every AI call: the Main AI, the only AI there is.
+    # One routing point for every AI call: `generate` picks the provider (the Main AI, or its light model for simple purposes).
     role = role or "main"
-    provider = provider or registry.get("ai")
     spec = PROMPTS[purpose]
     schema = SCHEMAS[purpose]
     system = system_prompt(purpose)
-    user = dict(payload)
+    sent = ai_routing.prune_empty(payload)  # empty values are not sent; the input hash below is still of the original payload
+    user = dict(sent)
     last_error = ""
     attempt = 0
     who = label or provider.name
@@ -247,7 +266,7 @@ def generate(db: Session, purpose: str, payload: dict, *, task_id: str | None = 
     while attempt < max_attempts:  # (max_attempts can grow when a rate-limit window is being waited out)
         attempt += 1
         if last_error:
-            user = {**payload, "previous_attempt_error": last_error[:1500],
+            user = {**sent, "previous_attempt_error": last_error[:1500],
                     "instruction": "Your previous output was rejected. Return valid JSON matching the schema exactly."}
         estimate = estimate_tokens(system, serialize(user))
         run = AIRun(task_id=task_id, purpose=purpose, provider=who[:20], prompt_template_id=spec["id"],
@@ -310,7 +329,7 @@ def generate(db: Session, purpose: str, payload: dict, *, task_id: str | None = 
                                      provider=who, model=model, error_kind=kind, limit=exc.details.get("limit") or None,
                                      requested=exc.details.get("requested") or None, reason=exc.message, step=stage or None)
                 raise TokenBudgetExceeded(f"{exc.message}; nothing was executed", details={**exc.to_dict(), "error_kind": kind}) from exc
-            if exc.retryable and exc.kind == "rate_limited":
+            if exc.retryable and exc.kind == "rate_limited" and wait_on_rate_limit:
                 # the provider said when its window reopens: wait for exactly that (bounded). Without that hint (an upstream
                 # provider's 429 relayed by OpenRouter, common on free models) back off on a fixed, bounded schedule.
                 max_attempts = max(max_attempts, 3)

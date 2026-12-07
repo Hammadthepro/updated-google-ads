@@ -27,6 +27,7 @@ def _role(role: str) -> str:
 class RoleIn(BaseModel):
     provider: str | None = None
     model: str | None = None
+    light_model: str | None = None    # optional cheaper model for simple tasks; blank = none
     api_key: str | None = None        # write-only; blank keeps the stored key (same provider only)
     enabled: bool | None = None
     pricing: dict | None = None       # optional USD per 1M tokens {input, output}
