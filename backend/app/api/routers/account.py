@@ -16,7 +16,7 @@ router = APIRouter(tags=["account"])
 @router.get("/public/plans")
 def public_plans(db: Session = Depends(get_db)):
     """Public pricing: active public plans with their limits, features and model categories (no provider ids or costs)."""
-    return {"plans": plans.public_catalogue(db)}
+    return {"plans": plans.public_catalogue(db), "sales_contact": plans.sales_contact()}
 
 
 class ProfileIn(BaseModel):

@@ -6,6 +6,8 @@ so) until an administrator pastes the product ids from the Creem dashboard.
 """
 from __future__ import annotations
 
+import re
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -40,8 +42,8 @@ DEFAULT_PLANS: list[dict] = [
      "features": {"basic_reporting": True, "advanced_monitoring": True, "optimization": True}},
     {"code": "business", "name": "Business", "sort_order": 3, "price_monthly_cents": 39900, "price_yearly_cents": 399000,
      "description": "For agencies and high-volume accounts.",
-     "highlights": ["60 campaign builds per month", "Premium models", "Advanced reporting", "Priority processing"],
-     "limits": {"campaigns": 60, "ai_runs": 5000, "tokens": 60_000_000, "rate_per_minute": 80},
+     "highlights": ["40 campaign builds per month", "Premium models", "Advanced reporting", "Priority processing"],
+     "limits": {"campaigns": 40, "ai_runs": 3500, "tokens": 60_000_000, "rate_per_minute": 80},
      "features": {k: True for k in FEATURES}},
 ]
 
@@ -110,6 +112,22 @@ def serialize_admin(plan: Plan, access: list[PlanModelAccess]) -> dict:
     return {**serialize_public(plan), "is_active": plan.is_active, "is_public": plan.is_public, "sort_order": plan.sort_order,
             "creem_product_monthly": plan.creem_product_monthly, "creem_product_yearly": plan.creem_product_yearly,
             "model_access": [{"model_id": a.model_id, "campaign_limit": a.campaign_limit, "token_limit": a.token_limit} for a in access]}
+
+
+_EMAIL = re.compile(r"^[^@\s<>\"']+@[^@\s<>\"']+\.[a-z]{2,}$", re.I)
+
+
+def sales_contact(raw: str | None = None) -> dict | None:
+    """The "Contact sales" destination from SALES_CONTACT: an email (mailto) or an https link. Anything else is ignored (no button)."""
+    if raw is None:
+        from app.core.config import get_settings
+        raw = get_settings().SALES_CONTACT
+    v = (raw or "").strip()
+    if _EMAIL.match(v):
+        return {"kind": "email", "href": f"mailto:{v}", "label": v}
+    if re.match(r"^https://[^\s<>\"']+$", v):
+        return {"kind": "url", "href": v, "label": v}
+    return None
 
 
 def public_catalogue(db: Session) -> list[dict]:

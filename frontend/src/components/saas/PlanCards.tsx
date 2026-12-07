@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { cx } from "../ui";
+import { buttonCls, cx } from "../ui";
 
 export type Plan = {
   id: string; code: string; name: string; description: string; highlights: string[]; is_free: boolean; currency: string;
@@ -8,6 +8,9 @@ export type Plan = {
   models: { id: string; name: string; category: string; category_label: string; model_name: string | null; campaign_limit: number | null }[];
 };
 export type Interval = "month" | "year";
+/** Where the "Contact sales" card sends people (server setting SALES_CONTACT); null = not set yet. */
+export type SalesContact = { kind: "email" | "url"; href: string; label: string } | null;
+export type PlansResponse = { plans: Plan[]; sales_contact?: SalesContact };
 
 export const cents = (v: number | null | undefined, currency = "USD") =>
   v === null || v === undefined ? "—" : (v / 100).toLocaleString(undefined, { style: "currency", currency, minimumFractionDigits: v % 100 ? 2 : 0 });
@@ -36,12 +39,38 @@ export function IntervalToggle({ value, onChange }: { value: Interval; onChange:
   );
 }
 
-/** Plan comparison. `action` renders the button of each card (sign up, subscribe, current plan …). */
-export function PlanCards({ plans, interval, currentPlanId, action }: {
-  plans: Plan[]; interval: Interval; currentPlanId?: string | null; action: (p: Plan) => ReactNode;
-}) {
+const COLS: Record<number, string> = { 1: "xl:grid-cols-1", 2: "xl:grid-cols-2", 3: "xl:grid-cols-3", 4: "xl:grid-cols-4", 5: "xl:grid-cols-5" };
+
+/** The last card: bigger or custom plans through sales. Without a configured contact it shows without a button. */
+function SalesCard({ contact }: { contact: SalesContact }) {
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+    <div className="flex flex-col rounded-panel border border-rule bg-sheet p-5" data-testid="sales-card">
+      <h3 className="eyebrow !text-fg">Custom</h3>
+      <p className="mt-1 min-h-[2.5rem] text-[13px] text-muted">For agencies and teams that need more than Business.</p>
+      <div className="mt-4"><span className="font-display text-[34px] font-bold leading-none tracking-tight text-fg">Let’s talk</span></div>
+      <ul className="mt-4 flex-1 space-y-1.5 border-t border-rule pt-4 text-[13px] text-fg">
+        <li>More campaign builds and AI runs</li>
+        <li>Limits and models set for your team</li>
+        <li>A bigger or custom plan</li>
+      </ul>
+      <div className="mt-5">
+        {contact
+          ? <a href={contact.href} className={`${buttonCls("primary")} w-full`} {...(contact.kind === "url" ? { target: "_blank", rel: "noopener noreferrer" } : {})}>Contact sales</a>
+          : <div className="text-center text-xs text-muted">Sales contact coming soon</div>}
+      </div>
+    </div>
+  );
+}
+
+/** Plan comparison. `action` renders the button of each card (sign up, subscribe, current plan …). `sales` adds the Contact sales
+ * card (pass null when no contact is configured; leave undefined to hide the card). */
+export function PlanCards({ plans, interval, currentPlanId, action, sales }: {
+  plans: Plan[]; interval: Interval; currentPlanId?: string | null; action: (p: Plan) => ReactNode; sales?: SalesContact;
+}) {
+  const withSales = sales !== undefined;
+  const count = Math.min(plans.length + (withSales ? 1 : 0), 5);
+  return (
+    <div className={cx("grid gap-4 md:grid-cols-2", count >= 5 ? "lg:grid-cols-3" : "", COLS[count] ?? "xl:grid-cols-4")}>
       {plans.map((p) => {
         const price = interval === "month" ? p.price_monthly_cents : p.price_yearly_cents;
         const current = p.id === currentPlanId;
@@ -69,6 +98,7 @@ export function PlanCards({ plans, interval, currentPlanId, action }: {
             <div className="mt-5">{action(p)}</div>
           </div>);
       })}
+      {withSales && <SalesCard contact={sales ?? null} />}
     </div>
   );
 }

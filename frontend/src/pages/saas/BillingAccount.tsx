@@ -77,7 +77,7 @@ export function Billing() {
           </div>)}
       </Card>
       <Card title="Plans" actions={<IntervalToggle value={interval} onChange={setInterval} />}>
-        {plans.data ? <PlanCards plans={plans.data.plans} interval={interval} currentPlanId={d.plan?.id} action={(p) => {
+        {plans.data ? <PlanCards plans={plans.data.plans} interval={interval} currentPlanId={d.plan?.id} sales={plans.data.sales_contact ?? null} action={(p) => {
           if (p.id === d.plan?.id && (p.is_free || sub?.interval === interval)) return <div className="text-center text-xs text-muted">Your current plan</div>;
           if (p.is_free) return paid ? <div className="text-center text-xs text-muted">Cancel to return to Free</div> : null;
           if (!d.can_manage) return <div className="text-center text-xs text-muted">Ask a workspace admin</div>;

@@ -61,6 +61,7 @@ REGISTRY: list[dict] = [
     _v("CREEM_API_KEY", "Payments", "conditional", "Creem API key (creem_test_... = sandbox). Without it plans cannot be bought.", "services/saas/creem.py", secret=True, when="paid plans"),
     _v("CREEM_WEBHOOK_SECRET", "Payments", "conditional", "Creem webhook signing secret (Developers > Webhooks). Webhooks without a valid signature are refused.", "services/saas/creem.py", secret=True, when="paid plans"),
     _v("CREEM_API_BASE", "Payments", "optional", "Override of the Creem API base URL (blank = chosen from the key).", "services/saas/creem.py"),
+    _v("SALES_CONTACT", "Payments", "optional", "Email address or https:// link for the \"Contact sales\" card on the pricing page. Blank = the card shows without a button.", "services/saas/plans.py"),
     # ---- google ads
     _v("GOOGLE_ADS_CLIENT_ID", "Google Ads", "conditional", "OAuth client ID used to authorise Google Ads (and GA4 / Business Profile). NOT the sign-in client.", "integrations_service.py", when="real Google Ads"),
     _v("GOOGLE_ADS_CLIENT_SECRET", "Google Ads", "conditional", "OAuth client secret for the Google Ads client above.", "integrations_service.py", secret=True, when="real Google Ads"),

@@ -70,6 +70,29 @@ def test_public_pricing_needs_no_session_and_hides_internal_ids():
                    for m in plan["models"])
 
 
+
+@pytest.mark.parametrize("raw,expected", [
+    ("", None), ("sales@countersign.example", {"kind": "email", "href": "mailto:sales@countersign.example"}),
+    ("https://cal.example/sales", {"kind": "url", "href": "https://cal.example/sales"}),
+    ("http://insecure.example", None), ("javascript:alert(1)", None), ("not an address", None),
+])
+def test_sales_contact_accepts_only_an_email_or_an_https_link(monkeypatch, raw, expected):
+    monkeypatch.setenv("SALES_CONTACT", raw)
+    reset_settings_cache()
+    try:
+        got = Api().get("/public/plans").json()["sales_contact"]
+    finally:
+        monkeypatch.undo()
+        reset_settings_cache()
+    assert (got and {k: got[k] for k in ("kind", "href")}) == expected
+
+
+def test_business_starting_plan_has_40_builds_and_3500_ai_runs():
+    from app.services.saas.plans import DEFAULT_PLANS
+    business = next(p for p in DEFAULT_PLANS if p["code"] == "business")
+    assert business["limits"]["campaigns"] == 40 and business["limits"]["ai_runs"] == 3500
+    assert "40 campaign builds per month" in business["highlights"]
+
 def test_customer_model_list_never_exposes_providers_keys_or_costs():
     email, _ = _customer()
     r = Api(email).get("/models")

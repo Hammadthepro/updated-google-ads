@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router-dom";
 import { api } from "../../api/client";
 import { BRAND, Lockup } from "../../components/brand/Brand";
-import { Interval, IntervalToggle, Plan, PlanCards } from "../../components/saas/PlanCards";
+import { Interval, IntervalToggle, PlanCards, PlansResponse } from "../../components/saas/PlanCards";
 import { buttonCls, ErrorBox, Skeleton } from "../../components/ui";
 import { useAuth } from "../../lib/auth";
 import { FinalCta, Gates, Hero, PricingTeaser, Safety } from "./LandingSections";
@@ -43,7 +43,7 @@ function PublicFrame({ children }: { children: ReactNode }) {
   );
 }
 
-export const usePublicPlans = () => useQuery<{ plans: Plan[] }>({ queryKey: ["public-plans"], queryFn: () => api.get("/public/plans"), staleTime: 60_000 });
+export const usePublicPlans = () => useQuery<PlansResponse>({ queryKey: ["public-plans"], queryFn: () => api.get("/public/plans"), staleTime: 60_000 });
 
 export function Landing() {
   const { user } = useAuth();
@@ -76,7 +76,7 @@ export function Pricing() {
         <div className="mt-8">
           {q.isLoading && <Skeleton lines={6} />}
           {q.error ? <ErrorBox error={q.error} /> : null}
-          {q.data && <PlanCards plans={q.data.plans} interval={interval} action={(p) => (
+          {q.data && <PlanCards plans={q.data.plans} interval={interval} sales={q.data.sales_contact ?? null} action={(p) => (
             <Link to={`/signup?plan=${p.code}`} className={`${buttonCls("primary")} w-full`}>
               {p.is_free ? "Start free" : "Start free, upgrade inside"}
             </Link>)} />}

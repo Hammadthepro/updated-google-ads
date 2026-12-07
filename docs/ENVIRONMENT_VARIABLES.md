@@ -89,6 +89,7 @@ The Main AI is **OpenRouter only**. Enter the OpenRouter API key and choose a mo
 | `CREEM_API_KEY` 🔒 | when: paid plans | — | Creem API key (creem_test_... = sandbox). Without it plans cannot be bought. | services/saas/creem.py |
 | `CREEM_WEBHOOK_SECRET` 🔒 | when: paid plans | — | Creem webhook signing secret (Developers > Webhooks). Webhooks without a valid signature are refused. | services/saas/creem.py |
 | `CREEM_API_BASE` | optional | — | Override of the Creem API base URL (blank = chosen from the key). | services/saas/creem.py |
+| `SALES_CONTACT` | optional | — | Email address or https:// link for the "Contact sales" card on the pricing page. Blank = the card shows without a button. | services/saas/plans.py |
 
 ### Google Ads
 

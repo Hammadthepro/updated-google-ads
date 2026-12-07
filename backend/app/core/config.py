@@ -73,6 +73,7 @@ class Settings(BaseSettings):
     CREEM_API_KEY: str = ""
     CREEM_WEBHOOK_SECRET: str = ""
     CREEM_API_BASE: str = ""  # blank = chosen from the key (test-api.creem.io for creem_test_ keys, api.creem.io otherwise)
+    SALES_CONTACT: str = ""  # email or https link of the "Contact sales" pricing card; blank = card shows without a button
 
     # Google Ads
     GOOGLE_ADS_CLIENT_ID: str = ""
