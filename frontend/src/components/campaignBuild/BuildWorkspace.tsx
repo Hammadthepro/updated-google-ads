@@ -127,10 +127,10 @@ function DraftPanel({ events, live, stage }: { events: ResearchEvent[]; live: bo
   </>);
 }
 
-const ROLE_TONE: Record<RoleActivity["status"], string> = { idle: "bg-paused", working: "bg-series-1", done: "bg-signed", failed: "bg-brake", not_performed: "bg-hold" };
-const ROLE_STATUS: Record<RoleActivity["status"], string> = { idle: "Not used yet", working: "Working", done: "Done", failed: "Failed", not_performed: "Review not performed" };
+const ROLE_TONE: Record<RoleActivity["status"], string> = { idle: "bg-paused", working: "bg-series-1", done: "bg-signed", failed: "bg-brake" };
+const ROLE_STATUS: Record<RoleActivity["status"], string> = { idle: "Not used yet", working: "Working", done: "Done", failed: "Failed" };
 
-/** The two AIs of this run: provider, model, what each is doing, and the tokens and time the providers reported. */
+/** The Main AI of this run: provider, model, what each is doing, and the tokens and time the providers reported. */
 export function AIRoleStrip({ events, live }: { events: ResearchEvent[]; live: boolean }) {
   const a = useMemo(() => aiRoleActivity(events), [events]);
   const card = (title: string, r: RoleActivity) => (
@@ -145,7 +145,7 @@ export function AIRoleStrip({ events, live }: { events: ResearchEvent[]; live: b
         {r.requests} request{r.requests === 1 ? "" : "s"}{r.failed ? ` · ${r.failed} failed` : ""} · {(r.tokensIn + r.tokensOut).toLocaleString()} tokens
         {r.latencyMs ? ` · ${(r.latencyMs / 1000).toFixed(1)} s` : ""}</div>}
     </div>);
-  return <div className="grid gap-2 sm:grid-cols-2">{card("Main AI", a.main)}{card("Challenger AI", a.challenger)}</div>;
+  return <div className="grid gap-2">{card("Main AI", a)}</div>;
 }
 
 function StagePanel({ k, events, stage, live, stages, model, subject }: { k: string; events: ResearchEvent[]; stage?: BuildStage; live: boolean; stages: StageState;
@@ -167,7 +167,7 @@ function StagePanel({ k, events, stage, live, stages, model, subject }: { k: str
         </div>
       </div>);
   }
-  if (k === "draft" || k === "challenge") return <DraftPanel events={events} live={live} stage={stage} />;
+  if (k === "draft") return <DraftPanel events={events} live={live} stage={stage} />;
   const m = metric(events, k === "account" ? "account" : k);
   if (k === "account") return m ? (
     <div className="grid gap-3 sm:grid-cols-3">

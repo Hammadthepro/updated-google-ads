@@ -374,7 +374,7 @@ export function ResearchAppendix({ planId, adGroups, aiReview, draft }: { planId
         </div>
       </Section>
 
-      <Section id="rp-ai" n={7} title="AI Review & Validation">{aiReview ?? <p className="text-xs text-muted">Shown in the plan above.</p>}</Section>
+      <Section id="rp-ai" n={7} title="Validation &amp; plan comparison">{aiReview ?? <p className="text-xs text-muted">Shown in the plan above.</p>}</Section>
 
       <Section id="rp-evidence" n={8} title="Research Evidence & Provider Logs" tone={(a.provider_errors ?? []).length ? "amber" : undefined}
         summary={`${a.evidence_summary ? `${a.evidence_summary.answered} of ${a.evidence_summary.total_questions} questions answered · ${a.evidence_summary.quality_tiers?.high ?? 0} high-quality sources · ` : ledgerC ? `${ledgerC.discovered} sources · ${ledgerC.verified} evidence-verified · ` : ""}${(a.provider_errors ?? []).length} provider(s) with failures · ${m.events_recorded ?? 0} research events`}>

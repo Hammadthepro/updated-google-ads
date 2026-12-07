@@ -1,30 +1,19 @@
-"""The user-facing workflows, end to end through the API: acting on Challenger findings (apply as a new version, dismiss with a reason,
-ask for a revision, re-review), re-run actions that state exactly what runs again, approved-but-unpublished campaigns as parents of a
+"""The user-facing workflows, end to end through the API: re-run actions that state exactly what runs again, approved-but-unpublished campaigns as parents of a
 new ad group (a new version, never a second campaign), the Research & Evidence Appendix of each version, and remaining token budget."""
 from __future__ import annotations
 
 from app.db.session import session_scope
-from app.models import Approval, CampaignPlan, ChallengerResolution, Task
+from app.models import Approval, CampaignPlan, Task
 from tests.conftest import ADMIN, SUPER, Api, inject
 from tests.integration.test_intake_v2 import _fixture_client
 
 
 def _build(api: Api, name: str):
-    # these workflows act on planted "no measured volume" findings: Google's targeted measurement returns nothing for these keywords,
-    # so the premise holds (with measured volume, the Challenger screen rejects such a finding as contradicted by evidence)
     inject("keyword_research", "empty", method="historical_metrics", times=-1)
     cid, bid = _fixture_client(api, name, weekly_target=4)
     t = api.post("/tasks?sync=true", {"task_type": "BUILD_CAMPAIGN", "client_id": cid, "business_id": bid, "fields": {"monthly_budget": 3000}}).json()
     assert t["status"] == "AWAITING_APPROVAL", (t["status"], t["error"])
     return cid, bid, t
-
-
-def _plant_objection(task: dict, objection: dict) -> str:
-    """Give the current version a Challenger report (the test AI's reviewer is deterministic, so the objection is set directly)."""
-    with session_scope() as db:
-        p = db.get(CampaignPlan, task["plan_id"])
-        p.challenger = {"performed": True, "verdict": "REVISE", "objections": [objection], "agreements": [], "limitations": []}
-        return p.draft["ad_groups"][0]["keywords"][0]["text"]
 
 
 def _first_kw(task):
@@ -33,73 +22,16 @@ def _first_kw(task):
         return g["name"], g["keywords"][0]
 
 
-def test_apply_a_challenger_suggestion_creates_a_new_version_and_records_it():
-    api = Api(ADMIN)
-    _, _, t = _build(api, "Resolve Co")
-    group, kw = _first_kw(t)
-    _plant_objection(t, {"category": "WEAK_INTENT", "severity": "MEDIUM", "target": kw["text"],
-                         "message": f"Keyword '{kw['text']}' is overly restrictive and may get no volume.",
-                         "suggestion": f"Remove the keyword '{kw['text']}' and rely on standard phrase and exact match.", "evidence": "no volume", "fix": []})
-    f = api.get(f"/tasks/{t['id']}/challenger").json()
-    item = f["findings"][0]
-    assert item["status"] == "open" and item["fix_source"] == "rules"
-    assert item["changes"][0]["original"].endswith(kw["text"]) and item["changes"][0]["replacement"] == "removed"
-    assert group in item["component"]
-    r = api.post(f"/tasks/{t['id']}/challenger/{item['key']}/resolve", {"action": "apply"})
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["resolution"] == "applied" and body["findings"]["plan_version"] == 2
-    with session_scope() as db:
-        new = db.get(CampaignPlan, body["plan_id"])
-        assert all(k["text"] != kw["text"] for g in new.draft["ad_groups"] for k in g["keywords"])
-        assert db.get(CampaignPlan, t["plan_id"]).draft != new.draft  # the previous version is preserved unchanged
-        assert db.get(Approval, t["approval_id"]).status == "INVALIDATED"
-        rec = db.query(ChallengerResolution).filter_by(task_id=t["id"]).one()
-        assert rec.action == "applied" and rec.result_plan_id == new.id and rec.edits
-    assert body["findings"]["findings"][0]["status"] == "applied"  # the concern is shown as resolved on the new version
-    assert body["findings"]["reviewed_plan_version"] == 1 and body["findings"]["plan_version"] == 2  # never claims v2 was reviewed
-
-
-def test_dismiss_needs_a_reason_and_stays_in_history_and_approved_versions_need_confirmation():
-    api, sup = Api(ADMIN), Api(SUPER)
-    _, _, t = _build(api, "Dismiss Co")
-    _, kw = _first_kw(t)
-    _plant_objection(t, {"category": "BUDGET", "severity": "LOW", "target": "budget", "message": "Budget may be thin.", "suggestion": "Consider more.",
-                         "evidence": "", "fix": []})
-    key = api.get(f"/tasks/{t['id']}/challenger").json()["findings"][0]["key"]
-    assert api.post(f"/tasks/{t['id']}/challenger/{key}/resolve", {"action": "apply"}).status_code == 422  # nothing to apply automatically
-    assert api.post(f"/tasks/{t['id']}/challenger/{key}/resolve", {"action": "dismiss"}).status_code == 422
-    r = api.post(f"/tasks/{t['id']}/challenger/{key}/resolve", {"action": "dismiss", "reason": "Client confirmed the budget in writing"})
-    assert r.status_code == 200 and r.json()["findings"]["findings"][0]["status"] == "dismissed"
-    assert r.json()["findings"]["history"][0]["reason"] == "Client confirmed the budget in writing"
-    # an approved version is never changed silently
-    appr = api.get(f"/approvals/{t['approval_id']}").json()
-    if appr["status"] == "PENDING_APPROVAL":
-        assert sup.post(f"/approvals/{appr['id']}/approve", {"payload_hash": appr["payload_hash"]}).status_code == 200
-        _plant_objection(t, {"category": "WEAK_INTENT", "severity": "HIGH", "target": kw["text"], "message": f"'{kw['text']}' is weak",
-                             "suggestion": f"Remove '{kw['text']}'", "evidence": "", "fix": []})
-        key2 = api.get(f"/tasks/{t['id']}/challenger").json()["findings"][0]["key"]
-        r = api.post(f"/tasks/{t['id']}/challenger/{key2}/resolve", {"action": "apply"})
-        assert r.status_code == 409 and "approved" in r.text
-        r = api.post(f"/tasks/{t['id']}/challenger/{key2}/resolve", {"action": "apply", "confirm_supersede": True})
-        assert r.status_code == 200, r.text
-        with session_scope() as db:
-            assert db.get(Approval, appr["id"]).status == "INVALIDATED"
-
-
 def test_actions_say_what_reruns_and_each_calls_a_real_operation():
     api = Api(ADMIN)
     _, _, t = _build(api, "Actions Co")
     acts = {a["key"]: a for a in api.get(f"/tasks/{t['id']}").json()["actions"]}
-    assert {"regenerate", "revise", "rerun_feasibility", "refresh_research", "rerun_challenger"} <= set(acts)
+    assert {"regenerate", "revise", "rerun_feasibility", "refresh_research"} <= set(acts) and "rerun_challenger" not in acts
     assert acts["rerun_feasibility"]["stages"][0] == "Budget analysis (after drafting)" and "Keyword research" in acts["rerun_feasibility"]["reuses"]
     assert "AI draft" in acts["rerun_feasibility"]["reuses"] and acts["rerun_feasibility"]["label"] == "Re-run budget analysis"
     assert acts["refresh_research"]["reuses"] == []
     assert api.post(f"/tasks/{t['id']}/rerun", {"action": "resume"}).status_code == 422  # not interrupted: not offered, refused
-    r = api.post(f"/tasks/{t['id']}/rerun", {"action": "rerun_challenger"})
-    assert r.status_code == 200, r.text
-    with session_scope() as db:
-        assert db.get(CampaignPlan, t["plan_id"]).challenger.get("reviewed_version") == 1
+    assert api.post(f"/tasks/{t['id']}/rerun", {"action": "rerun_challenger"}).status_code == 422  # the Challenger AI is gone
     r = api.post(f"/tasks/{t['id']}/rerun?sync=true", {"action": "rerun_feasibility"})
     assert r.status_code == 200, r.text
     t2 = api.get(f"/tasks/{t['id']}").json()

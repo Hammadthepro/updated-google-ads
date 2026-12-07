@@ -30,3 +30,7 @@ Request → Inspect → Implement → Test → Commit → Push to `main`. Change
 - The product is **Countersign** — "Google Ads agent · every change countersigned" — tagline **"Nothing goes live unsigned."**
 - The Countersign Brand Kit v1.0 (tokens, typography, logos, components, prototypes; kept in `docs/brand/`) is the source of
   truth for all UI. Do not invent a different visual identity or deviate from its design system.
+
+## AI testing (set by the repository owner — permanent default)
+- End-to-end and live AI testing must use **free OpenRouter models only** (model ids ending in `:free`), until the owner
+  explicitly says to test on paid models. Check the configured model before every live run.

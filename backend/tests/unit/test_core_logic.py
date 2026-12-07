@@ -99,3 +99,11 @@ def test_redaction():
     out = redact({"api_key": "x", "nested": {"refresh_token": "y", "ok": "fine gsk_abcdefghijklmnop"}})
     assert out["api_key"] == "***REDACTED***" and out["nested"]["refresh_token"] == "***REDACTED***"
     assert "gsk_" not in out["nested"]["ok"]
+    url = redact('GET https://serpapi.com/search.json?engine=google&q=drains&api_key=abc123def "HTTP/1.1 200 OK"')
+    assert "abc123def" not in url and "q=drains" in url and "api_key=***REDACTED***" in url
+
+
+def test_daily_budget_is_a_multiple_of_the_currency_minimum_unit():
+    from app.core.util import daily_budget_micros
+    assert daily_budget_micros(1500, "USD") == 49_340_000
+    assert daily_budget_micros(1500, "PKR") == 49_000_000 and daily_budget_micros(1500, None) == 49_340_000

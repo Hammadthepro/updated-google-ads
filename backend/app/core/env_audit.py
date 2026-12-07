@@ -74,22 +74,19 @@ REGISTRY: list[dict] = [
     _v("BRAVE_SEARCH_API_KEY", "Research", "optional", "Brave Search API key: fallback web search when Tavily is missing or fails (metered).", "integrations_service.py", secret=True),
     _v("GEOAPIFY_API_KEY", "Research", "optional", "Geoapify places/geocoding key (optional; the Integrations page is preferred).", "integrations_service.py", secret=True),
     # ---- AI
-    _v("GROQ_API_KEY", "AI (Groq)", "conditional", "Groq API key (starts with gsk_).", "integrations_service.py", secret=True, when="Groq is used"),
-    _v("GROQ_MODEL", "AI (Groq)", "conditional", "Groq model that writes drafts and explanations. Exact Groq model ID.", "adapters/ai/__init__.py", when="Groq is used"),
-    _v("GROQ_CHALLENGER_MODEL", "AI (Groq)", "optional", "Groq model that critiques plans. Blank = GROQ_MODEL (no independent second opinion).", "adapters/ai/__init__.py"),
-    _v("GROQ_TPM_LIMIT", "AI (Groq)", "optional", "Tokens per minute of the Groq plan for the drafting model. 0 = learn it from Groq's rate-limit headers.", "adapters/ai/__init__.py"),
-    _v("AI_DRAFT_MAX_OUTPUT_TOKENS", "AI (Groq)", "optional", "Output-token budget (max_tokens) of a one-request campaign draft. Default 6000.", "services/drafting.py"),
-    _v("AI_STAGE_MAX_OUTPUT_TOKENS", "AI (Groq)", "optional", "Output-token budget of one stage of a staged campaign draft. Default 4000.", "services/drafting.py"),
-    _v("AI_REASONING_HEADROOM_TOKENS", "AI (Groq)", "optional", "Added to max_tokens for Claude models that think by default (thinking counts against it). Default 6000.", "adapters/ai/claude.py"),
-    _v("AI_ANTHROPIC_EFFORT", "AI (Groq)", "optional", "output_config.effort for Claude models that think by default (low|medium|high). Default low.", "adapters/ai/claude.py"),
-    _v("AI_DRAFT_MODE", "AI (Groq)", "optional", "staged (structure, then one request per ad group) or auto (one request when it fits). Default staged.", "services/drafting.py"),
-    _v("AI_DRAFT_MAX_REQUESTS", "AI (Groq)", "optional", "Hard cap on AI requests for one campaign draft (stages and retries). Default 40.", "services/drafting.py"),
-    _v("AI_DRAFT_MAX_OUTPUT_TOTAL", "AI (Groq)", "optional", "Hard cap on output tokens spent on one campaign draft. Default 120000.", "services/drafting.py"),
-    _v("AI_OUTPUT_TOKENS_BASE", "AI (Groq)", "optional", "Expected campaign-level output (including reasoning) per draft request, used to size requests. Default 1500.", "services/drafting.py"),
-    _v("AI_OUTPUT_TOKENS_PER_AD_GROUP", "AI (Groq)", "optional", "Expected output per ad group (keywords, negatives, one ad), used to size requests. Default 800.", "services/drafting.py"),
-    _v("AI_CHARS_PER_TOKEN", "AI (Groq)", "optional", "Characters per token for the conservative prompt-size estimate. Default 3.3.", "services/ai_service.py"),
-    _v("AI_TOKEN_SAFETY_MARGIN", "AI (Groq)", "optional", "Share of a per-minute token limit kept unused. Default 0.08.", "services/ai_service.py"),
-    _v("ANTHROPIC_API_KEY", "AI (Claude)", "optional", "Fallback key for the Claude integration (model is chosen on the Integrations page; default claude-opus-5-5).", "integrations_service.py", secret=True),
+    _v("AI_DRAFT_MAX_OUTPUT_TOKENS", "AI", "optional", "Output-token budget (max_tokens) of a one-request campaign draft. Default 6000.", "services/drafting.py"),
+    _v("AI_REASONING_EFFORT", "AI", "optional", "Reasoning for OpenRouter models that reason: low (default), medium, high, off (no "
+       "reasoning), or default (OpenRouter decides). Hidden reasoning tokens count against each request's output limit.", "adapters/ai/providers.py"),
+    _v("AI_REASONING_MAX_TOKENS", "AI", "optional", "Hard cap on hidden reasoning tokens per AI request (default 1024), added on top of the "
+       "answer's own budget. 0 uses AI_REASONING_EFFORT's level instead.", "adapters/ai/providers.py"),
+    _v("AI_STAGE_MAX_OUTPUT_TOKENS", "AI", "optional", "Output-token budget of one stage of a staged campaign draft. Default 4000.", "services/drafting.py"),
+    _v("AI_DRAFT_MODE", "AI", "optional", "staged (structure, then one request per ad group) or auto (one request when it fits). Default staged.", "services/drafting.py"),
+    _v("AI_DRAFT_MAX_REQUESTS", "AI", "optional", "Hard cap on AI requests for one campaign draft (stages and retries). Default 40.", "services/drafting.py"),
+    _v("AI_DRAFT_MAX_OUTPUT_TOTAL", "AI", "optional", "Hard cap on output tokens spent on one campaign draft. Default 120000.", "services/drafting.py"),
+    _v("AI_OUTPUT_TOKENS_BASE", "AI", "optional", "Expected campaign-level output (including reasoning) per draft request, used to size requests. Default 1500.", "services/drafting.py"),
+    _v("AI_OUTPUT_TOKENS_PER_AD_GROUP", "AI", "optional", "Expected output per ad group (keywords, negatives, one ad), used to size requests. Default 800.", "services/drafting.py"),
+    _v("AI_CHARS_PER_TOKEN", "AI", "optional", "Characters per token for the conservative prompt-size estimate. Default 3.3.", "services/ai_service.py"),
+    _v("AI_TOKEN_SAFETY_MARGIN", "AI", "optional", "Share of a per-minute token limit kept unused. Default 0.08.", "services/ai_service.py"),
     # ---- email
     _v("SMTP_HOST", "Email", "conditional", "SMTP server for sign-up verification, password reset and alert emails.", "auth/src/mailer.ts, adapters/notifications", when="production"),
     _v("SMTP_PORT", "Email", "optional", "SMTP port (STARTTLS).", "adapters/notifications", default="587"),
@@ -121,8 +118,15 @@ RETIRED = {
     "PAGESPEED_MODE": "Removed: PageSpeed is used as soon as it is configured on the Integrations page.",
     "NOTIFIER_MODE": "Removed: alert emails are sent whenever SMTP_HOST is set.",
     "CRAWLER_MODE": "Removed: the website crawler always fetches real pages (SSRF-guarded).",
-    "AI_PROVIDER": "Removed: Groq and Claude are used as soon as they are configured on the Integrations page.",
-    "GROQ_ENABLED": "Removed: configure Groq on the Integrations page (or GROQ_API_KEY / GROQ_MODEL).",
+    "AI_PROVIDER": "Removed: the Main AI is OpenRouter only; its key and model are entered on the AI settings page.",
+    "GROQ_ENABLED": "Removed: Groq is no longer a provider; the Main AI is OpenRouter only.",
+    "GROQ_API_KEY": "Removed: Groq is no longer a provider; the Main AI is OpenRouter only (key entered on the AI settings page).",
+    "GROQ_MODEL": "Removed: Groq is no longer a provider; the Main AI is OpenRouter only (model chosen on the AI settings page).",
+    "GROQ_CHALLENGER_MODEL": "Removed with the Challenger AI: there is one AI, the Main AI.",
+    "GROQ_TPM_LIMIT": "Removed: Groq is no longer a provider (OpenRouter's own rate-limit headers are used).",
+    "ANTHROPIC_API_KEY": "Removed: Claude is no longer a provider; the Main AI is OpenRouter only.",
+    "AI_REASONING_HEADROOM_TOKENS": "Removed with the Claude adapter.",
+    "AI_ANTHROPIC_EFFORT": "Removed with the Claude adapter.",
     "MOCK_SEED": "Removed with the simulated world.",
     "GOOGLE_ADS_CUSTOMER_ID": "Removed: client accounts are discovered from your manager (MCC) and chosen in the application. Remove it from .env.",
     "TEST_MODE": "Removed with the simulated clock and mock controls.",
@@ -131,10 +135,6 @@ RETIRED = {
 EXTERNAL = {"VITE_API_TARGET": "Vite dev server: where /api is proxied (default http://localhost:8000).", "CODESPACES": "Set by GitHub Codespaces; read by scripts/start-demo.sh.",
             "GAA_ENV_FILE": "Overrides which .env file the backend loads (none = no file; used by tests)."}
 
-# Groq chat models seen on https://console.groq.com/docs/models and on a real key (2026-11-08). Availability depends on the Groq plan; the
-# Integrations page verifies the exact name live against your key (GET /openai/v1/models); this list only drives a soft warning.
-GROQ_KNOWN_CHAT = {"llama-3.1-8b-instant", "llama-3.3-70b-versatile", "openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"}
-GROQ_NOT_CHAT = ("whisper", "orpheus", "prompt-guard", "safeguard", "tts", "guard")
 PLACEHOLDER = re.compile(r"^(<.*>|changeme|change-me|your[-_ ].*|xxx+|todo|example|replace.*|\.\.\.)$", re.I)
 TRUE = {"true", "1", "yes", "on"}
 FALSE = {"false", "0", "no", "off", ""}
@@ -309,27 +309,6 @@ def audit(values: dict[str, str], *, files: list[str] | None = None, duplicates:
     mcc = _digits(g("GOOGLE_ADS_LOGIN_CUSTOMER_ID"))
     if g("GOOGLE_ADS_LOGIN_CUSTOMER_ID") and not (mcc.isdigit() and len(mcc) == 10):
         add("error", "GOOGLE_ADS_LOGIN_CUSTOMER_ID", "A Google Ads customer ID is exactly 10 digits (dashes allowed: 123-456-7890).", "Copy it from the Google Ads account switcher, or leave it blank and choose the manager on the Integrations page.")
-    # -- groq
-    groq_in_use = bool(g("GROQ_API_KEY") or g("GROQ_MODEL"))
-    if groq_in_use:
-        if not g("GROQ_API_KEY"):
-            add("error", "GROQ_API_KEY", "Groq is configured but there is no API key; the model name alone does nothing.", "Create a key at console.groq.com → API Keys (or enter it on the Integrations page).")
-        elif not g("GROQ_API_KEY").startswith("gsk_"):
-            add("warn", "GROQ_API_KEY", "Groq keys start with gsk_.", "Check you pasted the right key.")
-        if not g("GROQ_MODEL"):
-            add("error", "GROQ_MODEL", "No model configured.", "Use an exact Groq model ID your key can access (the Integrations page lists them), e.g. openai/gpt-oss-120b.")
-    for k in ("GROQ_MODEL", "GROQ_CHALLENGER_MODEL"):
-        m = g(k)
-        if not m:
-            continue
-        if any(x in m.lower() for x in GROQ_NOT_CHAT):
-            add("error", k, f"'{m}' is not a chat model (speech/safety/guard models cannot write ad plans).", "Use a chat model such as openai/gpt-oss-120b or qwen/qwen3.8-27b.")
-        elif m not in GROQ_KNOWN_CHAT:
-            add("warn", k, f"'{m}' is not one of the production chat models verified on 2026-11-08 ({', '.join(sorted(GROQ_KNOWN_CHAT))}). It may be valid, preview, or retired.", "Run Test Connection on the Integrations page: it checks the exact name against your key.")
-    if g("GROQ_CHALLENGER_MODEL") and g("GROQ_CHALLENGER_MODEL") == g("GROQ_MODEL"):
-        add("info", "GROQ_CHALLENGER_MODEL", "Same model as GROQ_MODEL: the critic shares the drafter's blind spots.", "Prefer a different model family (e.g. openai/gpt-oss-120b and qwen/qwen3.8-27b).")
-    if groq_in_use and not g("GROQ_CHALLENGER_MODEL"):
-        add("info", "GROQ_CHALLENGER_MODEL", "Blank: the challenger falls back to GROQ_MODEL.", "Optional but recommended: set a different model.")
     # -- email
     if (g("SMTP_USER") or g("SMTP_PASSWORD")) and not g("SMTP_HOST"):
         add("error", "SMTP_HOST", "SMTP credentials are set but there is no SMTP host, so no alert email can be sent.", "Set SMTP_HOST.")
@@ -340,7 +319,7 @@ def audit(values: dict[str, str], *, files: list[str] | None = None, duplicates:
         val = g(k)
         errs = [p for p in per_var.get(k, []) if p["level"] == "error"]
         warns = [p for p in per_var.get(k, []) if p["level"] == "warn"]
-        needed = v["need"] == "required" or (v["need"] == "conditional" and _needed(k, g, flag, "", groq_in_use, prod))
+        needed = v["need"] == "required" or (v["need"] == "conditional" and _needed(k, g, flag, "", prod))
         rows.append({"name": k, "group": v["group"], "need": v["need"], "needed_now": needed, "when": v["when"], "purpose": v["purpose"], "secret": v["secret"],
                      "configured": "set" if val else ("default" if v["default"] else "blank"), "default": v["default"], "used": True, "used_by": v["used_by"],
                      "status": "error" if errs else "warn" if warns else "ok", "notes": [p["message"] for p in per_var.get(k, [])], "actions": [p["action"] for p in per_var.get(k, []) if p["action"]]})
@@ -353,11 +332,9 @@ def audit(values: dict[str, str], *, files: list[str] | None = None, duplicates:
                      "emergency_mode": g("EMERGENCY_BRAKE_WRITE_MODE") or "simulate"}}
 
 
-def _needed(k: str, g, flag, ap: str, groq: bool, prod: bool) -> bool:
+def _needed(k: str, g, flag, ap: str, prod: bool) -> bool:
     if k in ("GOOGLE_CLIENT_ID", "BOOTSTRAP_ADMIN_EMAIL"):
         return False
-    if k in ("GROQ_API_KEY", "GROQ_MODEL"):
-        return groq
     if k in ("APP_SECRET_KEY", "TOKEN_ENCRYPTION_KEY", "BETTER_AUTH_SECRET", "SMTP_HOST"):
         return prod
     if k.startswith("GOOGLE_ADS_"):

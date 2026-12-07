@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.adapters import registry
 from app.adapters.ai import serialize
 from app.adapters.ai.prompts import BASE_RULES, PROMPTS
-from app.adapters.ai.schemas import NORMALIZERS, SCHEMAS
+from app.adapters.ai.schemas import SCHEMAS
 from app.adapters.base import AdapterError
 from app.core.errors import AppError
 from app.core.util import payload_hash
@@ -20,7 +20,8 @@ from app.models import AIRun
 from app.services import research_events, token_caps
 from app.services.saas import entitlements
 
-RATE_WAIT_MAX = 65.0  # Groq's per-minute windows: wait for the window it names (up to a minute), never forever
+TRUNCATION_CEILING = 16000  # a cut-off answer is retried with up to this many output tokens when the model states no maximum
+RATE_WAIT_MAX = 65.0  # a provider's per-minute window: wait for the window it names (up to a minute), never forever
 
 
 class AIOutputInvalid(AppError):
@@ -101,6 +102,63 @@ def _workspace(db: Session) -> str:
     return integrations_service.workspace_id(db)
 
 
+def _readable(exc: Exception) -> str:
+    """'sitelinks.5.text: at most 25 characters (got "Air Conditioning Installation")' instead of pydantic's multi-line text and docs link."""
+    if not isinstance(exc, ValidationError):
+        return str(exc)
+    parts = []
+    for e in exc.errors()[:8]:
+        where = ".".join(str(x) for x in e.get("loc") or ()) or "answer"
+        got = e.get("input")
+        parts.append(f"{where}: {e.get('msg', 'invalid')}" + (f" (got {json.dumps(got)[:80]})" if isinstance(got, (str, int, float)) else ""))
+    more = len(exc.errors()) - 8
+    return "; ".join(parts) + (f"; and {more} more" if more > 0 else "")
+
+
+OPTIONAL_EXTRAS = {"sitelinks", "callouts", "structured_snippets", "campaign_negatives", "negatives"}
+
+
+def _node(data, path):
+    for part in path:
+        data = data[part]
+    return data
+
+
+def _drop_invalid_extras(data: dict, exc: ValidationError) -> list[str]:
+    """Two harmless faults no longer fail a whole answer (both found live on a free model, repeatedly):
+    - an item of an OPTIONAL extension list (sitelinks, callouts, negatives) that breaks the schema is removed;
+    - a key the schema does not have (an echoed `$defs`, `other_ad_groups`, an invented `..._note`) is removed: it carries nothing used.
+    Any other fault (a missing field, a wrong headline, keyword or ad) drops nothing, and the normal retry handles it."""
+    items: dict[int, tuple[list, set]] = {}
+    keys: list[tuple[dict, str]] = []
+    try:
+        for err in exc.errors():
+            loc = tuple(err.get("loc") or ())
+            if err.get("type") == "extra_forbidden" and loc:
+                parent = _node(data, loc[:-1])
+                if isinstance(parent, dict):
+                    keys.append((parent, loc[-1]))
+                    continue
+                return []
+            i = next((n for n, part in enumerate(loc[:-1]) if part in OPTIONAL_EXTRAS and isinstance(loc[n + 1], int)), None)
+            if i is None:
+                return []
+            lst = _node(data, loc[:i + 1])
+            items.setdefault(id(lst), (lst, set()))[1].add(loc[i + 1])
+    except (KeyError, IndexError, TypeError):
+        return []
+    out = []
+    for lst, idx in items.values():
+        for k in sorted(idx, reverse=True):
+            out.append(json.dumps(lst[k])[:60])
+            del lst[k]
+    for parent, k in keys:
+        if k in parent:
+            out.append(f"extra field {k}")
+            del parent[k]
+    return out
+
+
 def _extract_json(text: str) -> dict:
     text = text.strip()
     if text.startswith("```"):
@@ -109,7 +167,23 @@ def _extract_json(text: str) -> dict:
     start, end = text.find("{"), text.rfind("}")
     if start == -1 or end == -1:
         raise ValueError("No JSON object in response")
-    return json.loads(text[start:end + 1])
+    try:
+        return json.loads(text[start:end + 1])
+    except json.JSONDecodeError as first:
+        # some free models write their reasoning as text around the answer (found live): take the largest complete JSON object
+        dec, best = json.JSONDecoder(), None
+        for i in (i for i, ch in enumerate(text) if ch == "{"):
+            if best and i < best[1]:
+                continue  # inside the object already found
+            try:
+                obj, stop = dec.raw_decode(text, i)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(obj, dict) and (best is None or stop - i > best[1] - best[0]):
+                best = (i, stop, obj)
+        if best is None:
+            raise first
+        return best[2]
 
 
 def provider_display(provider) -> str:
@@ -117,20 +191,20 @@ def provider_display(provider) -> str:
     return (getattr(provider, "display_name", None) or getattr(provider, "name", None) or "AI provider")[:20]
 
 
-def _complete(provider, purpose, system, user, model_role, max_output_tokens):
+def _with_reasoning_room(provider, max_output_tokens):
+    """The answer keeps its whole budget: a model's capped hidden reasoning is added on top, within the model's own output limit."""
+    room = provider.reasoning_room() if hasattr(provider, "reasoning_room") else 0
+    if not room or not getattr(provider, "supports_max_tokens", False):
+        return max_output_tokens
+    total = int(max_output_tokens or getattr(provider, "MAX_TOKENS", 0) or 0) + room
+    ceiling = int((getattr(provider, "model_meta", None) or {}).get("max_output") or 0)
+    return min(total, ceiling) if ceiling else total
+
+
+def _complete(provider, purpose, system, user, max_output_tokens):
     if max_output_tokens and getattr(provider, "supports_max_tokens", False):
-        return provider.complete(purpose, system, user, model_role=model_role, max_tokens=max_output_tokens)
-    return provider.complete(purpose, system, user, model_role=model_role)
-
-
-def _rate_wait(provider, needed: int, model_role: str) -> tuple[float, str]:
-    fn = getattr(provider, "rate_wait", None)
-    if not fn:
-        return 0.0, ""
-    try:
-        return fn(needed, model_role=model_role)
-    except TypeError:
-        return fn(needed)
+        return provider.complete(purpose, system, user, max_tokens=max_output_tokens)
+    return provider.complete(purpose, system, user)
 
 
 def _cost(provider, raw) -> tuple[float | None, str]:
@@ -144,17 +218,17 @@ def _cost(provider, raw) -> tuple[float | None, str]:
 
 
 def generate(db: Session, purpose: str, payload: dict, *, task_id: str | None = None,
-             model_role: str = "draft", max_attempts: int = 2, provider=None,
+             max_attempts: int = 2, provider=None,
              label: str | None = None, max_output_tokens: int | None = None, stage: str = "",
              split_on_truncation: bool = False, check=None, role: str | None = None,
              client_id: str | None = None) -> tuple[BaseModel, AIRun]:
-    """`provider`/`label` let the AI competition run the SAME prompt through a specific provider (label <= 20 chars).
+    """`provider`/`label` let a caller name the provider that serves the request and how it is shown (label <= 20 chars); default: the Main AI.
     `max_output_tokens` caps the answer; `stage` names a step of a staged draft; `check(parsed) -> [errors]` adds rules the schema
     cannot express (treated exactly like schema errors). With `split_on_truncation`, a cut-off answer or a request over the per-minute
     limit raises at once (OutputTruncated / TokenBudgetExceeded) so the caller can send smaller requests instead of repeating this one."""
-    # One routing point for every AI call: model_role "challenger" -> the Challenger AI role, anything else -> the Main AI role.
-    role = role or ("challenger" if model_role == "challenger" else "second_drafter" if (label or "").startswith("claude") else "main")
-    provider = provider or registry.get("challenger_ai" if model_role == "challenger" else "ai")
+    # One routing point for every AI call: the Main AI, the only AI there is.
+    role = role or "main"
+    provider = provider or registry.get("ai")
     spec = PROMPTS[purpose]
     schema = SCHEMAS[purpose]
     system = system_prompt(purpose)
@@ -163,8 +237,7 @@ def generate(db: Session, purpose: str, payload: dict, *, task_id: str | None = 
     attempt = 0
     who = label or provider.name
     what = purpose.replace("_", " ").lower() + (f" ({stage})" if stage else "")
-    cap_role = "challenger" if role == "challenger" else "main"  # the second drafter is a Main AI request
-    caps = _caps(cap_role)
+    caps = _caps("main")
     if client_id is None and task_id:
         from app.models import Task
         t = db.get(Task, task_id)
@@ -180,7 +253,7 @@ def generate(db: Session, purpose: str, payload: dict, *, task_id: str | None = 
                     prompt_version=spec["version"], input_hash=payload_hash(payload), attempt=attempt, stage=stage[:60],
                     prompt_estimate=estimate, role=role[:20], request_id=uuid.uuid4().hex, client_id=client_id)
         db.add(run)
-        model = getattr(provider, "challenger_model" if model_role == "challenger" else "model", None) or getattr(provider, "name", "")
+        model = getattr(provider, "model", None) or getattr(provider, "name", "")
         limit = budget_for(provider)
         if limit and estimate > limit:  # never send a request the plan cannot accept
             run.model, run.error_kind, run.provider_status = model, "tpm_exceeded", "not_sent"
@@ -188,40 +261,41 @@ def generate(db: Session, purpose: str, payload: dict, *, task_id: str | None = 
             db.flush()
             research_events.emit("ai_failed", f"{who}: the {what} request (~{estimate:,} tokens) is larger than the per-minute budget ({limit:,})",
                                  level="warn" if split_on_truncation else "error", purpose=purpose, provider=who, model=model,
-                                 error_kind="tpm_exceeded", estimate=estimate, limit=limit, stage=stage or None,
+                                 error_kind="tpm_exceeded", estimate=estimate, limit=limit, step=stage or None,
                                  reason=f"request of ~{estimate:,} tokens is larger than the {limit:,}-token per-minute budget")
             raise TokenBudgetExceeded(f"The {what} request needs ~{estimate:,} tokens but {model} allows about {limit:,} per minute; "
                                       "nothing was sent", details={"error_kind": "tpm_exceeded", "estimate": estimate, "limit": limit})
         # plan entitlements of a customer workspace (subscription, AI runs, tokens, rate): checked before anything is sent
         catalog_model = getattr(provider, "catalog_model_id", None)
         ent = entitlements.check_ai_call(db, estimate, catalog_model)
-        taken, reserved, send_out = [], 0, max_output_tokens
+        send_out = _with_reasoning_room(provider, max_output_tokens)
+        taken, reserved = [], 0
         if caps:  # the application's own caps: checked and reserved before anything is sent
             try:
-                p = token_caps.plan(caps, estimate=estimate, requested_output=max_output_tokens,
+                p = token_caps.plan(caps, estimate=estimate, requested_output=send_out,
                                     default_output=getattr(provider, "MAX_TOKENS", None), task_id=task_id, client_id=client_id)
-                taken, reserved = token_caps.reserve(wsid, cap_role, p), p.reserve
+                taken, reserved = token_caps.reserve(wsid, "main", p), p.reserve
             except token_caps.CapExceeded as exc:
                 run.model, run.error_kind, run.provider_status = model, "app_cap_exceeded", "not_sent"
                 run.error = f"app_cap_exceeded: {exc.message}"
                 db.flush()
                 research_events.emit("ai_failed", f"{who}: {exc.message}", level="error", purpose=purpose, provider=who, model=model,
-                                     error_kind="app_cap_exceeded", reason=exc.message, stage=stage or None, **{f"cap_{k}": v for k, v in exc.details.items()})
-                raise TokenCapExceeded(exc.message, details={**exc.details, "error_kind": "app_cap_exceeded", "role": cap_role}) from None
+                                     error_kind="app_cap_exceeded", reason=exc.message, step=stage or None, **{f"cap_{k}": v for k, v in exc.details.items()})
+                raise TokenCapExceeded(exc.message, details={**exc.details, "error_kind": "app_cap_exceeded", "role": "main"}) from None
             if p.max_output and getattr(provider, "supports_max_tokens", False):
                 send_out = p.max_output
-        wait, why = _rate_wait(provider, estimate, model_role)
+        wait, why = provider.rate_wait(estimate)
         if wait > 0:
             wait = min(wait, RATE_WAIT_MAX)
             research_events.emit("ai_waiting", f"{who}: waiting {wait:.0f}s for the per-minute token window before the {what}",
-                                 level="warn", purpose=purpose, provider=who, model=model, seconds=round(wait, 1), reason=why, stage=stage or None)
+                                 level="warn", purpose=purpose, provider=who, model=model, seconds=round(wait, 1), reason=why, step=stage or None)
             time.sleep(wait)
         research_events.emit("ai_request", f"Asking {who} ({model}) for {what}", purpose=purpose, provider=who, model=model, role=role,
-                             attempt=attempt, approx_input=estimate, max_output=send_out, requested_output=max_output_tokens, stage=stage or None)
+                             attempt=attempt, approx_input=estimate, max_output=send_out, requested_output=max_output_tokens, step=stage or None)
         try:
-            raw = _complete(provider, purpose, system, user, model_role, send_out)
+            raw = _complete(provider, purpose, system, user, send_out)
         except AdapterError as exc:
-            token_caps.settle(wsid, cap_role, taken, reserved, 0) if taken else None
+            token_caps.settle(wsid, "main", taken, reserved, 0) if taken else None
             kind = exc.details.get("error_kind") or ("tpm_exceeded" if exc.details.get("too_large") else exc.kind)
             if kind == "invalid_response":  # the provider answered with unusable output: same handling as malformed JSON
                 kind = "malformed_json"
@@ -233,7 +307,7 @@ def generate(db: Session, purpose: str, payload: dict, *, task_id: str | None = 
             if kind == "tpm_exceeded":  # the same request can never fit: report it now, the caller sends smaller ones
                 research_events.emit("ai_failed", f"{who}: {exc.message}", level="warn" if split_on_truncation else "error", purpose=purpose,
                                      provider=who, model=model, error_kind=kind, limit=exc.details.get("limit") or None,
-                                     requested=exc.details.get("requested") or None, reason=exc.message, stage=stage or None)
+                                     requested=exc.details.get("requested") or None, reason=exc.message, step=stage or None)
                 raise TokenBudgetExceeded(f"{exc.message}; nothing was executed", details={**exc.to_dict(), "error_kind": kind}) from exc
             if exc.retryable and exc.kind == "rate_limited" and float(exc.details.get("retry_after") or 0) > 0:
                 # the provider said when its window reopens: wait for exactly that (bounded). Without that metadata the same
@@ -244,32 +318,32 @@ def generate(db: Session, purpose: str, payload: dict, *, task_id: str | None = 
                     wait = min(float(exc.details.get("retry_after") or 0), RATE_WAIT_MAX)
                     research_events.emit("ai_waiting", f"{who} is rate-limited; waiting {wait:.0f}s before attempt {attempt + 1}",
                                          level="warn", purpose=purpose, provider=who, model=model, seconds=round(wait, 1),
-                                         reason=exc.message, stage=stage or None)
+                                         reason=exc.message, step=stage or None)
                     time.sleep(wait)
                     continue
             if kind == "malformed_json" and attempt < max_attempts and not split_on_truncation:
                 last_error = f"{exc.message}. Return a complete, compact JSON object: keep text fields short and do not repeat content."
                 research_events.emit("ai_failed", f"{who}: {exc.message} (attempt {attempt}); asking again", level="warn", purpose=purpose,
-                                     provider=who, model=model, error_kind=kind, reason=exc.message, stage=stage or None)
+                                     provider=who, model=model, error_kind=kind, reason=exc.message, step=stage or None)
                 continue
-            if kind == "malformed_json" and split_on_truncation:  # Groq JSON mode gives no reason; treat like a cut-off answer
+            if kind == "malformed_json" and split_on_truncation:  # the provider gives no reason for malformed JSON; treat like a cut-off answer
                 research_events.emit("ai_failed", f"{who}: {exc.message}", level="warn", purpose=purpose, provider=who, model=model,
-                                     error_kind=kind, reason=exc.message, stage=stage or None)
+                                     error_kind=kind, reason=exc.message, step=stage or None)
                 raise OutputTruncated(f"{exc.message}; nothing was executed", details={**exc.to_dict(), "error_kind": kind}) from exc
             if exc.retryable and attempt < max_attempts and exc.kind != "rate_limited":
                 last_error = run.error
                 continue
             research_events.emit("ai_failed", f"{who}: {exc.message}", level="error", purpose=purpose, provider=who, model=model,
                                  error_kind=kind, role=role, limit=exc.details.get("limit") or None, requested=exc.details.get("requested") or None,
-                                 reason=exc.message, stage=stage or None)
+                                 reason=exc.message, step=stage or None)
             reason = exc.message if kind in ("auth_failure", "invalid_input", "invalid_response", "malformed_json", "context_length") \
                 else f"AI provider error ({kind}): {exc.message}"
             raise AIOutputInvalid(f"{reason}; nothing was executed", details={**exc.to_dict(), "error_kind": kind}) from exc
         except Exception:
-            token_caps.settle(wsid, cap_role, taken, reserved, 0) if taken else None
+            token_caps.settle(wsid, "main", taken, reserved, 0) if taken else None
             raise
         if taken:  # replace the worst-case reservation by what the provider reports it used
-            token_caps.settle(wsid, cap_role, taken, reserved, (raw.tokens_in or 0) + (raw.tokens_out or 0) or reserved)
+            token_caps.settle(wsid, "main", taken, reserved, (raw.tokens_in or 0) + (raw.tokens_out or 0) or reserved)
         run.model, run.raw_output = raw.model, raw.text[:60000]
         run.tokens_in, run.tokens_out, run.latency_ms = raw.tokens_in, raw.tokens_out, raw.latency_ms
         run.finish_reason, run.provider_status = (raw.finish_reason or "")[:30], (raw.status or "ok")[:40]
@@ -284,7 +358,7 @@ def generate(db: Session, purpose: str, payload: dict, *, task_id: str | None = 
             db.flush()
             research_events.emit("ai_failed", f"{who}: the answer was cut off at the output-token limit ({raw.tokens_out:,} tokens)",
                                  level="warn", purpose=purpose, provider=who, model=raw.model, error_kind="output_truncated",
-                                 reason=f"output cut off after {raw.tokens_out:,} tokens", stage=stage or None,
+                                 reason=f"output cut off after {raw.tokens_out:,} tokens", step=stage or None,
                                  usage_in=raw.tokens_in, usage_out=raw.tokens_out)
             if split_on_truncation:
                 raise OutputTruncated(f"The {what} answer from {who} ({raw.model}) was cut off at the output-token limit "
@@ -292,6 +366,10 @@ def generate(db: Session, purpose: str, payload: dict, *, task_id: str | None = 
                                       details={"error_kind": "output_truncated", "tokens_out": raw.tokens_out, "model": raw.model,
                                                "provider": who, "max_output": send_out, "detail": detail})
             last_error = "Your previous answer was cut off at the output limit. Return a complete, compact JSON object: keep text short."
+            ceiling = int((getattr(provider, "model_meta", None) or {}).get("max_output") or TRUNCATION_CEILING)
+            used = send_out or getattr(provider, "MAX_TOKENS", None) or raw.tokens_out or 0
+            if used and used < ceiling:  # the same limit would cut it off again: give the retry room (app caps still apply)
+                max_output_tokens = min(ceiling, max(used * 2, (raw.tokens_out or 0) * 2))
             continue
         try:
             data = _extract_json(raw.text)
@@ -301,21 +379,29 @@ def generate(db: Session, purpose: str, payload: dict, *, task_id: str | None = 
             last_error = f"Invalid AI output: {str(exc)[:1500]}"
             research_events.emit("ai_failed", f"{who} returned malformed JSON (attempt {attempt})", level="warn", purpose=purpose, provider=who,
                                  model=raw.model, error_kind="malformed_json", detail=str(exc)[:300], reason="returned malformed JSON",
-                                 stage=stage or None)
+                                 step=stage or None)
             continue
         try:
-            norm = NORMALIZERS.get(purpose)
-            parsed = schema.model_validate(norm(data) if norm else data)
+            try:
+                parsed = schema.model_validate(data)
+            except ValidationError as first:
+                dropped = _drop_invalid_extras(data, first)
+                if not dropped:
+                    raise
+                parsed = schema.model_validate(data)  # still strict: anything else wrong fails as before
+                research_events.emit("ai_repaired", f"{who}: dropped {len(dropped)} invalid optional item(s): {'; '.join(dropped)[:300]}",
+                                     level="warn", purpose=purpose, provider=who, model=raw.model, dropped=dropped[:10], step=stage or None)
             extra = list(check(parsed)) if check else []
             if extra:
                 raise ValueError("; ".join(extra))
         except (ValueError, ValidationError) as exc:
-            run.error, run.error_kind, run.validation_ok = f"schema_invalid: Invalid AI output: {str(exc)[:1500]}", "schema_invalid", False
+            why = _readable(exc)
+            run.error, run.error_kind, run.validation_ok = f"schema_invalid: Invalid AI output: {why[:1500]}", "schema_invalid", False
             db.flush()
-            last_error = f"Invalid AI output: {str(exc)[:1500]}"
+            last_error = f"Invalid AI output: {why[:1500]}"
             research_events.emit("ai_failed", f"{who} returned output that does not match the required format (attempt {attempt})",
                                  level="warn", purpose=purpose, provider=who, model=raw.model, error_kind="schema_invalid",
-                                 detail=str(exc)[:300], reason="returned output that does not match the required format", stage=stage or None)
+                                 detail=str(exc)[:300], reason="returned output that does not match the required format", step=stage or None)
             continue
         run.parsed_output = parsed.model_dump()
         run.validation_ok = True
@@ -323,7 +409,7 @@ def generate(db: Session, purpose: str, payload: dict, *, task_id: str | None = 
         research_events.emit("ai_result", f"{who} returned a valid {what}", purpose=purpose, provider=who, model=raw.model, role=role,
                              latency_ms=raw.latency_ms,
                              usage_in=raw.tokens_in, usage_out=raw.tokens_out, attempt=attempt, finish_reason=raw.finish_reason or None,
-                             stage=stage or None)
+                             step=stage or None)
         return parsed, run
     raise AIOutputInvalid(f"AI output for {purpose}{f' ({stage})' if stage else ''} failed schema validation after {max_attempts} attempts; "
                           "nothing was executed", details={"last_error": last_error[:500], "error_kind": "schema_invalid"})

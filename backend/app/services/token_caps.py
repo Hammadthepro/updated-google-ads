@@ -1,4 +1,4 @@
-"""Manual application token caps per AI role (Main AI, Challenger AI), enforced by the backend.
+"""Manual application token caps for the Main AI, enforced by the backend.
 
 These are the app's OWN limits, set by an administrator. They are separate from what the provider enforces (tokens and requests per
 minute, the model's context window and maximum output), which are reported next to them but never stored here.

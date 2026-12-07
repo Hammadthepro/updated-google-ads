@@ -122,7 +122,7 @@ export const STAGE_TITLE: Record<string, string> = {
   competitors: "Competitors", keywords: "Keyword research & search intent", report: "Scoring & recommendations", "": "Research",
   // campaign build stages (task runs)
   account: "Google Ads account", measurement: "Conversion measurement", research: "Research audits", overlap: "Overlap check",
-  feasibility: "Budget analysis (after drafting)", intelligence: "Intelligence record", draft: "AI draft", challenge: "AI challenger", human: "Human plan comparison",
+  feasibility: "Budget analysis (after drafting)", intelligence: "Intelligence record", draft: "AI draft", human: "Human plan comparison",
   validate: "Validation", approval: "Approval request",
 };
 export type StreamItem = { key: string; type: "activity" | "finding" | "warning" | "note"; text: string; detail?: string; url?: string;

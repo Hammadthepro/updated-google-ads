@@ -1,5 +1,5 @@
 """Software Pro (task 83ba09e2) regressions: educational / topic phrases taken as commercial because they had search volume, final URLs
-that were not existing pages, phone numbers in ad text, publishers / schools / events in the competitor shortlist, and Challenger
+that were not existing pages, phone numbers in ad text, publishers / schools / events in the competitor shortlist, and
 negatives that were already in the plan or would block its own keywords. (The budget part is in test_budget_after_draft.py and
 tests/unit/test_budget_analysis.py.)"""
 from __future__ import annotations
@@ -11,7 +11,6 @@ from app.adapters import registry
 from app.adapters.ai.schemas import CampaignDraft
 from app.adapters.crawler import FetchResult
 from app.models import Audit, Business
-from app.services import challenger_resolution as cr
 from app.services import competitor_verify as cv
 from app.services import crawler_service, drafting, validation
 from app.services import keyword_classify as kc
@@ -91,17 +90,3 @@ def test_result_titles_reveal_events_and_lists_but_never_override_a_client_named
     assert cv.excluded_by_title("Top 10 AI development companies")[0] == cv.UNRELATED
     assert cv.excluded_by_title("Acme AI — machine learning development") is None
     assert cv.excluded(cv.domain("https://www.summitinjurylaw.example")) is None  # a firm's name is not a conference
-
-
-def test_challenger_negatives_are_checked_against_the_plan_and_google_ads_behaviour():
-    draft = {"campaign_negatives": ["jobs", "free"], "ad_groups": [
-        {"name": "AI", "keywords": [{"text": "machine learning development company", "match_type": "PHRASE"}], "negatives": ["course"]}]}
-    redundant = cr.screen({"message": "Add negatives", "suggestion": "Add 'jobs' as a negative", "fix": [{"op": "add_negative", "text": "jobs"}]}, draft)
-    assert redundant["verdict"] == "redundant"
-    blocks = cr.screen({"message": "Too broad", "suggestion": "Add negative 'machine learning'",
-                        "fix": [{"op": "add_negative", "text": "machine learning"}]}, draft)
-    assert blocks["verdict"] == "conflicts_with_plan" and "machine learning development company" in blocks["reason"]
-    wrong = cr.screen({"message": "Use broad match modifier (+machine +learning) for reach", "suggestion": "switch to BMM"}, draft)
-    assert wrong["verdict"] == "misunderstands_google_ads" and "2021" in wrong["reason"]
-    assert cr.screen({"message": "Add negative", "suggestion": "Add 'tutorial' as a negative", "fix": [{"op": "add_negative", "text": "tutorial"}]},
-                     draft) is None  # a genuinely new, safe negative stays a normal advisory finding

@@ -69,7 +69,7 @@ def put_mode(body: ModeIn, user: User = Depends(platform_require("integrations.m
 def test_all(user: User = Depends(platform_require("integrations.manage")), db: Session = Depends(get_db)):
     res = svc.test_all(db, user.id)
     from app.services import ai_roles
-    for role in ai_roles.ROLES:  # the Main AI and Challenger AI are integrations too: test the configured ones with real requests
+    for role in ai_roles.ROLES:  # the Main AI is an integration too: test it if configured with real requests
         v = ai_roles.resolve(role)
         if not v.get("provider"):
             res.append({"provider": f"ai_{role}", "ok": False, "connected": False, "skipped": True, "status": "NOT_CONFIGURED",
@@ -156,7 +156,7 @@ def put_integration(provider: str, body: ConfigIn, user: User = Depends(platform
 
 @router.post("/integrations/{provider}/test")
 def test_integration(provider: str, target: str = "all", user: User = Depends(platform_require("integrations.manage")), db: Session = Depends(get_db)):
-    """Real request(s) to the provider. `target` narrows google_ads (manager|client) or groq (primary|challenger)."""
+    """Real request(s) to the provider. `target` narrows google_ads (manager|client)."""
     res = svc.test_connection(db, _provider(provider), user_id=user.id, target=target)
     activity.log(db, "integrations.tested", actor=user, entity="integration", entity_id=provider,
                  details={"ok": res["ok"], "connected": res["connected"], "status": res["status"], "target": target})
@@ -166,7 +166,7 @@ def test_integration(provider: str, target: str = "all", user: User = Depends(pl
 
 @router.get("/integrations/{provider}/options")
 def integration_options(provider: str, user: User = Depends(platform_require("integrations.manage")), db: Session = Depends(get_db)):
-    """Live, read-only discovery for pickers: GA4 properties, Business Profile accounts/locations, Claude models."""
+    """Live, read-only discovery for pickers: GA4 properties, Business Profile accounts/locations."""
     out = svc.options(db, _provider(provider))
     activity.log(db, "integrations.options_listed", actor=user, entity="integration", entity_id=provider, details={"ok": out["ok"]})
     db.commit()

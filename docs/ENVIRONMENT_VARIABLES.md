@@ -27,8 +27,8 @@ Google **sunset developer tokens on 2026-09-09** ([official guide](https://devel
 ## Google Ads IDs
 Client accounts are **not configured in `.env`**. Connect Google Ads on the Integrations page, choose your manager (MCC) there, and the app discovers every client account below it (`customer_client`) and stores them in the database. `GOOGLE_ADS_LOGIN_CUSTOMER_ID` is only an optional pre-selection of the manager. `GOOGLE_ADS_CUSTOMER_ID` was removed. Dashes are accepted and removed; IDs are stored as 10 digits.
 
-## Groq
-Groq is used as soon as `GROQ_API_KEY` and `GROQ_MODEL` are set — here or on the Integrations page (recommended, then run Test Connection). `GROQ_MODEL` drafts; `GROQ_CHALLENGER_MODEL` critiques (blank = same model). Model names are not hard-coded and **which models you can use depends on your Groq plan**: the Integrations page lists what your key can access and sends a real JSON-mode request to the primary and the challenger model. Use a different model family for the challenger so the critique is independent. See https://console.groq.com/docs/models.
+## AI (OpenRouter)
+The Main AI is **OpenRouter only**. Enter the OpenRouter API key and choose a model on the AI settings page (admin): the key is stored encrypted with `TOKEN_ENCRYPTION_KEY` and never returned. The page lists the models your key can use and sends a real request before the Main AI is activated. There is no second AI and no reviewer: the Main AI drafts, code validates, a person approves. See https://openrouter.ai/models.
 
 ## Checklist
 
@@ -116,18 +116,14 @@ Groq is used as soon as `GROQ_API_KEY` and `GROQ_MODEL` are set — here or on t
 | `BRAVE_SEARCH_API_KEY` 🔒 | optional | — | Brave Search API key: fallback web search when Tavily is missing or fails (metered). | integrations_service.py |
 | `GEOAPIFY_API_KEY` 🔒 | optional | — | Geoapify places/geocoding key (optional; the Integrations page is preferred). | integrations_service.py |
 
-### AI (Groq)
+### AI
 
 | Variable | Needed | Default | Purpose | Read by |
 |---|---|---|---|---|
-| `GROQ_API_KEY` 🔒 | when: Groq is used | — | Groq API key (starts with gsk_). | integrations_service.py |
-| `GROQ_MODEL` | when: Groq is used | — | Groq model that writes drafts and explanations. Exact Groq model ID. | adapters/ai/__init__.py |
-| `GROQ_CHALLENGER_MODEL` | optional | — | Groq model that critiques plans. Blank = GROQ_MODEL (no independent second opinion). | adapters/ai/__init__.py |
-| `GROQ_TPM_LIMIT` | optional | — | Tokens per minute of the Groq plan for the drafting model. 0 = learn it from Groq's rate-limit headers. | adapters/ai/__init__.py |
 | `AI_DRAFT_MAX_OUTPUT_TOKENS` | optional | — | Output-token budget (max_tokens) of a one-request campaign draft. Default 6000. | services/drafting.py |
+| `AI_REASONING_EFFORT` | optional | — | Reasoning for OpenRouter models that reason: low (default), medium, high, off (no reasoning), or default (OpenRouter decides). Hidden reasoning tokens count against each request's output limit. | adapters/ai/providers.py |
+| `AI_REASONING_MAX_TOKENS` | optional | — | Hard cap on hidden reasoning tokens per AI request (default 1024), added on top of the answer's own budget. 0 uses AI_REASONING_EFFORT's level instead. | adapters/ai/providers.py |
 | `AI_STAGE_MAX_OUTPUT_TOKENS` | optional | — | Output-token budget of one stage of a staged campaign draft. Default 4000. | services/drafting.py |
-| `AI_REASONING_HEADROOM_TOKENS` | optional | — | Added to max_tokens for Claude models that think by default (thinking counts against it). Default 6000. | adapters/ai/claude.py |
-| `AI_ANTHROPIC_EFFORT` | optional | — | output_config.effort for Claude models that think by default (low|medium|high). Default low. | adapters/ai/claude.py |
 | `AI_DRAFT_MODE` | optional | — | staged (structure, then one request per ad group) or auto (one request when it fits). Default staged. | services/drafting.py |
 | `AI_DRAFT_MAX_REQUESTS` | optional | — | Hard cap on AI requests for one campaign draft (stages and retries). Default 40. | services/drafting.py |
 | `AI_DRAFT_MAX_OUTPUT_TOTAL` | optional | — | Hard cap on output tokens spent on one campaign draft. Default 120000. | services/drafting.py |
@@ -135,12 +131,6 @@ Groq is used as soon as `GROQ_API_KEY` and `GROQ_MODEL` are set — here or on t
 | `AI_OUTPUT_TOKENS_PER_AD_GROUP` | optional | — | Expected output per ad group (keywords, negatives, one ad), used to size requests. Default 800. | services/drafting.py |
 | `AI_CHARS_PER_TOKEN` | optional | — | Characters per token for the conservative prompt-size estimate. Default 3.3. | services/ai_service.py |
 | `AI_TOKEN_SAFETY_MARGIN` | optional | — | Share of a per-minute token limit kept unused. Default 0.08. | services/ai_service.py |
-
-### AI (Claude)
-
-| Variable | Needed | Default | Purpose | Read by |
-|---|---|---|---|---|
-| `ANTHROPIC_API_KEY` 🔒 | optional | — | Fallback key for the Claude integration (model is chosen on the Integrations page; default claude-opus-5-5). | integrations_service.py |
 
 ### Email
 
@@ -180,8 +170,15 @@ Groq is used as soon as `GROQ_API_KEY` and `GROQ_MODEL` are set — here or on t
 | `PAGESPEED_MODE` | Removed: PageSpeed is used as soon as it is configured on the Integrations page. |
 | `NOTIFIER_MODE` | Removed: alert emails are sent whenever SMTP_HOST is set. |
 | `CRAWLER_MODE` | Removed: the website crawler always fetches real pages (SSRF-guarded). |
-| `AI_PROVIDER` | Removed: Groq and Claude are used as soon as they are configured on the Integrations page. |
-| `GROQ_ENABLED` | Removed: configure Groq on the Integrations page (or GROQ_API_KEY / GROQ_MODEL). |
+| `AI_PROVIDER` | Removed: the Main AI is OpenRouter only; its key and model are entered on the AI settings page. |
+| `GROQ_ENABLED` | Removed: Groq is no longer a provider; the Main AI is OpenRouter only. |
+| `GROQ_API_KEY` | Removed: Groq is no longer a provider; the Main AI is OpenRouter only (key entered on the AI settings page). |
+| `GROQ_MODEL` | Removed: Groq is no longer a provider; the Main AI is OpenRouter only (model chosen on the AI settings page). |
+| `GROQ_CHALLENGER_MODEL` | Removed with the Challenger AI: there is one AI, the Main AI. |
+| `GROQ_TPM_LIMIT` | Removed: Groq is no longer a provider (OpenRouter's own rate-limit headers are used). |
+| `ANTHROPIC_API_KEY` | Removed: Claude is no longer a provider; the Main AI is OpenRouter only. |
+| `AI_REASONING_HEADROOM_TOKENS` | Removed with the Claude adapter. |
+| `AI_ANTHROPIC_EFFORT` | Removed with the Claude adapter. |
 | `MOCK_SEED` | Removed with the simulated world. |
 | `GOOGLE_ADS_CUSTOMER_ID` | Removed: client accounts are discovered from your manager (MCC) and chosen in the application. Remove it from .env. |
 | `TEST_MODE` | Removed with the simulated clock and mock controls. |

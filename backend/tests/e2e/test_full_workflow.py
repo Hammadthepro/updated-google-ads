@@ -59,7 +59,7 @@ def test_e2e_new_client_to_paused_campaign_then_enable_requires_approval():
     budget = task["fields"]["monthly_budget"]  # the team-confirmed number, not necessarily the one first typed
     names = [s["name"] for s in task["steps"]]
     for step in ("Conversion measurement audit", "Audits (website, GBP, competitors)", "Keyword research", "Overlap check", "Budget analysis (after drafting)",
-                 "AI draft", "AI challenger", "Human plan comparison", "Validation", "Approval request"):
+                 "AI draft", "Human plan comparison", "Validation", "Approval request"):
         assert step in names
     validation_step = next(s for s in task["steps"] if s["name"] == "Validation")
     assert "Passed" in validation_step["summary"]
@@ -73,7 +73,7 @@ def test_e2e_new_client_to_paused_campaign_then_enable_requires_approval():
     camp_op = next(o for o in ops if o["resource"] == "campaign")
     assert camp_op["fields"]["network_settings"]["target_search_network"] is False
     assert camp_op["fields"]["geo_target_type_setting"]["positive_geo_target_type"] == "PRESENCE"
-    assert appr["context"]["challenger"]["verdict"] in ("APPROVE", "REVISE")
+    assert "challenger" not in appr["context"]
     draft_heads = [h for g in appr["context"]["draft"]["ad_groups"] for a in g["ads"] for h in a["headlines"]]
     assert not any("#1" in h or "Top Rated" in h for h in draft_heads)
     assert appr["context"]["human_comparison"]["applied_human_decisions"]

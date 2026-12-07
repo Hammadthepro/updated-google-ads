@@ -261,11 +261,8 @@ def _new_version(db: Session, actor: User, old, plan: CampaignPlan, task: Task, 
     top = max([v.version for v in versions(db, plan)] + [plan.version])
     new_plan = CampaignPlan(task_id=plan.task_id, client_id=plan.client_id, business_id=plan.business_id, scope=plan.scope,
                             version=top + 1, draft=new_draft, human_comparison=plan.human_comparison,
-                            # the review was of an earlier version: it keeps saying which one until it is run again
-                            challenger={**(plan.challenger or {}), "reviewed_version": (plan.challenger or {}).get("reviewed_version", plan.version)}
-                            if plan.challenger else {},
                             playbook_rule_ids=plan.playbook_rule_ids, draft_ai_run_id=plan.draft_ai_run_id,
-                            challenger_ai_run_id=plan.challenger_ai_run_id, competition=plan.competition,
+                            competition=plan.competition,
                             original=original or plan.original or plan.draft, parent_plan_id=plan.id, status=status,
                             change_summary="; ".join(log) + (f" — {note}" if note else ""), edited_by_id=actor.id, evidence=evidence if evidence is not None else (plan.evidence or {}),
                             source_type=plan.source_type)

@@ -26,7 +26,7 @@ APP = Path(__file__).resolve().parents[2] / "app"
 
 # --------------------------------------------------------------------------- the registry never builds a mock
 @pytest.mark.real_registry
-@pytest.mark.parametrize("name,provider", [("google_ads", "google_ads"), ("ai", "ai_main"), ("challenger_ai", "ai_challenger"),
+@pytest.mark.parametrize("name,provider", [("google_ads", "google_ads"), ("ai", "ai_main"),
                                            ("places", "places"),
                                            ("keyword_research", "google_ads")])
 def test_unconfigured_integrations_raise_instead_of_falling_back(name, provider):
@@ -55,21 +55,29 @@ def test_api_returns_a_clear_424_not_fake_data_when_google_ads_is_missing():
 
 @pytest.mark.real_registry
 def test_disabled_integration_is_not_silently_replaced():
+    from app.models import AIRoleConfig, User
+    from app.core import tenancy
+    from app.services import ai_roles
     with session_scope() as db:
-        svc.save(db, "groq", settings={"model": "m1"}, secrets={"api_key": "gsk_testkey12345"}, user_id=None)
-    svc.invalidate()
-    assert registry.get("ai").source == "LIVE"
-    with session_scope() as db:
-        svc._row(db, "groq").status = "DISABLED"
-    svc.invalidate()
+        wid = tenancy.platform_workspace_id(db)
+        with tenancy.unscoped():
+            user = db.query(User).filter(User.email == SUPER).one()
+        ai_roles.save(db, "main", {"provider": "openrouter", "model": "a/b", "api_key": "sk-or-testkey1234567890", "enabled": True}, user)
+    ai_roles.invalidate()
     try:
+        assert registry.get("ai").source == "LIVE"
+        with session_scope() as db:
+            with tenancy.unscoped():
+                db.query(AIRoleConfig).filter(AIRoleConfig.workspace_id == wid, AIRoleConfig.role == "main").one().enabled = False
+        ai_roles.invalidate()
         with pytest.raises(IntegrationNotConfigured) as exc:
             registry.get("ai")
         assert exc.value.details["disabled"] is True
     finally:
         with session_scope() as db:
-            svc.disconnect(db, "groq", None)
-            svc._row(db, "groq").settings = {}  # disconnect keeps non-secret settings; leave no trace for other tests
+            with tenancy.unscoped():
+                db.query(AIRoleConfig).filter(AIRoleConfig.workspace_id == wid).delete()
+        ai_roles.invalidate()
 
 
 def test_no_mock_code_or_fake_imports_in_the_application_package():

@@ -149,7 +149,7 @@ class AIModel(TimestampMixin, Base):
     use_cases: Mapped[list] = mapped_column(JSONType, default=list)
     show_model_name: Mapped[bool] = mapped_column(Boolean, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    is_challenger: Mapped[bool] = mapped_column(Boolean, default=False)  # the platform's independent reviewer model
+    is_challenger: Mapped[bool] = mapped_column(Boolean, default=False)  # legacy (Challenger AI removed), never read or written
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     input_cost_per_mtok: Mapped[float | None] = mapped_column(Float, nullable=True)   # USD per 1M tokens (internal estimate)
     output_cost_per_mtok: Mapped[float | None] = mapped_column(Float, nullable=True)

@@ -50,6 +50,24 @@ def _nav_items(ul, url: str, depth: int = 0) -> list[dict]:
     return out
 
 
+CHROME_CLASS = re.compile(r"^(?:\w+-)*(menu|navbar|nav|breadcrumbs?|cookies?|sidebar|widget|footer|header)(?:-[\w-]+)?$", re.I)
+CONTENT_TAGS = {"html", "body", "main", "article"}  # never page chrome, whatever their classes say
+
+
+def _chrome_class(classes) -> bool:
+    """A class naming page chrome (site-header, menu-item, cookie-banner). WordPress puts state classes on <body> ("has-header-1",
+    "is-style-x"): they describe the page, not a chrome element, and matching them threw away the whole page."""
+    for c in classes or []:
+        c = c.lower()
+        if c.startswith(("has-", "is-", "page-template", "wp-")):
+            continue
+        if c.startswith(("elementor-", "e-con")) and "nav" not in c and "menu" not in c:  # page builders wrap ALL content in "*-widget"
+            continue
+        if CHROME_CLASS.match(c):
+            return True
+    return False
+
+
 def page_structure(html: str, url: str) -> dict:
     """Page structure that separates the business content from page chrome: the navigation tree (with submenus), footer links,
     the main text without nav / header / footer / aside / forms, canonical and Open Graph identity, and decoded contact links."""
@@ -90,8 +108,9 @@ def page_structure(html: str, url: str) -> dict:
         tag.decompose()
     for tag in soup.find_all(["nav", "header", "footer", "aside", "form"]):
         tag.decompose()
-    for tag in soup.find_all(attrs={"class": re.compile(r"\b(menu|navbar|nav-|breadcrumb|cookie|sidebar|widget|footer|header)\b", re.I)}):
-        tag.decompose()
+    for tag in soup.find_all(class_=True):
+        if tag.name not in CONTENT_TAGS and not tag.decomposed and _chrome_class(tag.get("class")):
+            tag.decompose()
     main = soup.find("main") or soup.find(attrs={"role": "main"}) or soup.body or soup
     blocks = [" ".join(b.split()) for b in (main.get_text("\n", strip=True).split("\n") if main else []) if b.strip()]
     merged: list[str] = []  # inline elements split a sentence into several lines: rejoin lines that do not end a sentence or a heading
@@ -106,7 +125,9 @@ def page_structure(html: str, url: str) -> dict:
     return {"canonical": urljoin(url, canon["href"]) if canon is not None and canon.has_attr("href") else "",
             "og_site_name": meta(property="og:site_name"), "og_title": meta(property="og:title"),
             "nav_tree": nav_tree, "footer_links": footer_links[:80], "main_text": main_text[:6000],
-            "main_headings": [" ".join(h.get_text(" ", strip=True).split()) for h in main.find_all(["h1", "h2", "h3"])][:40] if main else [],
+            # unique, in page order (sliders repeat the same heading on every slide)
+            "main_headings": list(dict.fromkeys(" ".join(h.get_text(" ", strip=True).split()) for h in main.find_all(["h1", "h2", "h3"])))[:40]
+            if main else [],
             "main_blocks": merged[:200],
             "contact_emails": sorted(e for e in emails if "@" in e), "tel_hrefs": sorted(tels), "forms_detail": forms[:8]}
 
@@ -195,11 +216,24 @@ def _sitemap_urls(urls: list[str], _depth: int = 0) -> list[str]:
 NEVER_FETCH = re.compile(r"/cart(/|$)|/checkout|add[-_]to[-_]cart|/account/logout|/logout|/wp-admin|/cdn-cgi/|[?&](add-to-cart|variant)=", re.I)
 # reading order within a depth: pages that answer onboarding questions first; product and blog pages are capped
 PRIORITY = [(re.compile(r"contact|get-in-touch|quote|estimate|book|appointment", re.I), 0),
+            (re.compile(r"(service-areas?|areas-we-serve|locations?)/?$", re.I), 1),  # the areas index (not each city page): needed for targeting
             (re.compile(r"services?/|solutions?/|what-we-do|/collections?/|/product-category/|/shop/?$", re.I), 1),
-            (re.compile(r"about|who-we-are|our-story|shipping|returns?|refund|/policies/|pricing|faq|service-areas?|locations?", re.I), 2),
+            (re.compile(r"about|who-we-are|our-story|shipping|returns?|refund|/policies/|pricing|faq|locations?", re.I), 2),
             (re.compile(r"/products?/|/p/|/item/", re.I), 3),
             (re.compile(r"/blog|/news/|/article|/\d{4}/\d{2}/|/post/|/tag/|/category/|/author/", re.I), 5)]
-CAPS = {3: 4, 5: 2}  # at most 4 product pages and 2 blog pages, unless nothing else is left to read
+# at most 2 contact pages, 3 about/policy pages, 4 product pages and 2 blog pages, unless nothing else is left to read
+CAPS = {0: 2, 2: 3, 3: 4, 5: 2}
+MENU_PRIORITY = 1  # a page linked from the home page's main menu is read like a service page (many sites name them /plumbing, /cooling)
+
+
+def _menu_links(page: dict) -> list[str]:
+    out, stack = [], list(page.get("nav_tree") or [])
+    while stack:
+        item = stack.pop(0)
+        if item.get("href"):
+            out.append(item["href"])
+        stack.extend(item.get("children") or [])
+    return out
 
 
 def _priority(url: str) -> int:
@@ -241,10 +275,10 @@ def crawl(start_url: str, *, max_pages: int | None = None, max_depth: int | None
     heap: list = []
     seq = 0
 
-    def push(u: str, d: int):
+    def push(u: str, d: int, prio: int | None = None):
         nonlocal seq
         seq += 1
-        heapq.heappush(heap, (d, _priority(u), seq, u))
+        heapq.heappush(heap, (d, _priority(u) if prio is None else prio, seq, u))
     push(start_url, 0)
     for u in sitemap:
         if urlparse(u).hostname == host:
@@ -299,9 +333,11 @@ def crawl(start_url: str, *, max_pages: int | None = None, max_depth: int | None
                              words=page.get("word_count"), links=len(page.get("internal_links") or []),
                              rendered=page.get("rendered_with") == "playwright")
         if depth < max_depth:
-            for link in page["internal_links"]:
+            menu = set(_menu_links(page)) if depth == 0 else set()
+            for link in [*page["internal_links"], *menu]:
                 if link.split("#")[0].rstrip("/") not in seen:
-                    push(link, depth + 1)
+                    base_prio = _priority(link)
+                    push(link, depth + 1, MENU_PRIORITY if link in menu and base_prio == 4 else None)
     return {"start_url": start_url, "robots_found": robots_found, "robots_txt": robots_text[:2000],
             "sitemap_urls": sitemap[:200], "pages": pages, "errors": errors, "blocked_by_robots": blocked,
             "not_fetched": skipped[:30], "stopped_early": stopped, "max_pages": max_pages,

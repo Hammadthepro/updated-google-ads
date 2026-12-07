@@ -73,6 +73,13 @@ COUNTRIES = (
 )
 
 
+# things people repair or install that are a different trade from a home-services or local business, unless the client offers them
+# (found live: "electrical repairs for cars", "electrical repairs near me lamp" and "appliance repairs" picked for an HVAC/plumbing/electrical firm)
+OTHER_OBJECTS = ("car", "cars", "auto", "automotive", "vehicle", "vehicles", "truck", "trucks", "boat", "boats", "rv", "motorcycle", "golf cart",
+                 "lamp", "lamps", "phone", "phones", "iphone", "laptop", "computer", "tv", "television", "watch", "guitar", "toy", "toys",
+                 "appliance", "appliances", "washer", "dryer", "fridge", "refrigerator", "dishwasher", "microwave", "oven", "stove")
+
+
 def _has(n: str, words) -> str | None:
     for w in words:
         if f" {w} " in n:
@@ -222,6 +229,8 @@ def classify(keyword: str, *, label: str, service: str | None, services: list[st
         cls, why = "diy_educational", f"learning / educational wording (“{e}”), whatever its search volume"
     elif label == "IRRELEVANT":
         cls, why = "irrelevant_service", "does not match any service the client offers"
+    elif (o := _has(bare, OTHER_OBJECTS)):
+        cls, why = "irrelevant_service", f"about “{o}”, which is not something the client services"
     elif (r := _has(n, ROLES)) and not _has(n, TRANSACT) and not _has(n, COMMERCIAL_HEADS):
         cls, why = "informational", f"a role / profession (“{r}”) without hiring or buying wording"
     elif services and _has(n, CONSULT) and not names_offering(keyword, services):

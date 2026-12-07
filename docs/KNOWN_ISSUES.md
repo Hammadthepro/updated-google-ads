@@ -1,5 +1,7 @@
 # Known Issues & Limitations
 
+> **2026-12-04: Challenger AI removed.** There is now one AI (the Main AI, OpenRouter only); the second AI reviewer, the second drafter and the Groq/Claude providers no longer exist. Remaining Groq/Claude/Challenger passages below are historical.
+
 Honest list of what is NOT done, NOT verified, or deliberately limited in V1. Nothing below is hidden behind a fake success.
 
 ## Not verified against live services (no credentials were available)
@@ -9,7 +11,7 @@ Honest list of what is NOT done, NOT verified, or deliberately limited in V1. No
 | `GoogleKeywordPlannerAdapter` | Implemented, not run live. ZIP → location lookup (`GeoTargetConstantService.SuggestGeoTargetConstants`, postal codes preferred) implemented and tested with a fake client. |
 | Real experiments (still open) | `ExperimentService` / `ExperimentArmService` are **not implemented** in the real adapter (raises a clear error). Experiments work end-to-end in mock mode only. |
 | `RealGooglePlacesAdapter`, `RealPageSpeedAdapter` | Implemented; tested with fake HTTP transports only. |
-| `GroqAIProvider` | Implemented with the official SDK (JSON-object mode + strict Pydantic validation). The live Groq test is **SKIPPED** (no `GROQ_API_KEY`/`GROQ_MODEL` in this environment). Tested with a fake client. |
+| OpenRouter AI provider (the only AI provider) | JSON output with strict Pydantic validation. The live AI test is **SKIPPED** when no OpenRouter key/model is configured. Tested with a fake client. |
 | Google sign-in (OIDC) | Backend verification implemented and unit-tested with signed-claim fakes; not exercised with a real Google client ID. |
 | Google Ads OAuth | Authorization URL (PKCE, offline access), code exchange, encrypted storage, revoke — mock flow tested; real flow not exercised. |
 | Live website crawling | Implemented with SSRF protection; tests use mock transports. Playwright rendering is optional (`pip install ".[browser]"`) and not included in the Docker image. |
@@ -48,12 +50,11 @@ Duplicate simulated search terms; Decimal aggregates; validation of status-only 
 
 
 ## V2 additions — status and limits (honest list)
-- **No real provider has been contacted from the development sandbox** (network policy blocks googleapis.com, Groq and Anthropic). Connection tests, OAuth and the Claude provider are verified only against fake HTTP transports. A card shows *Connected* only after a genuine request succeeds in your environment.
+- **No real provider has been contacted from the development sandbox** (network policy blocks googleapis.com and OpenRouter). Connection tests and OAuth are verified only against fake HTTP transports. A card shows *Connected* only after a genuine request succeeds in your environment.
 - Google Business Profile needs Google's Business Profile API access approval for the Cloud project; the test reports the 403 honestly until then.
 - Google Ads real reads/writes use the `google-ads` library; the connection test uses the REST API (v26). Real writes remain doubly gated (env key + Super Admin authorization) and only in *Validated execution* mode.
 - GA4 is connection-tested only; no GA4 data is used in reports yet.
 - Keyword Planner shares the Google Ads authorization; its card checks that connection rather than generating ideas.
-- Claude requests use `fallbacks: "default"` (server-side refusal fallback, beta `server-side-fallback-2026-07-01`) for Opus 5.x models.
 - Accounts page: multiple accounts and MCC discovery exist from V1; the per-account `access_level` column was added but is not yet editable in the UI.
 - Playwright smoke covers the main flow and the Integrations page; the new plan editor and budget-decision screens are covered by API tests, not yet by browser tests.
 
@@ -67,15 +68,15 @@ Duplicate simulated search terms; Decimal aggregates; validation of status-only 
 - **Google Ads access level is not readable through the API.** The dashboard shows what real responses prove (API enabled; Test-only if Google answers `CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION`; production account readable) and links to the Overview page in Cloud Console.
 - Google Ads is **Connected only after the client account is read**; a manager-only test never makes it Connected. Without `GOOGLE_ADS_CUSTOMER_ID` it stays "Not tested".
 - Google sign-in has no automatic test (it is verified by signing in). The crawler in fixture mode is never "Connected".
-- Which Groq models work depends on the Groq plan; the dashboard lists the chat models your key can use and sends a real JSON-mode request to the primary and challenger.
-- Credentials from environment variables win over `.env`; if `AI_PROVIDER` is set in the environment, change it there. Enabling Groq on the Integrations page activates it regardless.
+- Which OpenRouter models work depends on your key and credits; the dashboard lists the models and sends a real request to the Main AI model.
+- Credentials from environment variables win over `.env`; if an AI setting is set in the environment, change it there.
 
 ## Real-integration transition (2026-11)
 * **Google Ads client account is not a test account (diagnosed 2026-11-10).** The OAuth client, refresh token and API enablement are valid. The
   configured client account 4433432999 is a non-test account, and Google answers `CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION` ("only approved for use with
   test accounts"). The only test account reachable by this Google user is manager 9952730299 (status CLOSED, no client accounts). Fix: create a test
   manager + test client in Google Ads and enter their IDs, or raise the project's access level to read the real account. Keyword Planner needs Basic or Standard.
-* Not configured on the verified setup: Claude, Places, GA4, Business Profile, SMTP (live tests report NOT CONFIGURED).
+* Not configured on the verified setup: Places, GA4, Business Profile, SMTP (live tests report NOT CONFIGURED).
 * Lead Generation Agent, Outreach Agent, a separate Market Research Agent and a GA4 analytics view are not implemented (nothing was faked).
 * Legacy `mock_gads_*` tables remain in the schema (no destructive migration); nothing reads them.
 * PageSpeed without an API key can hit the keyless quota (live test reports BLOCKED).
@@ -94,6 +95,6 @@ Duplicate simulated search terms; Decimal aggregates; validation of status-only 
 * "Missing: client_id while the field looks filled" could not be reproduced in the backend (environment + database merge is correct); the field can show an unsaved draft.
   The page now labels drafts as unsaved and every field with its source. If it still appears on a deployment, check that the backend container points at the same database
   where the value was saved and that `TOKEN_ENCRYPTION_KEY` has not changed (the card reports undecryptable credentials).
-* Not live-verified here (no credentials/approval): GA4, Business Profile, Keyword Planner, Claude, Places, SMTP. Their request code is exercised with stand-in transports only.
+* Not live-verified here (no credentials/approval): GA4, Business Profile, Keyword Planner, Places, SMTP. Their request code is exercised with stand-in transports only.
 * Google documentation could not be opened directly from this sandbox; access-level and API-approval statements come from search summaries of developers.google.com and
   should be re-checked on the live pages.

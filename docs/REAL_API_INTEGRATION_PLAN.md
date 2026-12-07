@@ -10,7 +10,7 @@ Status: **Real adapters implemented, not verified live.** No real integration is
 | Item | Why | Status |
 |---|---|---|
 | Nothing external | Mock mode runs with zero credentials | — |
-| Groq API key (in local `.env`, never in chat) | Only for scenario 16 (real AI drafts) | You have one; optional until Phase 9 |
+| OpenRouter API key (in local `.env`, never in chat) | Only for scenario 16 (real AI drafts) | You have one; optional until Phase 9 |
 | A GitHub repository for this project | This cloud container is ephemeral; work must be pushed to persist | **Needed before Phase 1** |
 
 ### Required later (real integrations)
@@ -51,7 +51,7 @@ Status: **Real adapters implemented, not verified live.** No real integration is
 4. **Google Places API** — Text Search + Place Details (New); field masks to control cost; label LIVE; handle missing listings.
 5. **PageSpeed API** — `runPagespeed` mobile + desktop separately; timeouts (it is slow); cache results.
 6. **Live website crawling** — SSRF guard, robots.txt, depth 2, page cap, timeouts, Playwright only when content is JS-rendered.
-7. **Groq API** — official SDK; configurable model; verify structured-output / JSON-mode support for the chosen model; rate-limit handling; cost logging.
+7. **OpenRouter API** — the only AI provider; configurable model; reasoning effort via `AI_REASONING_EFFORT`; verify structured-output / JSON-mode support for the chosen model; rate-limit handling; cost logging.
 
 ## 4. Things never done automatically
 Switching to real because credentials appear; enabling real writes; enabling real emergency writes; leaving shadow mode for auto-negatives.
@@ -65,9 +65,9 @@ Do these in order. Each step is reversible by setting its `*_MODE` back to `mock
 3. In `.env`: `AUTH_PROVIDER=google`, `GOOGLE_CLIENT_ID=…`, `ALLOWED_LOGIN_DOMAINS=yourdomain.com`, `BOOTSTRAP_ADMIN_EMAIL=you@yourdomain.com`.
 4. Restart. Sign in with the bootstrap email (it becomes Super Admin once), then invite the team under **Users & Roles**.
 
-**B. Groq (AI)** — needed first, so you can test real AI drafts on mock data
-1. Put the key in `.env` (never in chat or code): `GROQ_API_KEY=…`, `GROQ_ENABLED=true`, `AI_PROVIDER=groq`, `GROQ_MODEL=<a current Groq model that supports JSON mode>` (optionally `GROQ_CHALLENGER_MODEL`).
-2. Run `pytest tests/integration/test_tracking_audits_ai.py -k live_groq` and the regression cases (**Learning → Re-run all cases**). Every draft must pass schema validation.
+**B. OpenRouter (AI)** — needed first, so you can test real AI drafts on mock data
+1. Put the key in `.env` (never in chat or code): `OPENROUTER_API_KEY=…` and the Main AI model (an OpenRouter model that supports structured output); optionally `AI_REASONING_EFFORT` (default `low`).
+2. Run `pytest tests/integration/test_tracking_audits_ai.py -k live_ai` and the regression cases (**Learning → Re-run all cases**). Every draft must pass schema validation.
 
 **C. Google Ads API — read-only first**
 1. Create or use a Google Ads **manager account (MCC)** and link the client accounts under it.

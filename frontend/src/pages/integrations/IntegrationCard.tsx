@@ -6,7 +6,7 @@ import { useAction } from "../../lib/hooks";
 import { checkAuthorizationUrl } from "../../lib/oauth";
 import { Badge, Button, ConfirmDialog, cx, dt, ErrorBox, Field, Input, Notice, Select, since } from "../../components/ui";
 import { ProviderFacts } from "./ProviderFacts";
-import { DependencyList, DOT_TONE, FailureNotice, LABEL_TONE, NOT_CHAT, SOURCE_LABEL, SOURCE_TONE, StatusPills, SubtestRows, StepList, TestFacts, useOptions } from "./shared";
+import { DependencyList, DOT_TONE, FailureNotice, LABEL_TONE, SOURCE_LABEL, SOURCE_TONE, StatusPills, SubtestRows, StepList, TestFacts } from "./shared";
 
 function ManagerPicker({ canManage }: { canManage: boolean }) {
   const status = useQuery({ queryKey: ["gads-status"], queryFn: () => api.get("/google-ads/status") });
@@ -89,14 +89,8 @@ export function IntegrationCard({ item, canManage, resultOf, open, onToggle, qui
   const dirty = Object.keys(settings).length > 0 || Object.values(secrets).some(Boolean);
   const hasFields = !item.readonly && Object.keys(item.settings).length + Object.keys(item.secrets).length > 0;
   const testable = item.display.testable;
-  const chatModels = ((item.discovered?.models as string[]) ?? []).filter((m) => !NOT_CHAT.test(m));
   const d = item.display;
-  const pickable = item.provider === "claude" && !item.missing.length;  // GA4 properties are discovered per Google Ads account below
-  const [discover, setDiscover] = useState(false);
-  const opts = useOptions(item.provider, discover && pickable);
   const choices: Record<string, { value: string; label: string }[]> = {
-    property_id: (opts.data?.properties ?? []).map((p: any) => ({ value: p.property, label: `${p.name || p.property} (${p.property}) — ${p.account}` })),
-    model: item.provider === "claude" ? (opts.data?.models ?? item.info?.models ?? []).map((m: string) => ({ value: m, label: m })) : [],
     security: item.provider === "smtp" ? [{ value: "starttls", label: "STARTTLS (port 587)" }, { value: "ssl", label: "SSL/TLS (port 465)" }, { value: "none", label: "None (not recommended)" }] : [],
   };
   const unsaved = Object.entries(settings).some(([k, v]) => v !== (item.settings[k]?.value ?? "")) || Object.values(secrets).some(Boolean);
@@ -132,7 +126,6 @@ export function IntegrationCard({ item, canManage, resultOf, open, onToggle, qui
       {<DependencyList item={item} />}
       {item.provider === "ga4" && <div className="mt-3"><Notice tone="run">Needs the <b>Google Analytics Admin API</b> and the <b>Analytics Data API</b> enabled in your Cloud project, the analytics.readonly scope (use “Connect with Google” here) and Viewer access to the property. GA4 data is never mixed into Ads conversion counts.</Notice></div>}
       {item.provider === "places" && <div className="mt-3"><Notice tone="run">Enable <b>Places API (New)</b> and billing in the key's Google Cloud project, and restrict the key to that API.</Notice></div>}
-      {item.provider === "claude" && item.info?.usage && <p className="mt-3 text-xs text-muted">Last {item.info.usage.window_days} days: {item.info.usage.runs} runs, {item.info.usage.tokens_in.toLocaleString()} tokens in / {item.info.usage.tokens_out.toLocaleString()} out. {item.info.usage.cost_note} {item.info.independent}</p>}
       {item.provider === "crawler" && <ul className="mt-3 list-disc pl-5 text-xs text-muted">{(item.info?.guarantees ?? []).map((g: string) => <li key={g}>{g}</li>)}</ul>}
       {<ProviderFacts item={item} />}
       {<SubtestRows item={item} busy={test.isPending} canManage={canManage} run={(t) => test.mutate(t)} />}
@@ -154,7 +147,7 @@ export function IntegrationCard({ item, canManage, resultOf, open, onToggle, qui
                   <Select aria-label={f.label} value={val} disabled={!canManage} onChange={(e) => setSettings({ ...settings, [k]: e.target.value })}
                     options={[{ value: "", label: "Choose…" }, ...(options.some((o) => o.value === val) || !val ? options : [{ value: val, label: `${val} (current)` }, ...options])]} />
                 ) : (
-                  <Input list={item.provider === "groq" && (k === "model" || k === "challenger_model") ? "groq-models" : undefined} value={val} disabled={!canManage} autoComplete="off" onChange={(e) => setSettings({ ...settings, [k]: e.target.value })} />
+                  <Input value={val} disabled={!canManage} autoComplete="off" onChange={(e) => setSettings({ ...settings, [k]: e.target.value })} />
                 )}
               </Field>); })}
             {Object.entries(item.secrets).map(([k, f]: any) => (
@@ -163,8 +156,6 @@ export function IntegrationCard({ item, canManage, resultOf, open, onToggle, qui
               </Field>
             ))}
           </div>
-          {item.provider === "groq" && <datalist id="groq-models">{chatModels.map((m) => <option key={m} value={m} />)}</datalist>}
-          {item.provider === "groq" && chatModels.length > 0 && <p className="text-xs text-muted">Chat models your key can use: {chatModels.join(", ")}</p>}
           {item.docs && <a className="text-xs text-fg underline" href={item.docs} target="_blank" rel="noreferrer">Official documentation</a>}
         </div>
       )}
@@ -173,7 +164,6 @@ export function IntegrationCard({ item, canManage, resultOf, open, onToggle, qui
           {hasFields && <Button disabled={!dirty || save.isPending} onClick={() => save.mutate({}, { onSuccess: () => { setSecrets({}); setSettings({}); } })}>{save.isPending ? "Saving…" : "Save"}</Button>}
           {hasFields && unsaved && <><Badge tone="amber">Unsaved changes — not saved on the server yet</Badge><Button variant="ghost" onClick={() => { setSecrets({}); setSettings({}); }}>Discard</Button></>}
           {hasFields && !unsaved && save.isSuccess && <span className="text-xs text-signed">Saved. Run Test Connection to verify.</span>}
-          {pickable && <Button disabled={opts.isFetching} onClick={() => setDiscover(true)}>{opts.isFetching ? "Discovering…" : item.provider === "claude" ? "Load models" : item.provider === "ga4" ? "Discover properties" : "Discover accounts & locations"}</Button>}
           {testable && <Button variant="primary" disabled={test.isPending} onClick={() => test.mutate("all")}>{test.isPending ? "Testing…" : "Test Connection"}</Button>}
           {item.oauth && <Button disabled={oauth.isPending} title="Opens Google's consent screen" onClick={() => { setOauthProblem(""); oauth.mutate({}, { onSuccess: (r: any) => { const c = checkAuthorizationUrl(r?.authorization_url); if (c.ok) window.location.assign(c.url); else setOauthProblem(c.reason); } }); }}>Connect with Google</Button>}
           {!item.readonly && d.label === "Connected" && !item.enabled && <Button onClick={() => setConfirm("enable")}>Enable in app</Button>}
@@ -181,13 +171,12 @@ export function IntegrationCard({ item, canManage, resultOf, open, onToggle, qui
           {!item.readonly && (item.status !== "NOT_CONNECTED" || Object.values(item.secrets).some((s: any) => s.saved && s.source === "saved")) && <Button variant="ghost" onClick={() => setConfirm("disconnect")}>Disconnect</Button>}
         </div>
       )}
-      <div className="mt-2"><ErrorBox error={err || opts.error} /></div>
+      <div className="mt-2"><ErrorBox error={err} /></div>
       {oauthProblem && <div className="mt-2"><Notice tone="brake"><b>Google sign-in was not started.</b> {oauthProblem} Nothing was sent to Google.</Notice></div>}
-      {opts.data && !opts.data.ok && opts.data.error && <div className="mt-2"><Notice tone="hold"><b>{opts.data.error.step}:</b> {opts.data.error.detail} {opts.data.error.hint}</Notice></div>}
       {item.provider === "smtp" && canManage && <SmtpTestEmail />}
       {<StepList steps={steps} />}
       {item.last_test_at && <p className="mt-2 text-xs text-muted">Last test {dt(item.last_test_at)} — every step is a real request; nothing is marked Connected unless all required steps pass.</p>}
-      <ConfirmDialog open={confirm === "enable"} title={`Enable ${item.label}?`} confirmLabel="Enable" body={item.provider === "groq" ? "The application will use Groq for AI drafting and critique. Google Ads is not touched." : "Enabling lets the app use this integration. It does not by itself allow any Google Ads write."}
+      <ConfirmDialog open={confirm === "enable"} title={`Enable ${item.label}?`} confirmLabel="Enable" body={"Enabling lets the app use this integration. It does not by itself allow any Google Ads write."}
         onCancel={() => setConfirm("")} onConfirm={() => enable.mutate(true, { onSettled: () => setConfirm("") })} />
       <ConfirmDialog open={confirm === "disable"} title={`Disable ${item.label}?`} confirmLabel="Disable" body={item.provider === "google_ads" ? "Google Ads features report “not configured” until you enable it again, and the operating mode returns to read-only." : "Features that need this integration report “not configured” until you enable it again. Nothing is simulated in its place."}
         onCancel={() => setConfirm("")} onConfirm={() => enable.mutate(false, { onSettled: () => setConfirm("") })} />

@@ -15,7 +15,7 @@ APP = Path(__file__).resolve().parents[2] / "app"
 EXAMPLE = REPO_ROOT / ".env.example"
 NOT_SETTINGS = {"COMPOSE_DATABASE_URL", "MAIL_DEV_HOST"}  # read by docker-compose.yml / the auth service, not by the backend
 DYNAMIC = {"CORS_ORIGINS", "ALLOWED_LOGIN_DOMAINS"}  # read through Settings properties (cors_origins / allowed_login_domains)
-FAKE = {"GROQ_API_KEY": "gsk_FAKE_SECRET_VALUE_1234567890", "GOOGLE_ADS_CLIENT_SECRET": "GOCSPX-fake-secret-value-abcdef",
+FAKE = {"TAVILY_API_KEY": "tvly-FAKE_SECRET_VALUE_1234567890", "GOOGLE_ADS_CLIENT_SECRET": "GOCSPX-fake-secret-value-abcdef",
         "GOOGLE_ADS_REFRESH_TOKEN": "1//0fake-refresh-token-value-zzzzzz", "PAGESPEED_API_KEY": "AIzaFAKEfakeFAKEfakeFAKEfakeFAKE12345"}
 
 
@@ -64,12 +64,12 @@ def test_every_setting_is_actually_used():
 
 
 def test_settings_cleanup_and_normalisation(monkeypatch):
-    for k in ("GOOGLE_ADS_LOGIN_CUSTOMER_ID", "BOOTSTRAP_ADMIN_EMAIL", "GROQ_MODEL"):
+    for k in ("GOOGLE_ADS_LOGIN_CUSTOMER_ID", "BOOTSTRAP_ADMIN_EMAIL", "LOG_LEVEL"):
         monkeypatch.delenv(k, raising=False)
     s = Settings(_env_file=None, GOOGLE_ADS_LOGIN_CUSTOMER_ID=" 123-456-7890 ",
-                 BOOTSTRAP_ADMIN_EMAIL=" Admin@Example.COM ", GROQ_MODEL='"llama-3.3-70b-versatile"')
+                 BOOTSTRAP_ADMIN_EMAIL=" Admin@Example.COM ", LOG_LEVEL='"DEBUG"')
     assert s.GOOGLE_ADS_LOGIN_CUSTOMER_ID == "1234567890"
-    assert s.BOOTSTRAP_ADMIN_EMAIL == "admin@example.com" and s.GROQ_MODEL == "llama-3.3-70b-versatile"
+    assert s.BOOTSTRAP_ADMIN_EMAIL == "admin@example.com" and s.LOG_LEVEL == "DEBUG"
     assert Settings(_env_file=None, GOOGLE_ADS_LOGIN_CUSTOMER_ID="12-ab").GOOGLE_ADS_LOGIN_CUSTOMER_ID == "12-ab"  # invalid stays visible to check-env
     assert "GOOGLE_ADS_CUSTOMER_ID" not in Settings.model_fields
 
@@ -117,17 +117,11 @@ def test_rules_google_ads_ids():
     assert lv(run({"GOOGLE_ADS_MODE": "real"}), "GOOGLE_ADS_MODE", "warn")  # removed mode switch: flagged, never obeyed
 
 
-def test_rules_groq():
-    assert lv(run({"AI_PROVIDER": "groq", "GROQ_ENABLED": "true"}), "AI_PROVIDER", "warn")  # retired switches are flagged
-    r = run({"GROQ_API_KEY": "gsk_x"})
-    assert lv(r, "GROQ_MODEL", "error")  # key alone does nothing: a model is required
-    r = run({"GROQ_MODEL": "llama-3.3-70b-versatile"})
-    assert lv(r, "GROQ_API_KEY", "error") and not lv(r, "GROQ_MODEL", "error")
-    good = run({"GROQ_API_KEY": "gsk_abc", "GROQ_MODEL": "llama-3.3-70b-versatile", "GROQ_CHALLENGER_MODEL": "openai/gpt-oss-120b"})
-    assert good["counts"]["error"] == 0 and not lv(good, "GROQ_CHALLENGER_MODEL", "warn") and not lv(good, "GROQ_CHALLENGER_MODEL", "info")
-    assert lv(run({"GROQ_MODEL": "whisper-large-v3"}), "GROQ_MODEL", "error")  # speech model cannot write plans
-    assert lv(run({"GROQ_MODEL": "llama-9000"}), "GROQ_MODEL", "warn")
-    assert lv(run({"GROQ_MODEL": "llama-3.3-70b-versatile", "GROQ_CHALLENGER_MODEL": "llama-3.3-70b-versatile"}), "GROQ_CHALLENGER_MODEL", "info")
+def test_ai_variables_of_the_removed_providers_are_flagged_as_retired():
+    for var in ("AI_PROVIDER", "GROQ_ENABLED", "GROQ_API_KEY", "GROQ_MODEL", "GROQ_CHALLENGER_MODEL", "ANTHROPIC_API_KEY"):
+        assert var in RETIRED, var
+        assert lv(run({var: "x"}), var, "warn"), var  # flagged for removal, never obeyed
+    assert run({})["counts"]["error"] == 0
 
 
 def test_rules_safety_and_production():
@@ -140,7 +134,7 @@ def test_rules_safety_and_production():
     assert hardened["counts"]["error"] == 0
     assert lv(run({"TOKEN_ENCRYPTION_KEY": "not-a-key"}), "TOKEN_ENCRYPTION_KEY", "error")
     assert lv(run({"CORS_ORIGINS": "https://app.example.com/"}), "CORS_ORIGINS", "error")
-    assert lv(run({"GROQ_API_KEY": "<your key>"}), "GROQ_API_KEY", "error")  # placeholder
+    assert lv(run({"TAVILY_API_KEY": "<your key>"}), "TAVILY_API_KEY", "error")  # placeholder
     assert lv(run({"AUTO_NEGATIVES_MODE": "yolo"}), "AUTO_NEGATIVES_MODE", "error")
     assert lv(run({"APP_ENVV": "x"}), "APP_ENVV", "warn")
     assert "Did you mean APP_ENV" in lv(run({"APP_ENVV": "x"}), "APP_ENVV", "warn")[0]["message"]
@@ -149,15 +143,15 @@ def test_rules_safety_and_production():
 
 def test_duplicates_and_file_parsing(tmp_path):
     f = tmp_path / ".env"
-    f.write_text("APP_ENV=development\nGROQ_MODEL=a\n# comment\nGROQ_MODEL = 'b'\nexport LOG_LEVEL=DEBUG # note\n")
+    f.write_text("APP_ENV=development\nTAVILY_API_KEY=a\n# comment\nTAVILY_API_KEY = 'b'\nexport LOG_LEVEL=DEBUG # note\n")
     values, files, dups = env_audit.load(str(f), environ={})
-    assert values["GROQ_MODEL"] == "b" and values["LOG_LEVEL"] == "DEBUG" and dups == ["GROQ_MODEL"]
-    assert lv(audit(values, files=files, duplicates=dups), "GROQ_MODEL", "error")
+    assert values["TAVILY_API_KEY"] == "b" and values["LOG_LEVEL"] == "DEBUG" and dups == ["TAVILY_API_KEY"]
+    assert lv(audit(values, files=files, duplicates=dups), "TAVILY_API_KEY", "error")
 
 
 def test_secret_values_never_appear_in_any_output(tmp_path, capsys):
     f = tmp_path / ".env"
-    f.write_text("\n".join(f"{k}={v}" for k, v in FAKE.items()) + "\nGROQ_MODEL=llama-3.3-70b-versatile\n")
+    f.write_text("\n".join(f"{k}={v}" for k, v in FAKE.items()) + "\nLOG_LEVEL=DEBUG\n")
     for kw in ({}, {"as_json": True}, {"brief": True}):
         env_audit.run(str(f), file_only=True, **kw)
         out = capsys.readouterr().out
@@ -165,7 +159,7 @@ def test_secret_values_never_appear_in_any_output(tmp_path, capsys):
             assert secret not in out and secret[:12] not in out
     rep = audit(env_audit.load(str(f), environ={})[0])
     assert all(isinstance(r["configured"], str) and r["configured"] in ("set", "blank", "default") for r in rep["rows"])
-    assert "gsk_FAKE" not in json.dumps(rep)
+    assert "tvly-FAKE" not in json.dumps(rep)
 
 
 def test_exit_codes_and_json(tmp_path, capsys):
@@ -200,22 +194,22 @@ def test_developer_token_is_retired_not_required():
 
 def test_populate_env_copies_names_only_and_never_overwrites(tmp_path, capsys):
     f = tmp_path / ".env"
-    f.write_text("APP_ENV=development\nEMERGENCY_BRAKE_WRITE_MODE=simulate\nGOOGLE_ADS_WRITES_ENABLED=false\nGROQ_MODEL=keep-me\nGROQ_API_KEY=\nGROQ_API_KEY=\n")
-    env = {"GROQ_API_KEY": "gsk_FAKE_SECRET_VALUE_1234567890", "GROQ_MODEL": "other", "GOOGLE_ADS_CLIENT_SECRET": "has space #and$dollar",
+    f.write_text("APP_ENV=development\nEMERGENCY_BRAKE_WRITE_MODE=simulate\nGOOGLE_ADS_WRITES_ENABLED=false\nLOG_LEVEL=keep-me\nTAVILY_API_KEY=\nTAVILY_API_KEY=\n")
+    env = {"TAVILY_API_KEY": "tvly-FAKE_SECRET_VALUE_1234567890", "LOG_LEVEL": "other", "GOOGLE_ADS_CLIENT_SECRET": "has space #and$dollar",
            "GOOGLE_ADS_WRITES_ENABLED": "true", "EMERGENCY_BRAKE_WRITE_MODE": "real", "PAGESPEED_API_KEY": "", "GOOGLE_ADS_DEVELOPER_TOKEN": "retired", "SOMETHING_ELSE": "x"}
     res = env_audit.populate(f, env)
     out = env_audit.render_populate(res, str(f))
-    assert "gsk_FAKE" not in out and "has space" not in out
-    assert "GROQ_API_KEY" in res["copied"] and "GOOGLE_ADS_CLIENT_SECRET" in res["added"]
-    assert "GROQ_MODEL" in res["kept"] and "GROQ_MODEL" in res["differs"]            # existing value wins
-    assert "GROQ_API_KEY" in res["deduplicated"]
+    assert "tvly-FAKE" not in out and "has space" not in out
+    assert "TAVILY_API_KEY" in res["copied"] and "GOOGLE_ADS_CLIENT_SECRET" in res["added"]
+    assert "LOG_LEVEL" in res["kept"] and "LOG_LEVEL" in res["differs"]            # existing value wins
+    assert "TAVILY_API_KEY" in res["deduplicated"]
     assert "GOOGLE_ADS_DEVELOPER_TOKEN" not in res["copied"] + res["added"]          # retired
     from dotenv import dotenv_values
     got = dotenv_values(f)
-    assert got["GROQ_API_KEY"] == env["GROQ_API_KEY"] and got["GROQ_MODEL"] == "keep-me"
+    assert got["TAVILY_API_KEY"] == env["TAVILY_API_KEY"] and got["LOG_LEVEL"] == "keep-me"
     assert got["GOOGLE_ADS_CLIENT_SECRET"] == "has space #and$dollar"                # quoting round-trips
     assert got["GOOGLE_ADS_WRITES_ENABLED"] == "false" and got["EMERGENCY_BRAKE_WRITE_MODE"] == "simulate"  # safety switches are never loosened
-    assert f.read_text().count("GROQ_API_KEY=") == 1 and "SOMETHING_ELSE" not in f.read_text()
+    assert f.read_text().count("TAVILY_API_KEY=") == 1 and "SOMETHING_ELSE" not in f.read_text()
     assert oct(f.stat().st_mode & 0o777) == "0o600"
     again = env_audit.populate(f, env)
     assert not again["copied"] and not again["deduplicated"]                          # idempotent

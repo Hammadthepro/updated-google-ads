@@ -183,9 +183,10 @@ def organisation(pages: list[dict], website: str) -> dict | None:
         if any(t.lower() in ("website", "webpage", "aboutpage", "contactpage") for t in _types(o)):
             for rel in ("publisher", "about", "author", "copyrightHolder"):
                 tgt = _ref(o.get(rel), index)
-                if tgt is not None and id(tgt) in cands:
+                why = f"{_types(o)[0]}.{rel} points to it"
+                if tgt is not None and id(tgt) in cands and why not in cands[id(tgt)]["why"]:  # the same tie repeated on every page counts once
                     cands[id(tgt)]["score"] += 1.5 if rel == "publisher" else 1
-                    cands[id(tgt)]["why"].append(f"{_types(o)[0]}.{rel} points to it")
+                    cands[id(tgt)]["why"].append(why)
     if not cands:
         return None
     best = max(cands.values(), key=lambda c: c["score"])
@@ -561,6 +562,12 @@ def services(pages: list[dict], roles: dict, home: str) -> tuple[list[dict], lis
                     confirmed = bool(target) and service_key(item["label"]) and service_key(item["label"]) in service_key(heading)
                     if confirmed or not target:
                         add(item["label"], None, href, "navigation_link" + ("_confirmed_by_page" if confirmed else ""), 0.65 if confirmed else 0.4)
+    if not seen_nav and pages:  # no "Services" menu: the top-level menu items may themselves be the service lines
+        from app.services.nav_categories import category_menu_services
+        for name, line, href in category_menu_services(pages[0].get("nav_tree") or [], home):
+            if not _bad_service(name):
+                seen_nav = True
+                add(name, line, href, "navigation_category_menu", 0.55 + (0.15 if by_url.get((href or "").rstrip("/")) else 0))
     for p in pages:
         if roles.get(p["url"]) == "service" and p["url"].rstrip("/") != home.rstrip("/"):
             h1 = next((h for h in (p.get("main_headings") or p.get("h1") or []) if h), "")
@@ -590,6 +597,7 @@ CLAIM_KINDS = [
     ("benefit", r"\b(fast|free|no (contract|fee|obligation)|transparent|dedicated|24/7|same[- ]day|on[- ]time|affordable|flexible|data[- ]driven|"
                 r"custom|tailored|in[- ]house|us[- ]based|local|certified team|guarantee)\b"),
 ]
+SENTENCE_SPLIT = re.compile(r"(?<!\bDr\.)(?<!\bMr\.)(?<!\bMs\.)(?<!\bMrs\.)(?<!\bSt\.)(?<!\bNo\.)(?<=[.!?])\s+")  # "Dr. Walkington" is one sentence
 KIND_ORDER = {"differentiator": 0, "benefit": 1, "award_certification": 2, "years_in_business": 3, "rating": 4, "testimonial": 5,
               "case_study_metric": 6, "promotional": 7}
 
@@ -603,9 +611,12 @@ def selling_points(pages: list[dict], roles: dict) -> tuple[list[dict], list[dic
         role = roles.get(p["url"], "")
         if role in ("legal", "blog", "careers"):
             continue
-        for sent in (x for block in (p.get("main_blocks") or [p.get("main_text") or ""]) for x in re.split(r"(?<=[.!?])\s+", block)):
+        headings = {normalize_term(h) for h in (p.get("main_headings") or []) + (p.get("h1") or [])}
+        for sent in (x for block in (p.get("main_blocks") or [p.get("main_text") or ""]) for x in SENTENCE_SPLIT.split(block)):
             s = " ".join(sent.split()).strip()
             if not (20 <= len(s) <= 180) or CTA_RE.match(s) or s.isupper() or s.count(" ") < 3:
+                continue
+            if s.endswith("?") or normalize_term(s) in headings:  # FAQ questions and page headings are not claims (found live on a dental site)
                 continue
             low = s.lower()
             kind = next((k for k, rx in CLAIM_KINDS if re.search(rx, low)), None)
@@ -664,11 +675,13 @@ EXPLICIT_AREA_RE = re.compile(r"\b(serving|we serve|proudly serving|service area
                               r"offices? in|headquartered in)\b\s*:?\s*([^.]{3,220})", re.I)
 CITY_ST_RE = re.compile(r"\b([A-Z][a-zA-Z.'-]+(?: [A-Z][a-zA-Z.'-]+){0,2}),\s*(" + "|".join(STATES) + r")\b(?:\s+(\d{5}))?")
 ZIP_RE = re.compile(r"\b(\d{5})(?:-\d{4})?\b")
+LEAD_IN_RE = re.compile(r"^(?:(?:proudly|now|also|happily)\s+)?(?:serving|servicing|located in|based in|throughout|across|near|in)\s+", re.I)
 
 
 def canonical_place(raw: str, default_state: str = "") -> dict | None:
     """{label, type, city, state, zip, key} for a place mention; aliases resolve to one key (NYC = New York City = New York, NY)."""
     s = " ".join((raw or "").replace(" ", " ").split()).strip(" ,.;:-")
+    s = LEAD_IN_RE.sub("", s)  # "Proudly Serving Scottsdale, AZ" is Scottsdale, AZ
     if not s:
         return None
     low = s.lower()
@@ -703,12 +716,35 @@ def canonical_place(raw: str, default_state: str = "") -> dict | None:
     return None
 
 
+AREA_INDEX_RE = re.compile(r"/(service-areas?|areas-we-serve|locations?)/?$", re.I)
+
+
+def area_index_links(page: dict) -> list[tuple[str, str]]:
+    """(place, state or "") for each area page a service-area index links to: /service-area/glendale-az -> ("Glendale", "AZ")."""
+    path = (urlparse(page.get("url") or "").path or "").rstrip("/")
+    if not AREA_INDEX_RE.search(path + "/"):
+        return []
+    out = []
+    for link in page.get("internal_links") or []:
+        m = re.fullmatch(re.escape(path) + r"/([a-z][a-z-]{1,40})/?", urlparse(link).path or "", re.I)
+        if not m:
+            continue
+        words = m.group(1).lower().split("-")
+        st = words[-1].upper() if len(words) > 1 and words[-1].upper() in STATES else ""
+        name = " ".join(w.capitalize() for w in (words[:-1] if st else words))
+        if name and name.lower() not in CHROME_LABELS:
+            out.append((f"{name}, {st}" if st else name, st))
+    return out
+
+
 def geography(pages: list[dict], roles: dict, org: dict | None, addr: dict) -> list[dict]:
     """Typed, de-duplicated places, each with its ROLE: business_location, service_area (explicit statement or areaServed), nationwide
     claim, case_study (a place in a case study) or seo_mention (anything else). Only service areas and the business location are proposed
     for targeting, and the team approves the final campaign geography."""
     out: dict[str, dict] = {}
     home_state = (addr.get("region") or "") if addr.get("value") else ""
+    brand = htmllib.unescape(str((org or {}).get("node", {}).get("name") or "")).strip()
+    brand_re = re.compile(re.escape(brand).replace(r"\&", r"\s*(?:&|and)\s*").replace(r"\ ", r"\s+"), re.I) if len(brand) > 2 else None
 
     def add(raw, role, url, method, default_state=""):
         place = canonical_place(raw, default_state or home_state)
@@ -745,7 +781,7 @@ def geography(pages: list[dict], roles: dict, org: dict | None, addr: dict) -> l
         for m in EXPLICIT_AREA_RE.finditer(txt):
             if role in ("case_study", "blog", "legal", "careers"):
                 break
-            seg = m.group(2)
+            seg = brand_re.sub(" ", m.group(2)) if brand_re else m.group(2)  # "Parker & Sons serves ..." names no place "Parker"
             hits = list(CITY_ST_RE.finditer(seg))
             for h in hits:
                 add(f"{h.group(1)}, {h.group(2)}", "service_area", p["url"], "explicit_service_area_statement")
@@ -758,6 +794,8 @@ def geography(pages: list[dict], roles: dict, org: dict | None, addr: dict) -> l
                         add(part, "service_area", p["url"], "explicit_service_area_statement")
                     elif re.fullmatch(r"[A-Z][a-zA-Z.'-]+(?: [A-Z][a-zA-Z.'-]+){0,2}", part) and home_state and part.lower() not in CHROME_LABELS:
                         add(part, "service_area", p["url"], "explicit_service_area_statement", home_state)
+        for place, st in area_index_links(p):  # a service-area index links one page per area: /service-area/scottsdale
+            add(place, "service_area", p["url"], "service_area_page_link", st or home_state)
         mention_role = "case_study" if role == "case_study" else ("service_area" if role == "location" else "seo_mention")
         for h in CITY_ST_RE.finditer(txt):
             add(f"{h.group(1)}, {h.group(2)}", mention_role, p["url"], "place_mention")

@@ -72,7 +72,7 @@ export function Ga4Coverage({ canManage, connected }: { canManage: boolean; conn
       <ErrorBox error={q.error || discover.error || choose.error} />
       {d && d.discovery_message && <Notice tone="hold">{d.discovery_message}</Notice>}
       {d && (
-        <p className="text-sm text-fg">{d.discovered_at ? `${d.properties} propert(ies) found ${dt(d.discovered_at)}` : connected ? "Not discovered yet." : "GA4 not connected."}
+        <p className="text-sm text-fg">{d.discovered_at ? `${d.properties} ${d.properties === 1 ? "property" : "properties"} found ${dt(d.discovered_at)}` : connected ? "Not discovered yet." : "GA4 not connected."}
           {" "}{Object.entries(d.counts ?? {}).map(([k, v]) => `${v} ${(GA4_STATE[k]?.[0] ?? k).toLowerCase()}`).join(" · ")}</p>)}
       {need.length > 0 && <p className="text-xs text-hold-text">{need.length} account(s) need a one-time choice or more GA4 permissions.</p>}
       {rows.length > 0 && <Button size="sm" variant="ghost" onClick={() => setShow(!show)} aria-expanded={show}>{show ? "Hide accounts" : `Show ${rows.length} account(s)`}</Button>}
@@ -117,7 +117,7 @@ export function IntegrationsOverview({ items, canManage, reveal }: { items: any[
       action: canManage && <Button size="sm" disabled={testKp.isPending || k?.advertiser?.status !== "resolved"} onClick={() => testKp.mutate({})}>{testKp.isPending ? "Testing…" : "Test access"}</Button> },
     { name: "Google Analytics 4", status: g?.connected ? (g.discovery_status && g.discovery_status !== "ok" ? (GA4_STATE[g.discovery_status]?.[0] ?? "Blocked") : "Connected") : "Not connected",
       tone: g?.connected ? (g.discovery_status && g.discovery_status !== "ok" ? "red" : "green") : "slate",
-      detail: g?.connected && g.discovery_status && g.discovery_status !== "ok" ? `${g.discovery_message} (GA4 only: Google Ads work is not blocked.)` : g?.connected ? (g.discovered_at ? `${g.properties} propert(ies) · ${Object.entries(g.counts ?? {}).map(([s, n]) => `${n} ${(GA4_STATE[s]?.[0] ?? s).toLowerCase()}`).join(" · ")}` : "Connected; properties not discovered yet") : "Optional. Authorise once to match properties to Google Ads accounts.",
+      detail: g?.connected && g.discovery_status && g.discovery_status !== "ok" ? `${g.discovery_message} (GA4 only: Google Ads work is not blocked.)` : g?.connected ? (g.discovered_at ? `${g.properties} ${g.properties === 1 ? "property" : "properties"} · ${Object.entries(g.counts ?? {}).map(([s, n]) => `${n} ${(GA4_STATE[s]?.[0] ?? s).toLowerCase()}`).join(" · ")}` : "Connected. Not yet matched to Google Ads accounts: run Discover properties.") : "Optional. Authorise once to match properties to Google Ads accounts.",
       action: canManage && (g?.connected
         ? <Button size="sm" disabled={discover.isPending} onClick={() => discover.mutate({})}>{discover.isPending ? "Discovering…" : "Discover properties"}</Button>
         : <Button size="sm" disabled={connectGa4.isPending} onClick={() => { setProblem(""); connectGa4.mutate({}, { onSuccess: (r: any) => { const c = checkAuthorizationUrl(r?.authorization_url); if (c.ok) window.location.assign(c.url); else setProblem(c.reason); } }); }}>Connect once</Button>) },

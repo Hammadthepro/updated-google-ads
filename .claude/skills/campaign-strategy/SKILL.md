@@ -1,6 +1,6 @@
 ---
 name: campaign-strategy
-description: Use when designing or changing how this app plans Google Search lead-generation campaigns — campaign structure, keyword research and classification, match types, negative keywords, ad groups, responsive search ads, landing pages, bidding and budget allocation — including the drafting/challenger prompts and the dual-LLM consolidation.
+description: Use when designing or changing how this app plans Google Search lead-generation campaigns — campaign structure, keyword research and classification, match types, negative keywords, ad groups, responsive search ads, landing pages, bidding and budget allocation — including the drafting prompts and the single-draft consolidation and repairs.
 ---
 
 # Google Search campaign strategy (this project)
@@ -12,8 +12,9 @@ Scope: **Google Ads Search only**, goal = **Leads (conversions)**. No Display, P
 |---|---|
 | Keyword research, labelling (SERVICE / GENERIC / IRRELEVANT), clusters, overlap | `backend/app/services/audits.py` (`keyword_research`, `overlap_check`) |
 | Feasibility & budget recommendation | `backend/app/services/feasibility.py` |
-| Draft, challenger, human-plan comparison, payload builder | `backend/app/services/planner.py` |
-| Dual-LLM competition & consolidation | `backend/app/services/competition.py` |
+| Draft (Main AI), human-plan comparison, payload builder | `backend/app/services/planner.py` |
+| Single-draft consolidation (rule-based clean-up of the Main AI draft) | `backend/app/services/consolidation.py` |
+| Deterministic draft repairs (technical fixes, claim scrubbing, policy repair) | `backend/app/services/draft_repairs.py` |
 | Prompts (versioned) and output schemas (strict) | `backend/app/adapters/ai/prompts.py`, `schemas.py` |
 | Playbook rules injected into drafting | `backend/app/services/learning.py` |
 
@@ -28,11 +29,11 @@ Scope: **Google Ads Search only**, goal = **Leads (conversions)**. No Display, P
 8. **Bidding:** Maximize Conversions when conversions are recorded or not yet verifiable. Maximize Clicks with a CPC cap only when the measurement audit confirms no conversions are recorded. Docs: https://support.google.com/google-ads/answer/7381968
 9. **Budget:** daily = monthly / 30.4 (Google's monthly spending limit is 30.4 × average daily budget). Allocation % per ad group comes from the draft; the amounts are computed by code.
 
-## Dual-LLM competition rules
-- Both models get **identical** inputs (same payload, same prompt template id and version).
-- Each model drafts independently, then challenges the *other* draft.
-- Consolidation is **rule-based**: pick per-ad-group keywords and ads by evidence (volume, intent label, verified-claim compliance, length/policy validity, landing-page match, no overlap). Agreement between models is a signal, **never proof**.
-- Record both drafts, both challenges, the comparison and the consolidation rationale (AIRun + CampaignPlan).
+## One AI: the Main AI (OpenRouter)
+- There is exactly one AI, the Main AI, and it only drafts. There is no second drafter and no Challenger review.
+- Pipeline: research -> Main AI draft -> deterministic validation (with policy repairs) -> human approval.
+- Consolidation is **rule-based**: it keeps per-ad-group keywords and ads by evidence (volume, intent label, verified-claim compliance, length/policy validity, landing-page match, no overlap) and drops what fails.
+- Record the draft, the consolidation rationale and the policy repairs (AIRun + CampaignPlan.competition).
 
 ## Checklist before shipping a strategy change
 - [ ] Prompt changed → bump its `version` in `prompts.py`

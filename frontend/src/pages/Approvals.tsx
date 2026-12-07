@@ -6,11 +6,10 @@ import { useAuth } from "../lib/auth";
 import { useAction } from "../lib/hooks";
 import { Badge, Button, Card, ConfirmDialog, cx, dt, ErrorBox, JsonBlock, KV, Notice, PageHeader, Spinner, Stamp, StatusBadge, Table, Textarea } from "../components/ui";
 import { ApprovalCard } from "../components/ApprovalCard";
-import { ChallengerView, DraftView, HumanComparison } from "./Planner";
+import { DraftView, HumanComparison } from "./Planner";
 import { PlanReview } from "../components/PlanReview";
 import { BudgetRecommendation } from "../components/BudgetRecommendation";
 import { BudgetBreakdown } from "../components/BudgetBreakdown";
-import { OptimizationSummary } from "../components/campaignBuild/OptimizationSummary";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 
 const STATUSES = ["", "PENDING_APPROVAL", "APPROVED", "EXECUTED", "REJECTED", "CHANGES_REQUESTED", "VALIDATION_FAILED", "INVALIDATED", "EXPIRED", "EXECUTION_FAILED", "EXECUTION_BLOCKED"];
@@ -105,7 +104,7 @@ export function ApprovalDetail() {
       </Section>
       <Section n={2} title="Final ad groups, keywords, ads and landing pages">
         {ctx.draft ? <DraftView draft={ctx.draft} planId={ctx.plan_id} /> : <span className="text-sm text-muted">This change has no campaign plan.</span>}
-        <p className="mt-2 text-2xs text-muted">This is the final version after the automatic Challenger corrections (plan v{ctx.plan_version ?? 1}); each keyword shows its stored measurements on hover, focus or tap.</p>
+        <p className="mt-2 text-2xs text-muted">This is the final version (plan v{ctx.plan_version ?? 1}); each keyword shows its stored measurements on hover, focus or tap.</p>
       </Section>
       <Section n={3} title="Budget and forecast calculation">
         {a.task_id && ctx.plan_id ? <BudgetBreakdown taskId={a.task_id} defaultOpen accepting={setBudget.isPending}
@@ -121,29 +120,26 @@ export function ApprovalDetail() {
           {ctx.measurement.counts.issue === 0 && <p className="text-muted">No measurement problems found ({ctx.measurement.counts.not_assessable} check(s) could not be read).</p>}
         </div> : <p className="mt-3 text-sm text-muted">Conversion tracking was not audited for this approval.</p>}
       </Section>
-      <Section n={5} title="Applied AI improvements">{a.task_id ? <OptimizationSummary taskId={a.task_id} /> : <AutoImprovements rec={ctx.challenger?.auto_improvement} />}</Section>
-      <Section n={6} title="Remaining blockers">
+      <Section n={5} title="Remaining blockers">
         {(v.errors ?? []).length > 0
           ? <><Notice tone="red"><b>{v.errors.length} technical publishing blocker(s)</b> (deterministic Google Ads checks; the AI cannot override them).</Notice>
             <ul className="mt-2 space-y-1 text-sm" aria-label="Blockers">{v.errors.map((e: any, i: number) => <li key={i}><Badge tone="red">{e.code}</Badge> {e.message}</li>)}</ul></>
           : <p className="text-sm text-muted">No technical publishing blockers.</p>}
-        <p className="mt-2 text-xs text-muted">Only deterministic technical validation blocks approval; advisory AI recommendations never do.</p>
+        <p className="mt-2 text-xs text-muted">Only deterministic technical validation blocks approval.</p>
       </Section>
       {ctx.plan_id && (
-        <Section n={7} title={`Human review and optional manual edits (plan v${ctx.plan_version ?? 1})`}>
+        <Section n={6} title={`Human review and optional manual edits (plan v${ctx.plan_version ?? 1})`}>
           <PlanReview planId={ctx.plan_id} approvalId={a.id} canEdit={can("approvals.submit")}
             editable={["PENDING_APPROVAL", "VALIDATION_FAILED", "CHANGES_REQUESTED"].includes(a.status)} />
         </Section>)}
-      <Section n={8} title="Approval">
+      <Section n={7} title="Approval">
         <p className="text-sm text-fg">{pending ? "Decide with the action bar at the top of this page." : `Status: ${a.status.replace(/_/g, " ").toLowerCase()}.`}</p>
         <p className="mt-2 text-xs text-muted">Countersigning covers only this exact version (hash {a.payload_hash.slice(0, 12)}…); it does not execute anything. Google Ads writes stay under their own controls.</p>
       </Section>
 
       <details className="rounded-lg border border-rule bg-sheet px-4 py-3">
-        <summary className="cursor-pointer text-sm font-semibold text-fg">Technical audit: original draft, Challenger findings, validation log and payload</summary>
+        <summary className="cursor-pointer text-sm font-semibold text-fg">Technical audit: original draft, validation log and payload</summary>
         <div className="mt-3 space-y-4">
-          <div><h3 className="mb-1 text-xs font-semibold uppercase text-muted">Automatic changes and rejected findings (before / after)</h3><AutoImprovements rec={ctx.challenger?.auto_improvement} /></div>
-          <div><h3 className="mb-1 text-xs font-semibold uppercase text-muted">Challenger findings (as reviewed)</h3><ChallengerView ch={ctx.challenger} /></div>
           <div><h3 className="mb-1 text-xs font-semibold uppercase text-muted">Human plan comparison</h3><HumanComparison hc={ctx.human_comparison} /></div>
           <div><h3 className="mb-1 text-xs font-semibold uppercase text-muted">Validation log</h3>
             <div className="mb-2 flex items-center gap-2 text-sm"><StatusBadge value={v.passed ? "PASS" : "FAIL"} /> {v.errors?.length ?? 0} blockers · {v.warnings?.length ?? 0} warnings
@@ -201,34 +197,13 @@ export function ApprovalDetail() {
 }
 
 function Readiness({ a, ctx, v }: { a: any; ctx: any; v: any }) {
-  const rec = ctx.challenger?.auto_improvement;
   const blockers = (v.errors ?? []).length;
   return (
     <div className="space-y-2 text-sm" aria-label="Approval readiness">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={blockers ? "red" : "green"}>{blockers ? `${blockers} technical blocker(s)` : "Ready for your review"}</Badge>
-        {rec && <Badge tone="blue">{rec.applied} Challenger improvement(s) applied</Badge>}
-        {rec && rec.rejected > 0 && <Badge tone="slate">{rec.rejected} finding(s) rejected as not justified</Badge>}
-        {rec && rec.technical > 0 && <Badge tone="slate">{rec.technical} technical correction(s)</Badge>}
-        {rec && (rec.unresolved ?? []).length > 0 && <Badge tone="amber">{rec.unresolved.length} advisory point(s) for you</Badge>}
       </div>
-      <p className="text-fg">Plan v{ctx.plan_version ?? 1}{rec ? `; the Challenger reviewed v${rec.reviewed_version}` : ""}. Budget: {a.payload?.internal?.monthly_budget ? `$${Number(a.payload.internal.monthly_budget).toLocaleString()}/month` : "see section 3"} (only the team changes it).</p>
-    </div>);
-}
-
-function AutoImprovements({ rec }: { rec?: any }) {
-  if (!rec) return <p className="text-sm text-muted">No automatic improvement record for this version (it predates automatic improvements, or no review was performed).</p>;
-  const applied = (rec.rounds ?? []).flatMap((r: any) => (r.applied ?? []).map((x: any) => ({ ...x, round: r.round })));
-  const rejected = (rec.rounds ?? []).flatMap((r: any) => r.rejected ?? []);
-  const tech = (rec.rounds ?? []).flatMap((r: any) => r.technical ?? []);
-  return (
-    <div className="space-y-3 text-sm">
-      {applied.length > 0 ? <ul className="space-y-1" aria-label="Applied improvements">{applied.map((x: any, i: number) => <li key={i}><Badge tone="green">applied</Badge> {(x.changes ?? []).join("; ")}
-        <span className="block text-xs text-muted">Finding: {x.message}</span></li>)}</ul> : <p className="text-muted">No Challenger correction needed applying.</p>}
-      {tech.length > 0 && <ul className="space-y-1" aria-label="Technical corrections">{tech.map((x: string, i: number) => <li key={i}><Badge tone="slate">fixed in code</Badge> {x}</li>)}</ul>}
-      {rejected.length > 0 && <details><summary className="cursor-pointer text-xs text-muted">{rejected.length} finding(s) rejected as not justified, with the reason</summary>
-        <ul className="mt-1 space-y-1 text-xs">{rejected.map((x: any, i: number) => <li key={i}><Badge tone="slate">{String(x.verdict).replace(/_/g, " ")}</Badge> {x.message} — <span className="text-muted">{x.reason}</span></li>)}</ul></details>}
-      <p className="text-2xs text-muted">{rec.policy} {rec.reviews} review(s), at most {rec.max_rounds} rounds.</p>
+      <p className="text-fg">Plan v{ctx.plan_version ?? 1}. Budget: {a.payload?.internal?.monthly_budget ? `$${Number(a.payload.internal.monthly_budget).toLocaleString()}/month` : "see section 3"} (only the team changes it).</p>
     </div>);
 }
 

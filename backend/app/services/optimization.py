@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.core import clock
 from app.core.config import get_settings
 from app.core.errors import NotFound, SafetyBlocked, ValidationFailed
-from app.core.util import normalize_term
+from app.core.util import daily_budget_micros, normalize_term
 from app.models import (AdGroup, Business, Campaign, Client, GoogleAdsAccount, Keyword, NegativeKeyword, PerformanceSnapshot,
                         Recommendation, SearchTermRow, User)
 from app.services import activity, approvals, execution, settings_service, measurement, validation
@@ -309,7 +309,7 @@ def create_approval_for(db: Session, actor: User, rec_id: str):
         camp = registry.get("google_ads").get_resource(account.customer_id, c.external_resource_name)
         payload = {"kind": "CHANGE_BUDGET", "customer_id": account.customer_id,
                    "operations": [{"resource": "campaign_budget", "op": "update", "resource_name": camp["campaign_budget"],
-                                   "fields": {"amount_micros": int(round(p["new_monthly"] / 30.4, 2) * 1e6)}}],
+                                   "fields": {"amount_micros": daily_budget_micros(p["new_monthly"], account.currency_code)}}],
                    "summary": {"campaign": c.name, "new_monthly": p["new_monthly"]}, "internal": {"monthly_budget": p["new_monthly"]},
                    "target": {"campaign_id": c.id}}
         atype = "BUDGET"

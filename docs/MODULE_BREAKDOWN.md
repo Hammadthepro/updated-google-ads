@@ -21,7 +21,7 @@ Status: **Implemented in V1** (tests: see TEST_RESULTS.md).
 | 13 | `keywords` | Keyword research, labelling, clustering, overlap check, negative ideas | Exact + phrase default; no broad in main ad groups | keyword adapter, AI | 8 |
 | 14 | `feasibility` | Budget math, 3 scenarios, bottlenecks, review-adjusted forecast | All numbers computed, labelled ESTIMATE | keywords, audits | 8 |
 | 15 | `fixes` | Client fix list + fix tracker, auto-recheck | Status Open/In progress/Resolved with evidence | feasibility, audits | 8 |
-| 16 | `planner` | AI draft, AI challenger, human-plan comparison, playbook injection | AI never overwrites human decisions | AI, learning | 9 |
+| 16 | `planner` | AI draft (single Main AI via OpenRouter), deterministic validation and policy repairs, human-plan comparison, playbook injection | AI never overwrites human decisions | AI, learning | 9 |
 | 17 | `validation` | Deterministic checks (+ adapter validate-only) | Pass ≠ approved | planner, crawler | 10 |
 | 18 | `approvals` | Approval records, versioning, hash binding, expiry, escalation | Payload change → invalidation | validation | 10 |
 | 19 | `safety` | WriteGuard, kill switches, payload hashing, policy registry | Enforced in backend + real adapter | approvals, settings | 10–11 |
@@ -38,7 +38,7 @@ Status: **Implemented in V1** (tests: see TEST_RESULTS.md).
 
 | Task | Requires | Workflow | Resources created/changed |
 |---|---|---|---|
-| Build a new campaign | Account (+ business) | Gate → 4a–4d → Feasibility → Draft+Challenger → Validate → Approve → Execute (paused) | Budget, campaign, locations, ad groups, keywords, negatives, ads, call asset |
+| Build a new campaign | Account (+ business) | Gate → 4a–4d → Feasibility → Draft → Validate → Approve → Execute (paused) | Budget, campaign, locations, ad groups, keywords, negatives, ads, call asset |
 | Add an ad group | Campaign | Gate → audits (service-focused) → Overlap → Feasibility (budget thin?) → Draft → Validate → Approve → Execute | Ad group, keywords, negatives, ads |
 | Add an ad | Ad group | Audits (focused) → Draft → Validate → Approve → Execute | One RSA |
 | Add keywords | Ad group | Keyword research → Overlap → Validate → Approve → Execute | Keywords |

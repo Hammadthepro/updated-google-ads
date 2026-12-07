@@ -7,9 +7,9 @@ from __future__ import annotations
 import os
 
 # Hermetic: real credentials in the developer's environment (cloud env vars, shell) must never reach the tests,
-# otherwise "not configured" cases would call real Google/Groq/PageSpeed endpoints.
+# otherwise "not configured" cases would call real Google/PageSpeed endpoints.
 for _k in list(os.environ):
-    if _k.startswith(("GOOGLE_", "GROQ_", "SMTP_", "ANTHROPIC_")) or _k in ("PAGESPEED_API_KEY", "BOOTSTRAP_ADMIN_EMAIL", "ALLOWED_LOGIN_DOMAINS", "APP_SECRET_KEY",
+    if _k.startswith(("GOOGLE_", "SMTP_")) or _k in ("PAGESPEED_API_KEY", "BOOTSTRAP_ADMIN_EMAIL", "ALLOWED_LOGIN_DOMAINS", "APP_SECRET_KEY",
                                                                              "COMPOSE_DATABASE_URL", "BETTER_AUTH_SECRET") or _k.startswith("CREEM_"):
         os.environ.pop(_k)
 
@@ -83,7 +83,6 @@ def install_fakes() -> None:
     registry.override("pagespeed", MockPageSpeedAdapter())
     registry.override("crawler", FixtureCrawlerAdapter())
     registry.override("ai", MockAIProvider())
-    registry.override("challenger_ai", MockAIProvider())
     registry.override("notifier", MockNotifier())
     from tests.fakes.research import FakeOSM, FakeSuggestions
     registry.override("search_suggestions", FakeSuggestions())

@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { ChallengerFindings } from "../components/campaignBuild/ChallengerFindings";
 import { TaskActions } from "../components/campaignBuild/TaskActions";
 import { ResearchAppendix } from "../components/ResearchAppendix";
 import { draftScene } from "../components/campaignBuild/draftScene";
@@ -11,58 +10,6 @@ vi.mock("../lib/auth", () => ({ useAuth: () => ({ can: () => true }) }));
 const mount = (node: React.ReactNode) =>
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter>{node}</MemoryRouter></QueryClientProvider>);
 const json = (b: any, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
-
-const finding = { index: 0, key: "k1", category: "WEAK_INTENT", severity: "MEDIUM", target: "digital marketing near me within 400m",
-  message: "Keyword 'digital marketing near me within 400m' is overly restrictive and may yield zero search volume.",
-  evidence: "No volume returned", suggestion: "Remove ultra-granular radius-based keywords like 'digital marketing near me within 400m'.",
-  edits: [{ op: "remove_keyword", ad_group: "Digital Marketing", text: "digital marketing near me within 400m", match_type: "PHRASE" }], fix_source: "rules",
-  changes: [{ component: "Ad group “Digital Marketing” · keyword", original: "[PHRASE] digital marketing near me within 400m", replacement: "removed" }],
-  component: "Ad group “Digital Marketing” · keyword", status: "open", resolution: null };
-const report = (over: any = {}) => ({ performed: true, verdict: "REVISE", reviewed_plan_version: 1, plan_id: "p1", plan_version: 1, approval_id: "a1",
-  approval_status: "PENDING_APPROVAL", reviewer: { provider: "gemini", model: "gemini-flash-lite-latest" }, findings: [finding], history: [], ...over });
-
-describe("Challenger findings", () => {
-  it("shows the concern with its evidence, component, current and proposed value, and applies it as a new version", async () => {
-    const posts: any[] = [];
-    globalThis.fetch = vi.fn(async (u: any, init?: any) => {
-      if (init?.method === "POST") { posts.push([String(u), JSON.parse(init.body)]); return json({ resolution: "applied", findings: report() }); }
-      return json(report());
-    }) as any;
-    mount(<ChallengerFindings taskId="t1" />);
-    const item = await screen.findByRole("listitem", { name: /Concern: Keyword 'digital marketing near me within 400m'/ });
-    expect(within(item).getByText("MEDIUM")).toBeInTheDocument();
-    expect(within(item).getByText(/No volume returned/)).toBeInTheDocument();
-    expect(within(item).getByText("[PHRASE] digital marketing near me within 400m")).toBeInTheDocument();
-    expect(within(item).getByText("removed")).toBeInTheDocument();
-    expect(within(item).getByRole("link", { name: "Edit manually" })).toHaveAttribute("href", "/approvals/a1#edit");
-    expect(screen.getByRole("note")).toHaveTextContent(/Advisory AI recommendations\..*never|none of them blocks approval/);
-    fireEvent.click(within(item).getByRole("button", { name: "Accept and apply" }));
-    await waitFor(() => expect(posts).toEqual([["/api/v1/tasks/t1/challenger/k1/resolve", { action: "accept" }]]));
-  });
-  it("asks for confirmation before replacing an approved version, and records reject and defer decisions with a reason", async () => {
-    const posts: any[] = [];
-    globalThis.fetch = vi.fn(async (_u: any, init?: any) => { if (init?.method === "POST") posts.push(JSON.parse(init.body)); return json(report({ approval_status: "APPROVED" })); }) as any;
-    mount(<ChallengerFindings taskId="t1" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Accept and apply" }));
-    expect(screen.getByRole("dialog", { name: "Replace the approved version?" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Create new version" }));
-    await waitFor(() => expect(posts[0]).toEqual({ action: "accept", confirm_supersede: true }));
-    fireEvent.click(screen.getByRole("button", { name: "Reject…" }));
-    expect(within(screen.getByRole("dialog")).getByText(/does not block approval/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Reason for rejecting"), { target: { value: "Client wants this hyper-local term" } });
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reject" }));
-    await waitFor(() => expect(posts[1]).toEqual({ action: "reject", reason: "Client wants this hyper-local term" }));
-    fireEvent.click(screen.getByRole("button", { name: "Defer…" }));
-    fireEvent.change(screen.getByLabelText("Note for deferring"), { target: { value: "After two weeks of data" } });
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Defer" }));
-    await waitFor(() => expect(posts[2]).toEqual({ action: "defer", reason: "After two weeks of data" }));
-  });
-  it("says plainly when the review was not performed", async () => {
-    globalThis.fetch = vi.fn(async () => json(report({ performed: false, verdict: null, reason: "The Challenger AI is not available: not configured", findings: [] }))) as any;
-    mount(<ChallengerFindings taskId="t1" />);
-    expect(await screen.findByText(/Independent review not performed: The Challenger AI is not available/)).toBeInTheDocument();
-  });
-});
 
 describe("Task actions", () => {
   it("lists exactly what runs again and what is reused, then calls the rerun endpoint", async () => {
@@ -113,7 +60,7 @@ describe("Research appendix", () => {
 describe("Drafting scene model", () => {
   let seq = 0;
   const ev = (kind: string, title: string, data: any = {}, stage = "draft", level: ResearchEvent["level"] = "info"): ResearchEvent => ({ seq: ++seq, kind, stage, level, title, data, at: "2026-11-15T10:00:00Z" });
-  it("advances only on recorded events and reports the Challenger as skipped with its reason", () => {
+  it("advances only on recorded events and builds phases and groups", () => {
     const base = [ev("stage_started", "AI draft")];
     expect(draftScene(base).phases.map((p) => p.state)).toEqual(["running", "waiting", "waiting", "waiting", "waiting"]);
     const evs = [...base,
@@ -125,10 +72,7 @@ describe("Drafting scene model", () => {
     expect(mid.main).toMatchObject({ state: "requesting", tokensIn: 2100, tokensOut: 600, requests: 2, model: "openai/gpt-oss-120b" });
     expect(mid.groups.map((g) => g.state)).toEqual(["writing", "planned"]);
     expect(mid.phases.find((p) => p.key === "structure")!.state).toBe("done");
-    const end = draftScene([...evs, ev("plan_stored", "stored", { ad_groups: [{ name: "SEO", keywords: 12, negatives: 3, ads: 1 }, { name: "PPC", keywords: 8, negatives: 2, ads: 1 }] }),
-      ev("challenger_failed", "Independent review not performed: The Challenger AI is not available: not configured", { reason: "The Challenger AI is not available: not configured" }, "draft", "warn")]);
+    const end = draftScene([...evs, ev("plan_stored", "stored", { ad_groups: [{ name: "SEO", keywords: 12, negatives: 3, ads: 1 }, { name: "PPC", keywords: 8, negatives: 2, ads: 1 }] })]);
     expect(end.groups.map((g) => [g.name, g.keywords, g.state])).toEqual([["SEO", 12, "written"], ["PPC", 8, "written"]]);
-    expect(end.challenger).toMatchObject({ state: "skipped", reason: "The Challenger AI is not available: not configured", objections: 0 });
-    expect(end.challenger.phases.every((p) => p.state === "skipped")).toBe(true);
   });
 });

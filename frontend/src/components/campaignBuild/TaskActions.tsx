@@ -23,7 +23,7 @@ export function TaskActions({ task, compact }: { task: { id: string; actions?: T
     const a = open!;
     run.mutate({ action: a.key, instructions: text, confirm_supersede: a.supersedes_approved }, {
       onSuccess: (r: any) => { setOpen(null); setText(""); if (r.new_task_id) nav(`/tasks/${r.new_task_id}`); },
-      onSettled: () => ["task", "tasks", "challenger", "approvals"].forEach((k) => qc.invalidateQueries({ queryKey: [k] })),
+      onSettled: () => ["task", "tasks", "approvals"].forEach((k) => qc.invalidateQueries({ queryKey: [k] })),
     });
   };
   return (
@@ -37,7 +37,7 @@ export function TaskActions({ task, compact }: { task: { id: string; actions?: T
           <div><b>Runs again:</b> {open.stages.join(" → ")}</div>
           <div><b>Reused:</b> {open.reuses.length ? open.reuses.join(", ") : "nothing (everything is fetched again)"}</div>
           {open.supersedes_approved && <p className="text-brake">The current version is approved. The result is a new version that needs approval again; the approved version stays in the history but can no longer be executed.</p>}
-          {!open.supersedes_approved && !["rerun_challenger", "rerun_audit", "resume", "retry_draft"].includes(open.key) && <p>The current version stays valid until the new one is ready. Nothing is sent to Google Ads.</p>}
+          {!open.supersedes_approved && !["rerun_audit", "resume", "retry_draft"].includes(open.key) && <p>The current version stays valid until the new one is ready. Nothing is sent to Google Ads.</p>}
           {compact && <ErrorBox error={run.error} />}
         </div>)}
         onCancel={() => setOpen(null)} onConfirm={() => { if (!open?.needs_instructions || text.trim()) go(); }}>

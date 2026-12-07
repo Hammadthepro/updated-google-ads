@@ -1,5 +1,5 @@
 """Platform administration of the AI catalogue: provider keys (encrypted, write-only), real key tests, model discovery, and the
-client-facing model list (name, category, description, costs, activation, reviewer model).
+client-facing model list (name, category, description, costs, activation).
 
 Keys never leave the backend: views return a fingerprint and status only.
 """
@@ -19,7 +19,7 @@ from app.models import AIModel, AIProvider, PlanModelAccess, User
 from app.services import activity
 from app.services.saas import ai_catalog, plans
 
-EDITABLE_MODEL_FIELDS = ("display_name", "category", "description", "use_cases", "show_model_name", "is_active", "is_challenger",
+EDITABLE_MODEL_FIELDS = ("display_name", "category", "description", "use_cases", "show_model_name", "is_active",
                          "sort_order", "input_cost_per_mtok", "output_cost_per_mtok", "context_window", "max_output_tokens")
 
 

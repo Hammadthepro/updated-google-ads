@@ -35,7 +35,7 @@ export default function Integrations() {
   if (q.isLoading || !q.data) return <Spinner />;
   const all: any[] = q.data.integrations;
   const items = all.filter((i) => i.provider !== "keyword_planner");  // a capability of Google Ads, shown inside its card
-  const roleList: any[] = ai.data?.roles ? [ai.data.roles.main, ai.data.roles.challenger] : [];
+  const roleList: any[] = ai.data?.roles ? [ai.data.roles.main] : [];
   const counts = [...items.map((i) => bucket(i.display.label)), ...roleList.map((r) => ROLE_LABEL[r.status] ?? "Not configured")]
     .reduce((a: any, l: string) => ({ ...a, [l]: (a[l] ?? 0) + 1 }), {});
   const canManage = can("integrations.manage");
@@ -105,8 +105,7 @@ export default function Integrations() {
                   <h2 className="font-display text-lg font-bold tracking-[-0.015em] text-fg">{title}</h2>
                   <span className="meta">{roleList.filter((r) => r.status === "CONNECTED").length} of {roleList.length} connected</span>
                 </div>
-                <p className="mb-2 text-xs leading-5 text-muted">The Main AI does the agent's AI work; the Challenger AI independently reviews its important outputs. Choose any supported provider and model for each. Keys are encrypted on the server and never shown again after saving.</p>
-                {ai.data?.independence?.note && <div className="mb-2"><Notice tone="hold">{ai.data.independence.note}</Notice></div>}
+                <p className="mb-2 text-xs leading-5 text-muted">The Main AI does all of the agent's AI work through OpenRouter. Choose its model. The key is encrypted on the server and never shown again after saving.</p>
                 <ErrorBox error={ai.error} />
                 {ai.data?.roles && <div className="divide-y divide-rule overflow-hidden rounded-panel border border-rule bg-sheet">
                   <AIRoleRows data={ai.data} canManage={canManage} opened={opened} toggle={toggle} />

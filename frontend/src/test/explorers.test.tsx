@@ -56,15 +56,19 @@ describe("explorers", () => {
 });
 
 describe("AI role activity", () => {
-  it("reports each role from real events and says why the Challenger did not review", () => {
+  it("reports the Main AI from real events only", () => {
     const a = aiRoleActivity([
-      ev("ai_request", "Asking Groq", { role: "main", provider: "internal:Groq", model: "openai/gpt-oss-120b", purpose: "DRAFT_CAMPAIGN" }, "draft"),
-      ev("ai_result", "Groq returned a valid draft", { role: "main", provider: "internal:Groq", model: "openai/gpt-oss-120b", usage_in: 3000, usage_out: 1200, latency_ms: 4200 }, "draft"),
-      ev("challenger_dispatched", "sent", { provider: "gemini", model: "gemini-flash-lite-latest" }, "draft"),
-      ev("ai_request", "Asking Gemini", { role: "challenger", provider: "Google Gemini", model: "gemini-flash-lite-latest" }, "draft"),
-      ev("challenger_failed", "Independent review not performed: Gemini timed out", { reason: "Gemini timed out" }, "draft", "warn"),
+      ev("ai_request", "Asking OpenRouter", { role: "main", provider: "OpenRouter", model: "qwen/qwen3-32b", purpose: "DRAFT_CAMPAIGN" }, "draft"),
+      ev("ai_result", "OpenRouter returned a valid draft", { role: "main", provider: "OpenRouter", model: "qwen/qwen3-32b", usage_in: 3000, usage_out: 1200, latency_ms: 4200 }, "draft"),
     ]);
-    expect(a.main).toMatchObject({ status: "done", requests: 1, tokensIn: 3000, tokensOut: 1200, latencyMs: 4200, model: "openai/gpt-oss-120b" });
-    expect(a.challenger).toMatchObject({ status: "not_performed", text: "Gemini timed out", requests: 1 });
+    expect(a).toMatchObject({ status: "done", requests: 1, tokensIn: 3000, tokensOut: 1200, latencyMs: 4200, model: "qwen/qwen3-32b" });
+    expect(aiRoleActivity([]).status).toBe("idle");
+  });
+  it("is not left Working after a failed attempt (failure events carry no role)", () => {
+    const a = aiRoleActivity([
+      ev("ai_request", "Asking OpenRouter", { role: "main", provider: "OpenRouter", model: "m" }, "draft"),
+      ev("ai_failed", "OpenRouter returned output that does not match the required format", { provider: "OpenRouter", reason: "schema" }, "draft"),
+    ]);
+    expect(a).toMatchObject({ status: "failed", failed: 1, text: "schema" });
   });
 });

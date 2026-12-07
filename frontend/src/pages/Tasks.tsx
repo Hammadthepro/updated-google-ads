@@ -11,8 +11,6 @@ import { BuildWorkspace } from "../components/campaignBuild/BuildWorkspace";
 import { DraftFailure } from "../components/campaignBuild/DraftRetry";
 import { AccountBinding } from "../components/campaignBuild/AccountBinding";
 import { DraftRevision } from "../components/campaignBuild/DraftRevision";
-import { ChallengerFindings } from "../components/campaignBuild/ChallengerFindings";
-import { OptimizationSummary } from "../components/campaignBuild/OptimizationSummary";
 import { RowActions, TaskActions } from "../components/campaignBuild/TaskActions";
 
 const TASKS: { value: string; label: string; needs: "business" | "campaign" | "ad_group" | "ad" }[] = [
@@ -154,7 +152,8 @@ export function TaskForm() {
     const num = (k: string, label: string, hint?: string) => out.push(<Field key={k} label={label} hint={hint}><Input type="number" value={f[k] ?? ""} onChange={(e) => set(k, e.target.value)} /></Field>);
     if (type === "BUILD_CAMPAIGN") {
       out.push(<FieldGroup key="goal" label="Goal · Campaign type" hint="Fixed in V1"><div className="flex gap-2 py-2"><Badge tone="blue">Leads (conversions)</Badge><Badge tone="blue">Search</Badge></div></FieldGroup>);
-      num("monthly_budget", "Monthly budget ($)", "Any amount — feasibility warns if too low");
+      const cur = client?.ads_currency;  // budgets are sent to Google Ads in the linked account's own currency
+      num("monthly_budget", `Monthly budget (${cur && cur !== "USD" ? cur : "$"})`, cur && cur !== "USD" ? `In ${cur}, the linked Google Ads account's currency` : "Any amount — feasibility warns if too low");
       num("weekly_target", "Weekly conversion target");
       const areas: string[] | undefined = f.service_areas;
       if (areas) {
@@ -192,7 +191,7 @@ export function TaskForm() {
       out.push(<Field key="z" label="or ZIP codes (comma separated)"><Input value={f.zip_text ?? ""} onChange={(e) => set("zip_text", e.target.value)} /></Field>);
     }
     return out;
-  }, [type, f, business, campaign, adGroup, newArea]);
+  }, [type, f, business, campaign, adGroup, newArea, client?.ads_currency]);
 
   const buildBody = () => {
     const fields: any = { ...f };
@@ -290,7 +289,6 @@ export function Tasks() {
 
 export function TaskDetail() {
   const { id } = useParams();
-  const { can } = useAuth();
   const q = useQuery({ queryKey: ["task", id], queryFn: () => api.get(`/tasks/${id}`),
     refetchInterval: (query) => (TERMINAL.includes((query.state.data as any)?.status) ? false : 1500) });
   if (q.isLoading || !q.data) return <Spinner />;
@@ -301,7 +299,9 @@ export function TaskDetail() {
         actions={<><StatusBadge value={t.status} /><DataSourceBadge source={t.source_type} />
           {t.approval_id && <Link to={`/approvals/${t.approval_id}`}><Button variant="primary">Open approval →</Button></Link>}
           {t.plan_id && <Link to={`/planner/${t.plan_id}`}><Button>View plan</Button></Link>}</>} />
-      <TaskActions task={{ ...t, actions: (t.actions ?? []).filter((a: any) => !(["revise", "regenerate"].includes(a.key) && t.revision?.available)) }} />
+      {/* the drafting-failure card below has its own Retry draft button: not offered twice */}
+      <TaskActions task={{ ...t, actions: (t.actions ?? []).filter((a: any) => !(["revise", "regenerate"].includes(a.key) && t.revision?.available)
+        && !(a.key === "retry_draft" && t.draft_retry?.available)) }} />
       {t.status === "VALIDATION_FAILED" && <Notice tone="red">{t.error}</Notice>}
       {TERMINAL.includes(t.status) && t.plan_id && <ScheduleChoice task={t} />}
       {(t.draft_retry?.available || (t.status === "RETRYING_DRAFT" && t.draft_attempts?.at(-1)?.kind !== "revision") || (t.status === "RUNNING" && t.draft_attempts?.at(-1)?.kind === "retry")
@@ -309,12 +309,6 @@ export function TaskDetail() {
         : t.status === "FAILED" && <Notice tone="red">{t.error}</Notice>}
       {TERMINAL.includes(t.status) && <AccountBinding task={t} />}
       {(t.revision?.available || t.revision?.reason || t.draft_attempts?.at(-1)?.kind === "revision") && <DraftRevision task={t} />}
-      {t.plan_id && TERMINAL.includes(t.status) && <OptimizationSummary taskId={t.id} />}
-      {t.plan_id && TERMINAL.includes(t.status) && can("users.manage") && (
-        <details className="rounded-lg border border-rule bg-sheet px-4 py-3">
-          <summary className="cursor-pointer text-sm font-semibold text-fg">Technical audit trail: every Challenger finding, decision and reason</summary>
-          <div className="mt-3"><ChallengerFindings taskId={t.id} audit /></div>
-        </details>)}
       {t.status === "AWAITING_BUDGET_DECISION" && <BudgetDecision task={t} />}
       {t.status === "AWAITING_APPROVAL" && <Notice tone="amber">The workflow stopped at the approval stage. Nothing has been changed in Google Ads.</Notice>}
       {WORKSPACE_TYPES.includes(t.task_type) && <BuildWorkspace task={t} active={!TERMINAL.includes(t.status)} />}
@@ -333,7 +327,24 @@ export function TaskDetail() {
           {!TERMINAL.includes(t.status) && <Spinner label="Running…" />}
         </ol>
       </Card>
-      <Card title="Task input"><pre className="whitespace-pre-wrap text-xs text-muted">{JSON.stringify({ fields: { ...t.fields, draft_attempts: undefined }, human_plan: t.human_plan, note: t.note }, null, 2)}</pre></Card>
+      <Card title="Task input"><TaskInput fields={t.fields} humanPlan={t.human_plan} note={t.note} /></Card>
     </div>
+  );
+}
+
+const INPUT_LABELS: Record<string, string> = { monthly_budget: "Monthly budget", weekly_target: "Weekly conversion target", radius_miles: "Radius (miles)",
+  services: "Services", service_areas: "Target locations" };
+const HIDDEN_INPUT = new Set(["draft_attempts", "usage_reservation", "service_areas_source"]);
+
+function TaskInput({ fields, humanPlan, note }: { fields: Record<string, unknown>; humanPlan?: string; note?: string }) {
+  const show = (v: unknown) => Array.isArray(v) ? v.join(", ") : v && typeof v === "object" ? JSON.stringify(v) : String(v);
+  const rows: [string, string][] = Object.entries(fields ?? {}).filter(([k, v]) => !HIDDEN_INPUT.has(k) && v !== null && v !== undefined && v !== "")
+    .map(([k, v]) => [INPUT_LABELS[k] ?? k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), show(v)]);
+  if (humanPlan) rows.push(["Human plan", humanPlan]);
+  if (note) rows.push(["Note", note]);
+  return (
+    <dl className="grid grid-cols-[minmax(9rem,auto)_1fr] gap-x-4 gap-y-1.5 text-sm">
+      {rows.map(([k, v]) => <div key={k} className="contents"><dt className="text-muted">{k}</dt><dd className="text-fg">{v}</dd></div>)}
+    </dl>
   );
 }

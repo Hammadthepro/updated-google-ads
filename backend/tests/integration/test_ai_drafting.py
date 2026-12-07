@@ -1,27 +1,24 @@
 """AI drafting: primary/fallback behaviour, output parsing and schema rules, and how provider errors are classified and reported.
-Each test drives the real competition / ai_service code with a scripted provider; nothing here talks to a network."""
+Each test drives the real consolidation / ai_service code with a scripted provider; nothing here talks to a network."""
 from __future__ import annotations
 
 import json
 
-import httpx
 import pytest
 
 from app.adapters import registry
-from app.adapters.ai import AIProvider, GroqAIProvider, RawCompletion, _groq_rate_limit
+from app.adapters.ai import AIProvider, RawCompletion
 from app.adapters.base import InvalidResponse, RateLimited, ServiceUnavailable
 from app.db.session import session_scope
 from app.models import AIRun
-from app.services import ai_service, competition, planner
+from app.services import ai_service, consolidation, planner
 from tests.fakes.ai import MockAIProvider
-from tests.integration.test_ai_competition import CLAIMS, TABLE, _payload
+from tests.integration.test_consolidation import CLAIMS, TABLE, _payload
 
 
 def _compete():
     with session_scope() as db:
-        return competition.run(db, scope="CAMPAIGN", payload=_payload(), table=TABLE, verified_claims=CLAIMS, conversion_bidding=None,
-                               task_id=None, challenge_ctx={"verified_claims": CLAIMS, "excluded_services": [], "feasibility": {},
-                                                            "measurement": {"conversion_bidding_supported": None, "reason": "", "issues": []}})
+        return consolidation.run(db, scope="CAMPAIGN", payload=_payload(), table=TABLE, verified_claims=CLAIMS, conversion_bidding=None, task_id=None)
 
 
 class Down(AIProvider):
@@ -43,7 +40,7 @@ class Scripted(AIProvider):
     def __init__(self, *texts):
         self.texts, self.seen = list(texts), []
 
-    def complete(self, purpose, system, user, *, model_role="draft"):
+    def complete(self, purpose, system, user):
         self.seen.append(user)
         text = self.texts.pop(0) if len(self.texts) > 1 else self.texts[0]
         if isinstance(text, Exception):
@@ -56,20 +53,19 @@ def _valid_draft() -> dict:
 
 
 # ------------------------------------------------------------------ primary / fallback
-def test_the_main_ai_drafts_and_the_challenger_reviews():
+def test_the_main_ai_drafts_once_and_nothing_reviews_it():
     res = _compete()
-    assert res["draft"]["ad_groups"] and res["competition"]["mode"] == "single"
-    assert res["competition"]["independent_review"]["performed"] is True
+    assert res["draft"]["ad_groups"] and list(res["record"]["providers"]) == ["internal"] and "challenges" not in res["record"]
 
 
 def test_a_main_ai_failure_names_the_provider_reason_and_creates_nothing(monkeypatch):
     monkeypatch.setattr(ai_service.time, "sleep", lambda s: None)
-    registry.override("ai", Down("GroqAIProvider", ServiceUnavailable("Groq API unreachable", adapter="Groq")))
+    registry.override("ai", Down("OpenRouterProvider", ServiceUnavailable("OpenRouter API unreachable", adapter="openrouter")))
     with pytest.raises(ai_service.AIOutputInvalid) as e:
         _compete()
     msg = e.value.message
     assert msg.startswith("The Main AI did not produce a valid draft; nothing was created.")
-    assert "Groq API unreachable" in msg and set(e.value.details["providers"]) == {"internal"}
+    assert "OpenRouter API unreachable" in msg and set(e.value.details["providers"]) == {"main"}
 
 
 # ------------------------------------------------------------------ output parsing and schema rules
@@ -114,50 +110,9 @@ def test_invalid_campaign_data_is_rejected(mutate):
         ai_service.generate(db, "DRAFT_CAMPAIGN", _payload())
 
 
-# ------------------------------------------------------------------ Groq error classification
-def _status_error(status: int, body: dict, message: str = "error"):
-    import groq
-    resp = httpx.Response(status, request=httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions"), json=body)
-    cls = {400: groq.BadRequestError, 413: groq.APIStatusError, 429: groq.RateLimitError}[status]
-    return cls(message, response=resp, body=body)
-
-
-class _Client:
-    def __init__(self, exc):
-        self.chat = type("C", (), {"completions": type("X", (), {"create": staticmethod(lambda **k: (_ for _ in ()).throw(exc))})()})()
-
-
-def _groq(exc) -> GroqAIProvider:
-    p = GroqAIProvider.__new__(GroqAIProvider)
-    p.model = p.challenger_model = "openai/gpt-oss-120b"
-    p.client = _Client(exc)
-    return p
-
-
-def test_groq_json_validate_failed_is_bad_output_not_a_bad_request():
-    exc = _status_error(400, {"error": {"message": "Failed to generate JSON.", "code": "json_validate_failed", "type": "invalid_request_error"}})
-    with pytest.raises(InvalidResponse) as e:
-        _groq(exc).complete("DRAFT_CAMPAIGN", "s", {})
-    assert e.value.kind == "invalid_response" and e.value.details["error_kind"] == "malformed_json" and "returned malformed JSON" in e.value.message
-
-
-def test_groq_413_is_reported_as_too_large_and_not_retried_as_an_outage():
-    exc = _status_error(413, {"error": {"message": "Request too large for model"}}, message="Request too large for model")
-    with pytest.raises(RateLimited) as e:
-        _groq(exc).complete("DRAFT_CAMPAIGN", "s", {})
-    assert e.value.details["too_large"] is True and e.value.details["status"] == 413 and "HTTP 413" in e.value.message
-
-
-def test_groq_retry_wait_is_read_from_the_message_when_there_is_no_header():
-    class E(Exception):
-        message = "Rate limit reached on tokens per minute (TPM): Limit 8000, Used 7984, Requested 1200. Please try again in 1m3.5s."
-        response = type("R", (), {"headers": {}})()
-    r = _groq_rate_limit(E(), "Groq", "m")
-    assert r.details["retry_after"] == pytest.approx(63.5) and r.details["too_large"] is False and "retry in 64s" in r.message
-
-
+# ------------------------------------------------------------------ retries and waits
 def test_a_cut_off_json_answer_is_re_asked_with_a_compact_instruction():
-    p = Scripted(InvalidResponse("m did not return valid JSON (Groq json_validate_failed)", adapter="Groq"), json.dumps(_valid_draft()))
+    p = Scripted(InvalidResponse("m did not return valid JSON (json_validate_failed)", adapter="openrouter"), json.dumps(_valid_draft()))
     registry.override("ai", p)
     with session_scope() as db:
         parsed, run = ai_service.generate(db, "DRAFT_CAMPAIGN", _payload())
@@ -165,11 +120,11 @@ def test_a_cut_off_json_answer_is_re_asked_with_a_compact_instruction():
     assert "compact JSON" in p.seen[1]["previous_attempt_error"]
 
 
-def test_rate_limit_wait_follows_groqs_requested_window_up_to_the_cap(monkeypatch):
+def test_rate_limit_wait_follows_the_providers_requested_window_up_to_the_cap(monkeypatch):
     slept = []
     monkeypatch.setattr(ai_service.time, "sleep", lambda s: slept.append(s))
-    p = Scripted(RateLimited("Groq rate limit reached", adapter="Groq", details={"retry_after": 52.7, "too_large": False}),
-                 RateLimited("Groq rate limit reached", adapter="Groq", details={"retry_after": 500, "too_large": False}),
+    p = Scripted(RateLimited("OpenRouter rate limit reached", adapter="openrouter", details={"retry_after": 52.7, "too_large": False}),
+                 RateLimited("OpenRouter rate limit reached", adapter="openrouter", details={"retry_after": 500, "too_large": False}),
                  json.dumps({"summary": "ok", "highlights": []}))
     registry.override("ai", p)
     with session_scope() as db:

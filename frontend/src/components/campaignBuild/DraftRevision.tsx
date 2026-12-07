@@ -8,7 +8,7 @@ import { Badge, Button, ErrorBox, Textarea } from "../ui";
 const MAX = 2000;
 
 /** Regenerate the draft, or revise it with instructions, from the research already stored for this task. The current version and its
- *  approval stay valid until the new version exists; the new one is challenged, validated and needs approval again. */
+ *  approval stay valid until the new version exists; the new one is validated and needs approval again. */
 export function DraftRevision({ task }: { task: any }) {
   const { can } = useAuth();
   const qc = useQueryClient();

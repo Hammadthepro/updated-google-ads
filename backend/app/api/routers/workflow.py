@@ -178,11 +178,6 @@ def rerun(task_id: str, body: RerunIn, sync: bool = False, user: User = Depends(
     allowed = {a["key"] for a in tasks_service.actions(db, t)}
     if body.action not in allowed:
         raise ValidationFailed(f"“{body.action}” is not available for this task now")
-    if body.action == "rerun_challenger":
-        from app.services import challenger_resolution
-        out = challenger_resolution.rereview(db, user, task_id)
-        db.commit()
-        return {"action": body.action, "challenger": out}
     if body.action == "rerun_audit":
         new = tasks_service.create(db, user, {"task_type": t.task_type, "client_id": t.client_id, "business_id": t.business_id,
                                               "fields": {k: v for k, v in (t.fields or {}).items() if k != "draft_attempts"}, "note": t.note})
@@ -225,7 +220,7 @@ class ReviseIn(BaseModel):
 @router.post("/tasks/{task_id}/revise-draft", tags=["tasks"])
 def revise_draft(task_id: str, body: ReviseIn, sync: bool = False, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """A new AI version of the draft from this task's stored research (regenerate, or revise with instructions). The current version
-    and its approval stay valid until the new version exists; the new one is challenged, validated and needs approval. Nothing is sent
+    and its approval stay valid until the new version exists; the new one is validated and needs approval. Nothing is sent
     to Google Ads."""
     t, attempt = tasks_service.revise_draft(db, user, task_id, body.instructions)
     db.commit()
@@ -241,7 +236,7 @@ def revise_draft(task_id: str, body: ReviseIn, sync: bool = False, user: User = 
 @router.post("/tasks/{task_id}/retry-draft", tags=["tasks"])
 def retry_draft(task_id: str, sync: bool = False, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Retry only the failed AI drafting stage, reusing this task's stored research. Never creates anything in Google Ads:
-    a successful draft goes through challenge, validation and the approval request like any other draft."""
+    a successful draft goes through validation and the approval request like any other draft."""
     t, attempt = tasks_service.retry_draft(db, user, task_id)
     db.commit()
     if sync:
@@ -269,14 +264,14 @@ def task_events(task_id: str, after: int = 0, user: User = Depends(require("clie
 
 # ------------------------------------------------------------------ plans
 def _plan(p: CampaignPlan, db: Session) -> dict:
-    runs = {r.id: r for r in db.scalars(select(AIRun).where(AIRun.id.in_([x for x in (p.draft_ai_run_id, p.challenger_ai_run_id) if x])))}
+    runs = {r.id: r for r in db.scalars(select(AIRun).where(AIRun.id.in_([x for x in (p.draft_ai_run_id,) if x])))}
     meta = lambda rid: ({"provider": runs[rid].provider, "model": runs[rid].model, "prompt": f"{runs[rid].prompt_template_id}@{runs[rid].prompt_version}",  # noqa: E731
                          "attempt": runs[rid].attempt, "latency_ms": runs[rid].latency_ms} if rid in runs else None)
     return {"id": p.id, "task_id": p.task_id, "client_id": p.client_id, "business_id": p.business_id, "scope": p.scope,
             "version": p.version, "parent_plan_id": p.parent_plan_id, "change_summary": p.change_summary,
-            "edited_by_id": p.edited_by_id, "competition": p.competition, "original": p.original, "draft": p.draft, "challenger": p.challenger, "human_comparison": p.human_comparison,
+            "edited_by_id": p.edited_by_id, "competition": p.competition, "original": p.original, "draft": p.draft, "human_comparison": p.human_comparison,
             "playbook_rule_ids": p.playbook_rule_ids, "status": p.status, "source_type": p.source_type,
-            "draft_ai": meta(p.draft_ai_run_id), "challenger_ai": meta(p.challenger_ai_run_id), "created_at": p.created_at.isoformat(),
+            "draft_ai": meta(p.draft_ai_run_id), "created_at": p.created_at.isoformat(),
             "ad_group_structure": _structure(p, db)}
 
 
@@ -369,42 +364,6 @@ class PlanEditIn(BaseModel):
 def plan_edit(approval_id: str, body: PlanEditIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     from app.services import plan_editor
     out = plan_editor.edit_approval(db, user, approval_id, body.edits, body.note)
-    db.commit()
-    return out
-
-
-class ResolveIn(BaseModel):
-    action: str                     # apply | dismiss | revise | edited | reopen
-    reason: str = ""
-    confirm_supersede: bool = False  # required to replace an APPROVED version with a new one
-
-
-@router.get("/tasks/{task_id}/challenger", tags=["tasks"])
-def challenger_findings(task_id: str, user: User = Depends(require("clients.view")), db: Session = Depends(get_db)):
-    """The current version's Challenger findings with the change each would make and what the team did about it."""
-    from app.services import challenger_resolution
-    t = db.get(Task, task_id)
-    if not t:
-        raise NotFound("Task not found")
-    auth_service.require_client_access(db, user, t.client_id)
-    return challenger_resolution.findings(db, t)
-
-
-@router.post("/tasks/{task_id}/challenger/{key}/resolve", tags=["tasks"])
-def resolve_finding(task_id: str, key: str, body: ResolveIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    from app.services import challenger_resolution
-    out = challenger_resolution.resolve(db, user, task_id, key, body.action, reason=body.reason, confirm_supersede=body.confirm_supersede)
-    db.commit()
-    if out.get("queued"):
-        dispatch(task_id, "retry_draft")
-    return {**out, "findings": challenger_resolution.findings(db, db.get(Task, task_id))}
-
-
-@router.post("/tasks/{task_id}/challenger/rereview", tags=["tasks"])
-def rereview(task_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Run the independent review again on the current version. Changes nothing in the draft or the approval."""
-    from app.services import challenger_resolution
-    out = challenger_resolution.rereview(db, user, task_id)
     db.commit()
     return out
 

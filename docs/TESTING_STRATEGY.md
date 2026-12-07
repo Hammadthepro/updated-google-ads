@@ -29,8 +29,8 @@ Coverage target: ≥ 85% for `safety`, `approvals`, `execution`, `feasibility`, 
 | 6–9 | Website, GBP, competitor audits; keyword research | 7–8 |
 | 10–13 | Conversion measurement audit: findings, not-assessable handling, no gate | 6 |
 | 14 | Feasibility calculations (incl. PDF example $1,500/mo, 50/wk ≈ $6.90/lead) | 8 |
-| 15–16 | AI draft via Mock; via Groq (skipped unless configured — reported as SKIPPED, never PASSED) | 9 |
-| 17–18 | Challenger disagreement; invalid AI JSON | 9 |
+| 15–16 | AI draft via Mock; via OpenRouter (skipped unless configured — reported as SKIPPED, never PASSED) | 9 |
+| 17–18 | Invalid AI JSON (challenger scenario removed 2026-12-04) | 9 |
 | 19–21 | Validation failure; approval workflow; invalidation after payload change | 10 |
 | 22–25 | Mock creation; paused-first; read-back; reconciliation after timeout-after-commit | 11 |
 | 26 | Emergency brake | 12 |

@@ -20,7 +20,7 @@ export const KIND_LABEL: Record<string, string> = {
 const TONE: Record<string, string> = { failed: "red", succeeded: "green", running: "blue", queued: "amber" };
 
 /** The AI drafting stage failed: why (per provider), the attempt history, and a single Retry Draft action that reuses this task's
- *  stored research. Retrying only drafts; the result still goes through challenge, validation and approval. */
+ *  stored research. Retrying only drafts; the result still goes through validation and approval. */
 export function DraftFailure({ task }: { task: any }) {
   const { can } = useAuth();
   const qc = useQueryClient();
@@ -38,7 +38,7 @@ export function DraftFailure({ task }: { task: any }) {
           <h2 className="text-[13px] font-semibold text-fg">{busy ? "Retrying the AI draft" : "AI drafting failed"}</h2>
           <p className="mt-0.5 text-xs text-muted">
             {busy ? "Drafting again from the research already stored for this task. Nothing is created in Google Ads."
-              : "The research and keyword clusters are stored. Retrying runs only the drafting stage, then the budget analysis of the new draft, challenge, validation and the approval request."}
+              : "The research and keyword clusters are stored. Retrying runs only the drafting stage, then the budget analysis of the new draft, validation and the approval request."}
           </p>
         </div>
         {can("tasks.run") && (st.available || busy) && (

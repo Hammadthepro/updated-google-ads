@@ -1,4 +1,4 @@
-import { Badge, dt } from "../../components/ui";
+import { dt } from "../../components/ui";
 import { Row } from "./shared";
 
 export const num = (v: any) => (typeof v === "number" ? v.toLocaleString() : "not stated by SerpApi");
@@ -79,19 +79,6 @@ export function ProviderFacts({ item }: { item: any }) {
         <Row label="Accounts this Google user can reach directly">{(item.discovered?.accessible_customers ?? []).length ? (item.discovered.accessible_customers as string[]).join(", ") : "—"}</Row>
         <Row label="Last successful connection test">{item.last_success_at ? dt(item.last_success_at) : "Never"}</Row>
         {a.basis && <p className="mt-2 text-xs text-muted">{a.basis}</p>}
-      </dl>
-    );
-  }
-  if (item.provider === "groq") {
-    return (
-      <dl className="mt-3">
-        <Row label="API key">{item.secrets.api_key?.saved ? <>Configured <span className="font-normal text-muted">(••••••••, {item.secrets.api_key.source})</span></> : <span className="text-brake">Not configured</span>}</Row>
-        <Row label="Primary model">{i.primary_model || <span className="text-brake">not set</span>}</Row>
-        <Row label="Challenger model">{i.challenger_model || <span className="text-hold-text">not set — falls back to the primary model</span>}</Row>
-        {i.rate_limits && Object.keys(i.rate_limits).length > 0 && <Row label="Groq plan limit (tokens / minute)">{Object.entries(i.rate_limits).map(([m, l]: any) => `${m}: ${l.tokens_per_minute?.toLocaleString()}`).join(" · ")}
-          {Math.min(...Object.values(i.rate_limits).map((l: any) => l.tokens_per_minute || 1e9)) < 20000 && <div className="text-xs font-normal text-hold-text">Low limit: long campaign drafts can exceed it. The app then reports the rate limit and falls back to a single draft; a higher Groq tier removes this.</div>}</Row>}
-        <Row label="Used by the application now">{i.active_in_app ? <Badge tone="green">Groq is active</Badge> : <Badge tone="slate">Not configured — AI features report this instead of running</Badge>}</Row>
-        <Row label="Last successful connection test">{item.last_success_at ? dt(item.last_success_at) : "Never"}</Row>
       </dl>
     );
   }

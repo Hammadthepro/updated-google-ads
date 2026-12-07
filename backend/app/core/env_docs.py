@@ -18,7 +18,7 @@ HEAD = """# Countersign (Google Ads agent · every change countersigned) — exa
 # Check your file any time (prints no values):   bash scripts/check-env.sh
 # Fill blank values from your environment variables / Codespaces secrets: cd backend && python -m app.cli populate-env
 #
-# Credentials for Google Ads, GA4, Business Profile, Groq, Claude, Places and PageSpeed can also be entered on the
+# Credentials for Google Ads, GA4, Business Profile, Places and PageSpeed can also be entered on the
 # Integrations page (encrypted in the database). Variables here are the fallback when nothing is saved there.
 # Blank = use the default. Do not put quotes or spaces around values.
 """
@@ -44,11 +44,8 @@ NOTES = {
                    "# OAuth client = where you authorise Ads (different from the sign-in client above).\n"
                    "# GOOGLE_ADS_LOGIN_CUSTOMER_ID is optional: the manager (MCC) is chosen on the Integrations page and client accounts are discovered from it."),
     "Website research": "# Optional. PageSpeed works without a key at a low quota.",
-    "AI (Groq)": ("# Groq needs GROQ_API_KEY and GROQ_MODEL (exact Groq model ID, https://console.groq.com/docs/models).\n"
-                  "# Which models you can use depends on your Groq plan (e.g. the Llama models are Enterprise-only for some accounts).\n"
-                  "# The Integrations page lists what your key can use and sends a real JSON-mode request to each model before it is activated.\n"
-                  "# Use a different model family for GROQ_CHALLENGER_MODEL than for GROQ_MODEL so the critic is independent."),
-    "AI (Claude)": "# Optional fallback for the Claude integration; the model is chosen on the Integrations page (default claude-opus-5-5).",
+    "AI": ("# The Main AI is OpenRouter only: its API key and model are entered on the AI settings page (the key is stored encrypted, never in .env).\n"
+           "# These variables only tune how much the app asks of it per request."),
     "Email": "# Alert emails are sent when SMTP_HOST is set; otherwise alerts stay in the app and are marked as not emailed.",
 }
 KEEP_DEFAULT = {"APP_ENV", "LOG_LEVEL", "GOOGLE_ADS_WRITES_ENABLED", "AUTO_NEGATIVES_MODE", "EMERGENCY_BRAKE_WRITE_MODE",
@@ -103,9 +100,9 @@ def render_docs() -> str:
          "- The Google API does not expose the access level, so the dashboard shows what the real responses prove (API enabled; test-only / production account readable) and links to the Overview page.", "",
          "## Google Ads IDs",
          "Client accounts are **not configured in `.env`**. Connect Google Ads on the Integrations page, choose your manager (MCC) there, and the app discovers every client account below it (`customer_client`) and stores them in the database. `GOOGLE_ADS_LOGIN_CUSTOMER_ID` is only an optional pre-selection of the manager. `GOOGLE_ADS_CUSTOMER_ID` was removed. Dashes are accepted and removed; IDs are stored as 10 digits.", "",
-         "## Groq",
-         "Groq is used as soon as `GROQ_API_KEY` and `GROQ_MODEL` are set — here or on the Integrations page (recommended, then run Test Connection). `GROQ_MODEL` drafts; `GROQ_CHALLENGER_MODEL` critiques (blank = same model). "
-         "Model names are not hard-coded and **which models you can use depends on your Groq plan**: the Integrations page lists what your key can access and sends a real JSON-mode request to the primary and the challenger model. Use a different model family for the challenger so the critique is independent. See https://console.groq.com/docs/models.", "",
+         "## AI (OpenRouter)",
+         "The Main AI is **OpenRouter only**. Enter the OpenRouter API key and choose a model on the AI settings page (admin): the key is stored encrypted with `TOKEN_ENCRYPTION_KEY` and never returned. "
+         "The page lists the models your key can use and sends a real request before the Main AI is activated. There is no second AI and no reviewer: the Main AI drafts, code validates, a person approves. See https://openrouter.ai/models.", "",
          "## Checklist"]
     for grp, vs in g.items():
         o += ["", f"### {grp}", "", "| Variable | Needed | Default | Purpose | Read by |", "|---|---|---|---|---|"]

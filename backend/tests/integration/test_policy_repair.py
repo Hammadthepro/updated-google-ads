@@ -10,7 +10,7 @@ from app.adapters.base import InvalidInput
 from app.adapters.google_ads.real import failure_details
 from app.db.session import session_scope
 from app.models import CampaignPlan, ValidationRun
-from app.services import auto_improve
+from app.services import draft_repairs
 from tests.conftest import ADMIN, Api
 from tests.integration.test_intake_budget_targets import _setup
 
@@ -68,7 +68,7 @@ def test_two_match_type_violations_on_one_keyword_are_removed_and_the_campaign_r
                                         "fields": {"monthly_budget": 1500, "weekly_target": 2, "services": ["Drain Cleaning"]}}).json()
     with session_scope() as db:
         plan = db.get(CampaignPlan, t["plan_id"])
-        reps = (plan.challenger or {}).get("policy_repairs") or []
+        reps = (plan.competition or {}).get("policy_repairs") or []
         kws = {k["text"] for g in plan.draft["ad_groups"] for k in g["keywords"]}
         vr = db.query(ValidationRun).filter(ValidationRun.task_id == t["id"]).order_by(ValidationRun.created_at.desc()).first()
     assert reps and reps[0]["removed"], reps  # the repair ran on a keyword the draft really contained
@@ -85,13 +85,13 @@ def test_category_wide_restriction_removes_nothing_and_stays_a_blocker():
     draft = {"ad_groups": [{"name": "Emergency", "keywords": [{"text": t, "match_type": m} for t in ("a b", "c d", "e f", "g h") for m in ("EXACT", "PHRASE")]}]}
     errs = [{"code": "GOOGLE_POLICY", "google": {"resource": "ad_group_criterion", "keyword": t, "match_type": "EXACT", "ad_group": "Emergency",
                                                  "operation_index": i, "policy": POLICY}} for i, t in enumerate(("a b", "c d", "e f"))]
-    d, removed, kept = auto_improve.policy_repair(draft, "CAMPAIGN", errs)
+    d, removed, kept = draft_repairs.policy_repair(draft, "CAMPAIGN", errs)
     assert removed == [] and d == draft and all(k.get("category_level") for k in kept) and "whole category or account" in kept[0]["reason"]
     one = [{"code": "GOOGLE_POLICY", "google": {"resource": "ad_group_criterion", "keyword": "a b", "match_type": m, "ad_group": "Emergency",
                                                 "operation_index": i, "policy": POLICY}} for i, m in ((79, "EXACT"), (80, "PHRASE"))]
-    d2, removed2, kept2 = auto_improve.policy_repair(draft, "CAMPAIGN", one)
+    d2, removed2, kept2 = draft_repairs.policy_repair(draft, "CAMPAIGN", one)
     assert removed2[0]["match_types_removed"] == ["EXACT", "PHRASE"] and removed2[0]["operations"] == [79, 80] and not kept2
     assert "a b" not in {k["text"] for k in d2["ad_groups"][0]["keywords"]} and removed2[0]["keywords_left"] == 3
     only = {"ad_groups": [{"name": "Solo", "keywords": [{"text": "a b", "match_type": "EXACT"}]}]}
-    d3, removed3, kept3 = auto_improve.policy_repair(only, "CAMPAIGN", [{**one[0], "google": {**one[0]["google"], "ad_group": "Solo"}}])
+    d3, removed3, kept3 = draft_repairs.policy_repair(only, "CAMPAIGN", [{**one[0], "google": {**one[0]["google"], "ad_group": "Solo"}}])
     assert removed3 == [] and "without keywords" in kept3[0]["reason"]  # an ad group is never emptied to pass validation

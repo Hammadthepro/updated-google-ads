@@ -236,66 +236,13 @@ def test_modes_require_a_passing_connection_and_writes_need_both_keys(monkeypatc
         registry.get("google_ads")
 
 
-def test_ga4_and_groq_and_claude_steps():
+def test_ga4_steps():
     with session_scope() as db:
         _save_ads(db)
         svc.save(db, "ga4", settings={"property_id": "42"}, secrets={"refresh_token": "1//0ga4refresh"}, user_id=None)
         res = svc.test_connection(db, "ga4", http=_client(_google_handler()))
         assert res["ok"] and [s["name"] for s in res["steps"]][-1] == "Run report (Data API)"
 
-        svc.save(db, "groq", settings={"model": "llama-x", "challenger_model": "other"}, secrets={"api_key": "gsk_abcdefghijk"}, user_id=None)
-        chat_calls = []
-
-        def groq_handler(req):
-            if req.url.path.endswith("/models"):
-                return httpx.Response(200, json={"data": [{"id": "llama-x"}, {"id": "other"}]})
-            body = json.loads(req.content)
-            chat_calls.append(body["model"])
-            assert body["response_format"] == {"type": "json_object"}  # the mode the app actually uses
-            return httpx.Response(200, json={"choices": [{"message": {"content": '{"ok": true}'}}], "usage": {"total_tokens": 20}})
-        groq = _client(groq_handler)
-        res = svc.test_connection(db, "groq", http=groq)
-        assert res["connected"] and chat_calls == ["llama-x", "other"]
-        assert {k: v["status"] for k, v in res["subtests"].items()} == {"auth": "PASSED", "primary": "PASSED", "challenger": "PASSED"}
-        # primary-only run keeps the stored challenger result
-        chat_calls.clear()
-        r2 = svc.test_connection(db, "groq", http=groq, target="primary")
-        assert chat_calls == ["llama-x"] and r2["connected"] and svc.serialize(db, "groq")["display"]["label"] == "Connected"
-        # a model that is not in the account's list fails with a useful message
-        svc.save(db, "groq", settings={"model": "missing-model"}, secrets={}, user_id=None)
-        res = svc.test_connection(db, "groq", http=groq)
-        assert not res["connected"] and res["subtests"]["primary"]["status"] == "FAILED" and "not in your Groq model list" in res["subtests"]["primary"]["detail"]
-        # 200 but not JSON → fail (JSON mode is required)
-        svc.save(db, "groq", settings={"model": "llama-x"}, secrets={}, user_id=None)
-        bad = _client(lambda req: httpx.Response(200, json={"data": [{"id": "llama-x"}, {"id": "other"}]}) if req.url.path.endswith("/models")
-                      else httpx.Response(200, json={"choices": [{"message": {"content": "sure! here you go"}}]}))
-        res = svc.test_connection(db, "groq", http=bad, target="primary")
-        assert res["subtests"]["primary"]["status"] == "FAILED" and "valid JSON" in res["subtests"]["primary"]["detail"]
-        # 429 and timeouts are reported, not hidden
-        limited = _client(lambda req: httpx.Response(200, json={"data": [{"id": "llama-x"}]}) if req.url.path.endswith("/models")
-                          else httpx.Response(429, json={"error": {"message": "rate limit"}}))
-        res = svc.test_connection(db, "groq", http=limited, target="primary")
-        assert res["subtests"]["primary"]["status"] == "FAILED" and "Rate limit" in res["subtests"]["primary"]["hint"]
-
-        def boom(req):
-            if req.url.path.endswith("/models"):
-                return httpx.Response(200, json={"data": [{"id": "llama-x"}]})
-            raise httpx.ReadTimeout("slow")
-        res = svc.test_connection(db, "groq", http=_client(boom), target="primary")
-        assert "Timed out" in res["subtests"]["primary"]["detail"]
-        svc.save(db, "groq", settings={"model": "llama-x", "challenger_model": ""}, secrets={}, user_id=None)
-        res = svc.test_connection(db, "groq", http=groq)
-        assert res["subtests"]["challenger"]["status"] == "SKIPPED" and res["connected"]  # blank challenger falls back to the primary
-
-        svc.save(db, "claude", settings={"model": "claude-opus-5-5"}, secrets={"api_key": "sk-ant-fake"}, user_id=None)
-
-        def claude(req):
-            assert req.headers["x-api-key"] == "sk-ant-fake" and "anthropic-version" in req.headers
-            return httpx.Response(200, json={"data": [{"id": "claude-opus-5-5"}]})
-        assert svc.test_connection(db, "claude", http=_client(claude))["ok"]
-        bad = _client(lambda req: httpx.Response(401, json={"error": {"type": "authentication_error", "message": "invalid x-api-key"}}))
-        res = svc.test_connection(db, "claude", http=bad)
-        assert not res["ok"] and res["status"] == "CONNECTION_FAILED"
 
 
 def test_oauth_state_is_single_use_user_bound_and_pkce():
@@ -323,7 +270,7 @@ def test_oauth_state_is_single_use_user_bound_and_pkce():
 def test_only_super_admin_can_manage_integrations():
     for email in ("admin@napollo.example", "manager@napollo.example", "analyst@napollo.example"):
         a = Api(email)
-        assert a.c.put("/api/v1/integrations/groq", json={"secrets": {"api_key": "x"}}, headers=a._h()).status_code == 403
+        assert a.c.put("/api/v1/integrations/ga4", json={"secrets": {"refresh_token": "x"}}, headers=a._h()).status_code == 403
         assert a.post("/integrations/google_ads/test").status_code == 403
     assert Api("analyst@napollo.example").get("/integrations/health").status_code == 200
 
@@ -346,13 +293,13 @@ def test_saving_credentials_refuses_the_public_development_key(monkeypatch):
     reset_settings_cache()
     try:
         sup = Api(SUPER)
-        r = sup.c.put("/api/v1/integrations/groq", json={"secrets": {"api_key": "gsk_x"}}, headers=sup._h())
+        r = sup.c.put("/api/v1/integrations/ga4", json={"secrets": {"refresh_token": "1//x"}}, headers=sup._h())
         assert r.status_code in (400, 422) and "TOKEN_ENCRYPTION_KEY" in r.text
-        assert sup.c.put("/api/v1/integrations/groq", json={"settings": {"model": "llama-3.3-70b-versatile"}}, headers=sup._h()).status_code == 200  # non-secret settings are fine
+        assert sup.c.put("/api/v1/integrations/ga4", json={"settings": {"property_id": "42"}}, headers=sup._h()).status_code == 200  # non-secret settings are fine
         monkeypatch.setenv("APP_SECRET_KEY", "r" * 48)
         reset_settings_cache()
         sup = Api(SUPER)  # session cookies are signed with the secret, so a new one needs a new session
-        assert sup.c.put("/api/v1/integrations/groq", json={"secrets": {"api_key": "gsk_x"}}, headers=sup._h()).status_code == 200
+        assert sup.c.put("/api/v1/integrations/ga4", json={"secrets": {"refresh_token": "1//x"}}, headers=sup._h()).status_code == 200
     finally:
         monkeypatch.undo()
         reset_settings_cache()

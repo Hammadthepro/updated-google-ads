@@ -1,68 +1,10 @@
-import { providerName } from "./campaignBuild/buildModel";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import { useAction } from "../lib/hooks";
-import { useAuth } from "../lib/auth";
 import { ResearchAppendix } from "./ResearchAppendix";
-import { ChallengerFindings } from "./campaignBuild/ChallengerFindings";
-import { Badge, Button, Card, dt, EmptyState, ErrorBox, Field, Input, Notice, Select, Spinner, StatusBadge, Textarea } from "./ui";
-
-const SIDE_LABEL: Record<string, string> = { internal: "Main AI", claude: "Second drafter" };  // roles; the provider is shown beside them
-
-export function CompetitionPanel({ comp }: { comp: any }) {
-  if (!comp || !comp.providers) return <EmptyState message="This plan was not produced by the AI competition." />;
-  const cmp = comp.comparison ?? {};
-  return (
-    <div className="space-y-4">
-      <div className="grid gap-3 md:grid-cols-2">
-        {Object.entries(comp.providers).map(([side, p]: any) => (
-          <div key={side} className="rounded-lg border border-rule p-3 text-sm">
-            <div className="flex items-center justify-between"><b>{SIDE_LABEL[side]}</b><Badge tone={p.source === "LIVE" ? "green" : "violet"}>{p.source === "LIVE" ? "LIVE AI" : "TEST FIXTURE"}</Badge></div>
-            <div className="mt-1 text-muted">{providerName(p.provider ?? "")} · {p.model ?? "no draft"}</div>
-            <div className="text-xs text-muted">prompt {p.prompt ?? "—"}</div>
-            {comp.errors?.[side] && <div className="mt-1 text-xs text-brake">Failed: {comp.errors[side]}</div>}
-          </div>
-        ))}
-      </div>
-      <Notice tone="blue">Both sides received <b>identical input</b> (hash <code>{String(comp.input_hash).slice(0, 12)}…</code>), drafted independently, then challenged the other side’s draft. The final plan is built by <b>rules</b>, not by either AI. Agreement between the two is a signal, not proof.</Notice>
-      {comp.mode === "single" && <Notice tone="amber"><b>Only one AI produced a draft.</b> {comp.degraded_reason}</Notice>}
-      {cmp.comparable && (
-        <dl className="grid gap-2 text-sm sm:grid-cols-4">
-          <div><dt className="text-muted">Ad groups in common</dt><dd className="font-medium">{cmp.ad_groups.both} of {cmp.ad_groups.both + cmp.ad_groups.internal_only + cmp.ad_groups.claude_only}</dd></div>
-          <div><dt className="text-muted">Keywords in common</dt><dd className="font-medium">{cmp.keywords.both} · overlap {Math.round(cmp.keywords.jaccard * 100)}%</dd></div>
-          <div><dt className="text-muted">Only internal / only Claude</dt><dd className="font-medium">{cmp.keywords.internal_only} / {cmp.keywords.claude_only}</dd></div>
-          <div><dt className="text-muted">Bidding</dt><dd className="font-medium">{cmp.bidding.same ? "same" : `${cmp.bidding.internal} vs ${cmp.bidding.claude}`}</dd></div>
-        </dl>
-      )}
-      <div>
-        <h4 className="mb-1 text-sm font-semibold">Cross-challenges</h4>
-        {Object.entries(comp.challenges ?? {}).map(([k, c]: any) => (
-          <details key={k} className="mb-1 rounded border border-rule px-3 py-2 text-sm">
-            <summary className="cursor-pointer">{k.replace(/_/g, " ")} · <StatusBadge value={c.report.verdict} /> · {c.report.objections.length} objection(s)</summary>
-            <ul className="mt-2 list-disc space-y-1 pl-5">
-              {c.report.objections.map((o: any, i: number) => <li key={i}><Badge tone={o.severity === "HIGH" ? "red" : o.severity === "MEDIUM" ? "amber" : "slate"}>{o.category}</Badge> {o.message}</li>)}
-              {c.report.agreements.map((a: string, i: number) => <li key={`a${i}`} className="text-signed">{a}</li>)}
-            </ul>
-          </details>
-        ))}
-      </div>
-      <details className="rounded border border-rule px-3 py-2 text-sm">
-        <summary className="cursor-pointer font-medium">How the final plan was consolidated</summary>
-        <ul className="mt-2 list-disc pl-5 text-muted">{comp.consolidation.rules.map((r: string) => <li key={r}>{r}</li>)}</ul>
-        {comp.consolidation.notes?.map((n: string) => <p key={n} className="mt-1 text-hold-text">{n}</p>)}
-        {comp.consolidation.groups.map((g: any) => (
-          <div key={g.service} className="mt-3">
-            <div className="font-medium">{g.service}</div>
-            <div className="text-xs text-muted">Ad: {g.ad?.winner ? `${SIDE_LABEL[g.ad.winner]}'s ad kept` : "n/a"}{g.ad?.added_from_other_side?.length ? ` · +${g.ad.added_from_other_side.length} headline(s) from the other side` : ""}{g.ad?.dropped_headlines?.length ? ` · dropped: ${g.ad.dropped_headlines.join(", ")}` : ""}</div>
-            {g.dropped.length > 0 && <ul className="mt-1 list-disc pl-5 text-xs text-muted">{g.dropped.map((d: any, i: number) => <li key={i}>dropped “{d.keyword}” [{d.match_type}] — {d.reason}</li>)}</ul>}
-          </div>
-        ))}
-      </details>
-    </div>
-  );
-}
+import { Badge, Button, Card, dt, EmptyState, ErrorBox, Field, Input, Select, Spinner, StatusBadge, Textarea } from "./ui";
 
 export function DiffView({ diff, empty = "No difference from the AI-consolidated original." }: { diff: any; empty?: string }) {
   if (!diff) return null;
@@ -193,7 +135,6 @@ function Versions({ planId, approvalId, versions, canRestore }: { planId: string
 }
 
 export function PlanReview({ planId, approvalId, canEdit, editable }: { planId: string; approvalId: string; canEdit: boolean; editable: boolean }) {
-  const { can } = useAuth();
   const plan = useQuery({ queryKey: ["plan", planId], queryFn: () => api.get(`/plans/${planId}`) });
   const diff = useQuery({ queryKey: ["plan-diff", planId], queryFn: () => api.get(`/plans/${planId}/diff`) });
   const versions = useQuery({ queryKey: ["plan-versions", planId], queryFn: () => api.get(`/plans/${planId}/versions`) });
@@ -201,16 +142,11 @@ export function PlanReview({ planId, approvalId, canEdit, editable }: { planId: 
   const p = plan.data;
   return (
     <div className="space-y-5">
-      {p.task_id && can("users.manage") && <details className="rounded border border-rule px-3 py-2 text-sm">
-        <summary className="cursor-pointer font-medium text-fg">Technical audit trail: Challenger findings</summary>
-        <div className="mt-2"><ChallengerFindings taskId={p.task_id} audit /></div></details>}
-      <Card title="AI competition"><CompetitionPanel comp={p.competition} /></Card>
       <Card title={<span>Original AI plan → current version {p.version}</span>}><DiffView diff={diff.data} /></Card>
       {(versions.data?.length ?? 0) > 1 && <Versions planId={planId} approvalId={approvalId} versions={versions.data} canRestore={canEdit && editable} />}
       {canEdit && editable ? <Card title={<span id="edit">Edit this plan</span>}><PlanEditor approvalId={approvalId} draft={p.draft} scope={p.scope} /></Card>
         : <p className="text-xs text-muted">Only open approvals can be edited. <Link className="text-fg" to="/approvals">Back to approvals</Link></p>}
-      <ResearchAppendix planId={planId} draft={p.draft} adGroups={<p className="text-xs text-muted">The ad groups and ads of this version are shown with the approval above.</p>}
-        aiReview={<CompetitionPanel comp={p.competition} />} />
+      <ResearchAppendix planId={planId} draft={p.draft} adGroups={<p className="text-xs text-muted">The ad groups and ads of this version are shown with the approval above.</p>} />
     </div>
   );
 }

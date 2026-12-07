@@ -15,7 +15,7 @@ describe("GA4 coverage", () => {
     const calls: [string, string, any][] = [];
     globalThis.fetch = vi.fn(async (u: any, init: any = {}) => { calls.push([String(u), init.method ?? "GET", init.body]); return json(COV); }) as any;
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><Ga4Coverage canManage connected /></MemoryRouter></QueryClientProvider>);
-    expect(await screen.findByText(/3 propert\(ies\) found/)).toBeInTheDocument();
+    expect(await screen.findByText(/3 properties found/)).toBeInTheDocument();
     expect(screen.getByText(/2 account\(s\) need a one-time choice or more GA4 permissions/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show 3 account(s)" }));
     expect(screen.getByText("Linked (verified in GA4)")).toBeInTheDocument();

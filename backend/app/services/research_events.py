@@ -28,11 +28,11 @@ logger = logging.getLogger(__name__)
 KINDS = {
     "audit_started", "audit_completed", "audit_failed",
     "stage_started", "stage_completed", "stage_failed", "stage_skipped", "stage_waiting",
-    "source_discovered", "url_crawling", "page_extracted", "page_failed", "crawl_blocked",
+    "source_discovered", "url_crawling", "page_extracted", "page_failed", "crawl_blocked", "crawl_stopped",
     "competitor_identified", "keyword_discovery", "location_identified", "web_result",
     "research_stored", "evidence_validated", "provider_unavailable", "provider_failed", "note",
     # campaign build: what the AI is asked, when it is waiting on a provider, and what came back
-    "ai_request", "ai_waiting", "ai_failed", "ai_result", "challenger_dispatched", "challenger_result", "challenger_failed", "plan_stored", "metric_computed",
+    "ai_request", "ai_waiting", "ai_failed", "ai_repaired", "ai_result", "plan_stored", "metric_computed",
     # SerpApi research: the query sent (or served from cache), public ads seen, local businesses seen
     "serp_query", "sponsored_ad", "local_business",
 }

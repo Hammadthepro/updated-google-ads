@@ -18,12 +18,12 @@ function mount(a: any) {
     <MemoryRouter initialEntries={["/approvals/a1"]}><Routes><Route path="/approvals/:id" element={<ApprovalDetail />} /></Routes></MemoryRouter></QueryClientProvider>);
 }
 
-describe("Approval gate: technical blockers vs advisory AI recommendations", () => {
-  it("shows technical publishing blockers as blocking, and says advisory AI recommendations never block", async () => {
+describe("Approval gate: technical blockers", () => {
+  it("shows technical publishing blockers as blocking, and says only deterministic validation blocks", async () => {
     mount(approval());
     expect(await screen.findByText("Remaining blockers")).toBeInTheDocument();
     expect(screen.getByText(/1 technical publishing blocker\(s\)/)).toBeInTheDocument();
-    expect(screen.getByText(/advisory AI recommendations never do/)).toBeInTheDocument();
+    expect(screen.getByText(/Only deterministic technical validation blocks approval/)).toBeInTheDocument();
     expect(within(screen.getByRole("list", { name: "Blockers" })).getByText("NO_KEYWORDS")).toBeInTheDocument();
   });
   it("says there are no blockers when technical validation passed", async () => {

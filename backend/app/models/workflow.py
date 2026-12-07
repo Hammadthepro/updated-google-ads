@@ -121,7 +121,7 @@ class AIRun(TenantMixin, TimestampMixin, Base):
     error_kind: Mapped[str] = mapped_column(String(40), default="")           # tpm_exceeded | rate_limited | context_length | output_truncated | malformed_json | schema_invalid | ...
     stage: Mapped[str] = mapped_column(String(60), default="")                # e.g. "spec" or "ad groups 5-8" for a staged draft
     prompt_estimate: Mapped[int] = mapped_column(Integer, default=0)          # tokens the app estimated before sending
-    role: Mapped[str] = mapped_column(String(20), default="")                 # main | challenger | second_drafter
+    role: Mapped[str] = mapped_column(String(20), default="")                 # main (older runs may say challenger | second_drafter)
     request_id: Mapped[str] = mapped_column(String(32), default="")           # one id per provider request, for tracing
     cost_usd: Mapped[float | None] = mapped_column(Float, nullable=True)      # only when known: provider-reported or from a configured price
     cost_source: Mapped[str] = mapped_column(String(20), default="")          # provider | configured_price | "" (unknown)
@@ -135,14 +135,14 @@ class CampaignPlan(TenantMixin, TimestampMixin, Base):
     scope: Mapped[str] = mapped_column(String(20))  # CAMPAIGN / AD_GROUP / AD / KEYWORDS / CHANGE
     version: Mapped[int] = mapped_column(Integer, default=1)
     draft: Mapped[dict] = mapped_column(JSONType, default=dict)
-    challenger: Mapped[dict] = mapped_column(JSONType, default=dict)
+    challenger: Mapped[dict] = mapped_column(JSONType, default=dict)  # legacy (Challenger AI removed): kept for old plans, never read or written
     human_comparison: Mapped[dict] = mapped_column(JSONType, default=dict)
     playbook_rule_ids: Mapped[list] = mapped_column(JSONType, default=list)
     draft_ai_run_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    challenger_ai_run_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    challenger_ai_run_id: Mapped[str | None] = mapped_column(String(32), nullable=True)  # legacy, never read or written
     status: Mapped[str] = mapped_column(String(20), default="DRAFTED")
     source_type: Mapped[str] = mapped_column(String(8), default="NONE")
-    # dual-LLM competition record: both drafts, both cross-challenges, comparison and consolidation rationale
+    # the Main AI draft record: provider / model / prompt, the raw draft, the consolidation rationale and any policy repairs
     competition: Mapped[dict] = mapped_column(JSONType, default=dict)
     original: Mapped[dict] = mapped_column(JSONType, default=dict)   # the AI-consolidated plan before any human edit
     parent_plan_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
@@ -183,7 +183,7 @@ class Approval(TenantMixin, TimestampMixin, Base):
     validation_run_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     validation_summary: Mapped[dict] = mapped_column(JSONType, default=dict)
     ai_explanation: Mapped[str] = mapped_column(Text, default="")
-    context: Mapped[dict] = mapped_column(JSONType, default=dict)  # measurement, feasibility, fixes, challenger...
+    context: Mapped[dict] = mapped_column(JSONType, default=dict)  # measurement, feasibility, fixes...
     requested_by_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     status: Mapped[str] = mapped_column(String(24), default="PENDING_APPROVAL", index=True)
     decided_by_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
@@ -243,8 +243,8 @@ class Operation(TenantMixin, TimestampMixin, Base):
 
 
 class ChallengerResolution(TenantMixin, TimestampMixin, Base):
-    """What the team did about one Challenger objection: applied its fix (a new plan version), edited manually, asked the Main AI to
-    revise, or dismissed it with a reason. Kept for every action; never deleted, so dismissed concerns stay in the audit history."""
+    """LEGACY (the Challenger AI was removed): what the team did about one Challenger objection. The table and its rows are kept for
+    the audit history; the application no longer reads or writes it."""
 
     __tablename__ = "challenger_resolutions"
     task_id: Mapped[str] = mapped_column(String(32), index=True)

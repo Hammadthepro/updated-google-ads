@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.adapters import registry
 from app.adapters.base import AdapterError
 from app.services.ad_policy import DESCRIPTION_MAX, HEADLINE_MAX, PATH_MAX, policy_issues_for_text
-from app.core.util import normalize_term, payload_hash
+from app.core.util import daily_budget_micros, normalize_term, payload_hash
 from app.models import Business, ValidationRun
 from app.services import crawler_service, settings_service, measurement
 
@@ -299,7 +299,8 @@ def validate(db: Session, payload: dict, business: Business, *, existing_keyword
             if amount <= 0:
                 errors.append(_err("BUDGET", "Daily budget must be greater than zero"))
             monthly = (payload.get("internal") or {}).get("monthly_budget")
-            if monthly and op.get("op") == "create" and abs(amount / 1e6 - monthly / 30.4) > 0.05:
+            # the daily amount is monthly/30.4 rounded to the account currency's unit: cents, or whole units (util.daily_budget_micros)
+            if monthly and op.get("op") == "create" and amount not in {daily_budget_micros(monthly, "USD"), daily_budget_micros(monthly, "XXX")}:
                 errors.append(_err("BUDGET", f"Daily budget {amount / 1e6:.2f} does not match monthly {monthly}/30.4"))
         if r == "campaign_criterion" and f.get("type") in ("LOCATION", "PROXIMITY"):
             has_location = True
@@ -466,7 +467,7 @@ def serialize(v: ValidationRun | None) -> dict | None:
 
 
 def blocker_message(errors: list[dict], approval_id: str) -> str:
-    """Why an approval cannot be approved: the technical publishing blockers by rule. AI review findings are never among them."""
+    """Why an approval cannot be approved: the technical publishing blockers, by rule."""
     shown = "; ".join(f"{e['code']}: {e['message']}" for e in errors[:5]) + (f"; and {len(errors) - 5} more" if len(errors) > 5 else "")
     return (f"Technical validation failed with {len(errors)} publishing blocker(s) — approval {approval_id} cannot be approved until they are "
-            f"fixed: {shown}. Advisory AI review recommendations do not block approval.")
+            f"fixed: {shown}.")

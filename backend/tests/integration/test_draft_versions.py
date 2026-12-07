@@ -7,7 +7,7 @@ import pytest
 
 from app.db.session import session_scope
 from app.models import Approval, CampaignPlan
-from app.services import competition, planner
+from app.services import consolidation, planner
 from tests.conftest import ADMIN, Api
 from tests.integration.test_intake_v2 import _fixture_client
 
@@ -23,12 +23,12 @@ def _build(api: Api, name: str) -> dict:
 @pytest.fixture
 def seen(monkeypatch):
     calls = []
-    real = competition.run
+    real = consolidation.run
 
     def spy(db, **kw):
         calls.append(kw["payload"].get("revision"))
         return real(db, **kw)
-    monkeypatch.setattr(competition, "run", spy)
+    monkeypatch.setattr(consolidation, "run", spy)
     return calls
 
 

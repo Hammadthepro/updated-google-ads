@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { useAction } from "../lib/hooks";
-import { Badge, Button, ConfirmDialog, cx, dt, ErrorBox, Field, Input, Notice, Select, since } from "./ui";
+import { Badge, Button, ConfirmDialog, cx, dt, ErrorBox, Field, Input, Select, since } from "./ui";
 
-/** Main AI and Challenger AI: provider, model, write-only key, real connection test, model facts, save. The API key typed here is sent
+/** Main AI (OpenRouter only): provider, model, write-only key, real connection test, model facts, save. The API key typed here is sent
  *  once to the server (to test or save) and dropped from memory afterwards; it is never stored in the browser and never shown again. */
 
 const KIND_TEXT: Record<string, string> = {
@@ -20,10 +20,9 @@ const STATUS: Record<string, [string, string]> = {
 const CAP_LABEL: Record<string, string> = { tools: "Tool calling", structured_output: "Structured output", vision: "Image input", reasoning: "Reasoning controls", chat: "Chat" };
 const ROLE_TEXT: Record<string, { title: string; short: string; text: string }> = {
   main: { title: "Main AI", short: "Does the agent's AI work", text: "Does the work: research synthesis, planning, campaign drafting, diagnosis and the agent's other AI tasks." },
-  challenger: { title: "Challenger AI", short: "Independently reviews important Main AI outputs", text: "Independently reviews important Main AI outputs with their evidence. A reviewer only: it never approves, overrides rules or acts in Google Ads." },
 };
 
-type Form = { provider: string; model: string; api_key: string; enabled: boolean; pricing: { input: string; output: string }; review_policy: Record<string, boolean>;
+type Form = { provider: string; model: string; api_key: string; enabled: boolean; pricing: { input: string; output: string };
   caps: Record<string, string> };
 const CAP_ORDER = ["max_input_tokens", "max_output_tokens", "max_total_tokens", "task_budget_tokens", "client_daily_tokens", "client_monthly_tokens"];
 const capsOf = (c: any): Record<string, string> => Object.fromEntries(CAP_ORDER.map((k) => [k, c?.[k] != null ? String(c[k]) : ""]));
@@ -54,12 +53,12 @@ export const ROLE_LABEL: Record<string, string> = { CONNECTED: "Connected", FAIL
 
 /** One AI role as an integration row: the same collapsed header (status, last test, quick test) as every other provider; the settings
  *  open below it. */
-export function AIRoleRow({ role, data, providers, canManage, other, open, onToggle }: { role: "main" | "challenger"; data: any; providers: any[];
-  canManage: boolean; other: any; open: boolean; onToggle: () => void }) {
+export function AIRoleRow({ role, data, providers, canManage, open, onToggle }: { role: "main"; data: any; providers: any[];
+  canManage: boolean; open: boolean; onToggle: () => void }) {
   const qc = useQueryClient();
   const t = ROLE_TEXT[role];
   const init = (): Form => ({ provider: data.provider || "", model: data.model || "", api_key: "", enabled: !!data.enabled,
-    pricing: { input: data.pricing?.input?.toString() ?? "", output: data.pricing?.output?.toString() ?? "" }, review_policy: data.review_policy ?? {},
+    pricing: { input: data.pricing?.input?.toString() ?? "", output: data.pricing?.output?.toString() ?? "" },
     caps: capsOf(data.caps) });
   const [f, setF] = useState<Form>(init);
   const [manual, setManual] = useState(false);
@@ -70,8 +69,7 @@ export function AIRoleRow({ role, data, providers, canManage, other, open, onTog
   const keyNote = !f.provider ? "" : !sameProvider ? `Enter a ${spec?.label ?? ""} API key (the saved key belongs to another provider).`
     : data.key.unreadable ? "The stored key cannot be decrypted (the server's encryption key changed). Enter it again."
     : data.key.source === "saved" ? `Saved · fingerprint ${data.key.fingerprint}. Leave blank to keep it.`
-    : data.key.source === "groq_integration" ? "Using the existing Groq key (from .env). Enter a key here to use a separate one."
-    : data.key.source === "claude_integration" ? "Using the existing Anthropic key (from .env). Enter a key here to use a separate one." : "No key saved.";
+    : "No key saved.";
   const inv = [["ai-roles"], ["integrations"]];
   const discover = useAction((body: any) => api.post(`/ai/roles/${role}/models`, body), []);
   const test = useAction((body: any) => api.post(`/ai/roles/${role}/test`, body), inv);
@@ -83,15 +81,12 @@ export function AIRoleRow({ role, data, providers, canManage, other, open, onTog
   const probe = () => ({ provider: f.provider, model: f.model, ...(f.api_key ? { api_key: f.api_key } : {}) });
   const dirty = f.provider !== (data.provider || "") || f.model !== (data.model || "") || !!f.api_key || f.enabled !== !!data.enabled
     || f.pricing.input !== (data.pricing?.input?.toString() ?? "") || f.pricing.output !== (data.pricing?.output?.toString() ?? "")
-    || (role === "challenger" && JSON.stringify(f.review_policy) !== JSON.stringify(data.review_policy ?? {}))
     || JSON.stringify(capsBody(f.caps)) !== JSON.stringify(capsBody(capsOf(data.caps)));
   const [label, tone] = STATUS[data.status] ?? STATUS.NOT_CONFIGURED;
-  const sameAsMain = role === "challenger" && other && f.provider && f.provider === other.provider;
   const lastTest = test.data ?? (data.last_test?.at ? { ok: data.last_test.ok, steps: data.last_test.steps, error: data.last_test.error ? { message: data.last_test.error, kind: data.last_test.error_kind } : null, recorded: true, at: data.last_test.at } : null);
   const doSave = () => save.mutate({
     provider: f.provider, model: f.model, enabled: f.enabled, ...(f.api_key ? { api_key: f.api_key } : {}),
     pricing: f.pricing.input !== "" && f.pricing.output !== "" ? { input: f.pricing.input, output: f.pricing.output } : {},
-    ...(role === "challenger" ? { review_policy: f.review_policy } : {}),
     caps: capsBody(f.caps),
   }, { onSuccess: () => { setF((x) => ({ ...x, api_key: "" })); qc.invalidateQueries({ queryKey: ["ai-roles"] }); } });
   const id = `ai_${role}`;
@@ -125,7 +120,6 @@ export function AIRoleRow({ role, data, providers, canManage, other, open, onTog
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-2xl">
           <p className="text-[13px] leading-5 text-muted">{t.text}</p>
-          {role === "challenger" && !data.enabled && <p className="mt-1 text-xs text-muted">Challenger AI is off: drafts are checked by the Main AI and the deterministic validation only, and every result says that no independent review was performed.</p>}
         </div>
         <label className={cx("flex shrink-0 items-center gap-2 text-xs font-medium", canManage ? "cursor-pointer text-fg" : "text-muted")}>
           <input type="checkbox" role="switch" aria-checked={f.enabled} className="h-4 w-4 accent-ink" disabled={!canManage}
@@ -169,19 +163,6 @@ export function AIRoleRow({ role, data, providers, canManage, other, open, onTog
         </div>
 
         <div className="rounded-ctrl bg-subtle px-3 py-2.5"><ModelFacts m={selected?.id ? selected : f.model ? { id: f.model } : null} hiddenReason={selected?.hidden_reason} /></div>
-
-        {role === "challenger" && (
-          <fieldset className="space-y-1.5">
-            <legend className="text-xs font-medium text-fg">What the Challenger reviews</legend>
-            {Object.entries(data.reviews ?? {}).map(([k, r]: any) => (
-              <label key={k} className="flex items-start gap-2 text-xs text-fg">
-                <input type="checkbox" className="mt-0.5 h-3.5 w-3.5 accent-ink" disabled={!canManage} checked={!!f.review_policy[k]}
-                  onChange={(e) => setF({ ...f, review_policy: { ...f.review_policy, [k]: e.target.checked } })} />
-                <span><span className="font-medium text-fg">{r.label}</span> — {r.detail}</span>
-              </label>))}
-            <p className="text-2xs text-muted">Classification, labelling, formatting and calculations are never sent to the Challenger.</p>
-          </fieldset>)}
-        {sameAsMain && <Notice tone="hold">{f.model === other.model ? "Same provider and model as the Main AI: its reviews are not an independent second opinion." : "Same provider as the Main AI (different model): limited independence."}</Notice>}
 
         <TokenLimits role={role} title={t.title} data={data} caps={f.caps} canManage={canManage} onChange={(k, v) => setF({ ...f, caps: { ...f.caps, [k]: v } })} />
 
@@ -278,7 +259,7 @@ export function AIUsageRow({ open, onToggle }: { open: boolean; onToggle: () => 
           <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-paused" />
           <span className="min-w-0">
             <span id="h-ai_usage" className="block truncate text-[13px] font-semibold text-fg">AI usage</span>
-            <span className="block truncate text-xs text-muted">Requests, tokens, latency, errors and known cost. Limits are set in Main AI / Challenger AI → Token limits.</span>
+            <span className="block truncate text-xs text-muted">Requests, tokens, latency, errors and known cost. Limits are set in Main AI → Token limits.</span>
           </span>
         </button>
       </div>
@@ -332,13 +313,12 @@ function UsageBreakdowns({ data }: { data: any }) {
             className={cx("rounded-full px-3 py-1 text-xs font-medium", view === k ? "bg-ink text-ink-fg" : "bg-subtle text-fg hover:bg-subtle-2")}>{l}</button>))}
       </div>
       <table aria-label={`Usage ${view}`} className="w-full text-left text-xs">
-        <thead className="font-mono text-[11px] uppercase tracking-[0.04em] text-muted"><tr>{[view === "clients" ? "Client" : view === "daily" ? "Day" : "Month", "Requests", "Failed", "Main AI tokens", "Challenger tokens", "Total tokens"].map((h) => <th key={h} className="py-1 pr-3 font-medium">{h}</th>)}</tr></thead>
+        <thead className="font-mono text-[11px] uppercase tracking-[0.04em] text-muted"><tr>{[view === "clients" ? "Client" : view === "daily" ? "Day" : "Month", "Requests", "Failed", "Main AI tokens", "Total tokens"].map((h) => <th key={h} className="py-1 pr-3 font-medium">{h}</th>)}</tr></thead>
         <tbody className="divide-y divide-rule">{rows.map((r, i) => (
           <tr key={i} className="text-fg">
             <td className="py-1 pr-3">{label(r)}</td><td className="tabular py-1 pr-3">{fmt(r.requests)}</td>
             <td className={cx("tabular py-1 pr-3", r.failed && "text-brake")}>{fmt(r.failed)}</td>
-            <td className="tabular py-1 pr-3">{fmt((r.by_role?.main ?? 0) + (r.by_role?.second_drafter ?? 0))}</td>
-            <td className="tabular py-1 pr-3">{fmt(r.by_role?.challenger ?? 0)}</td>
+            <td className="tabular py-1 pr-3">{fmt(r.by_role?.main ?? 0)}</td>
             <td className="tabular py-1 pr-3 font-medium">{fmt(r.input_tokens + r.output_tokens)}</td>
           </tr>))}</tbody>
       </table>
@@ -351,12 +331,11 @@ export function useAIRoles() {
   return useQuery({ queryKey: ["ai-roles"], queryFn: () => api.get("/ai/roles") });
 }
 
-/** The rows of the "AI models" integrations group: Main AI, Challenger AI, AI usage. */
+/** The rows of the "AI models" integrations group: Main AI, AI usage. */
 export function AIRoleRows({ data, canManage, opened, toggle }: { data: any; canManage: boolean; opened: Set<string>; toggle: (k: string) => void }) {
   const roles = data.roles;
   return (<>
-    <AIRoleRow role="main" data={roles.main} providers={data.providers} canManage={canManage} other={roles.challenger} open={opened.has("ai_main")} onToggle={() => toggle("ai_main")} />
-    <AIRoleRow role="challenger" data={roles.challenger} providers={data.providers} canManage={canManage} other={roles.main} open={opened.has("ai_challenger")} onToggle={() => toggle("ai_challenger")} />
+    <AIRoleRow role="main" data={roles.main} providers={data.providers} canManage={canManage} open={opened.has("ai_main")} onToggle={() => toggle("ai_main")} />
     {canManage && <AIUsageRow open={opened.has("ai_usage")} onToggle={() => toggle("ai_usage")} />}
   </>);
 }

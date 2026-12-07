@@ -203,7 +203,7 @@ def test_preparation_needs_neither_an_account_nor_the_google_ads_integration_and
     task = r.json()
     assert task["status"] == "AWAITING_APPROVAL", (task["status"], task["error"], [s for s in task["steps"] if s["status"] != "DONE"])
     names = [s["name"] for s in task["steps"]]
-    assert names.index("Intelligence record") < names.index("AI draft") < names.index("Budget analysis (after drafting)") < names.index("AI challenger")
+    assert names.index("Intelligence record") < names.index("AI draft") < names.index("Budget analysis (after drafting)") < names.index("Human plan comparison")
     appr = api.get(f"/approvals/{task['approval_id']}").json()
     assert appr["integration_mode"] == "NONE" and appr["source_type"] == "NONE" and appr["context"]["data_source"] == "NONE"
     assert appr["context"]["intelligence"]["available"] is True and appr["context"]["intelligence"]["account_linked"] is False

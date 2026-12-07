@@ -23,7 +23,7 @@ APPROVED ──payload changed / expired before execution──► INVALIDATED
 - An approval authorises **one** operation set. It is consumed on execution and can never be reused.
 
 ## 3. Approval card contents
-Tracking status → feasibility → open client fixes → research summary → proposed change (current vs new state diff) → reason → expected effect (labelled ESTIMATE) → risks → validation errors/warnings → challenger objections → human-plan comparison → AI explanation → source data (with MOCK/LIVE badge) → requester.
+Tracking status → feasibility → open client fixes → research summary → proposed change (current vs new state diff) → reason → expected effect (labelled ESTIMATE) → risks → validation errors/warnings → human-plan comparison → AI explanation → source data (with MOCK/LIVE badge) → requester.
 
 ## 4. Approval types
 | Type | Example | Who may approve |

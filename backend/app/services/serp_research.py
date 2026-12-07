@@ -289,7 +289,7 @@ def aggregate(ctx: dict, results: list[dict], *, stage: str) -> dict:
 
 
 def evidence_summary(serp: dict | None) -> dict | None:
-    """A compact, attributed digest for the Main AI and the Challenger AI. None when no search was performed (so no model can imply one)."""
+    """A compact, attributed digest for the Main AI. None when no search was performed (so no model can imply one)."""
     if not serp or not serp.get("used") or not any(q.get("ok") for q in serp.get("queries") or []):
         return None
     return {"provider": "SerpApi (public Google results)", "location": serp.get("location") or None,

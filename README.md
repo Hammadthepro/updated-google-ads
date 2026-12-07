@@ -1,18 +1,18 @@
 # Google Ads AI Agent — V1
 
-An AI-assisted, **safety-first** Google Ads management platform for marketing teams. It covers client onboarding, a conversion measurement audit, website / Business Profile / competitor audits, keyword research, budget feasibility, AI campaign drafting with an independent AI challenger, deterministic validation, human approval of the exact payload, paused-first execution with read-back verification, monitoring, an emergency brake, weekly reviews, A/B experiments and a learning loop.
+An AI-assisted, **safety-first** Google Ads management platform for marketing teams. It covers client onboarding, a conversion measurement audit, website / Business Profile / competitor audits, keyword research, budget feasibility, AI campaign drafting by a single Main AI (OpenRouter), deterministic validation and policy repairs, human approval of the exact payload, paused-first execution with read-back verification, monitoring, an emergency brake, weekly reviews, A/B experiments and a learning loop.
 
 > **Core rule:** nothing changes in Google Ads without approval, except safe negative keywords after every check passes. V1 runs those in shadow mode too. **Real Google Ads writes are disabled.**
 
 ## Status
-The application runs **only on real integrations**: there is no mock mode and no demo data. Anything that needs Google Ads, Groq, Claude, Places, PageSpeed or SMTP says so until you configure it on the **Integrations** page. Test fixtures live only under `backend/tests/fakes`. GitHub Actions CI (backend, frontend, Docker image build) and a dev-container workflow that builds `.devcontainer` and runs the Codespaces startup sequence. See [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) and [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+The application runs **only on real integrations**: there is no mock mode and no demo data. Anything that needs Google Ads, OpenRouter, Places, PageSpeed or SMTP says so until you configure it on the **Integrations** page. Test fixtures live only under `backend/tests/fakes`. GitHub Actions CI (backend, frontend, Docker image build) and a dev-container workflow that builds `.devcontainer` and runs the Codespaces startup sequence. See [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) and [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
 ## Run it in GitHub Codespaces (recommended)
 1. On the repository page, click the green **Code** button → **Codespaces** tab → **Create codespace on main**.
    For a bigger machine: **⋯ → New with options…** → 4-core or larger.
 2. Wait for the codespace to start. It uses the official `mcr.microsoft.com/devcontainers/universal:6-noble` image, which already contains Docker Engine, Docker Compose v2, Python and Node, so nothing is installed while the Codespace is created. Then `scripts/start.sh` runs automatically. It waits for the Docker daemon, creates `.env` (writes disabled), builds and starts the six services (postgres, redis, backend with automatic database migrations, worker, beat, frontend), waits for the API health check and makes sure the first Super Admin exists (`BOOTSTRAP_ADMIN_EMAIL` in `.env`). No data is created. **The first start takes about 5–10 minutes**; follow it in the terminal ("postStartCommand").
 3. When the terminal prints **"Ready."**, open the **Ports** tab (bottom panel) and click the 🌐 globe icon next to **5173 – Web app (frontend)**. It usually opens automatically.
-4. Set `BOOTSTRAP_ADMIN_EMAIL=you@example.com` in `.env` (or run `docker compose exec backend python -m app.cli create-super-admin you@example.com`), then sign in with that email. Open **Integrations** and enter your credentials: Google Ads (OAuth), Groq, Claude, Places, PageSpeed, SMTP. Each has a **Test Connection** button that makes a real request.
+4. Set `BOOTSTRAP_ADMIN_EMAIL=you@example.com` in `.env` (or run `docker compose exec backend python -m app.cli create-super-admin you@example.com`), then sign in with that email. Open **Integrations** and enter your credentials: Google Ads (OAuth), OpenRouter (Main AI), Places, PageSpeed, SMTP. Each has a **Test Connection** button that makes a real request.
 
 If the automatic start did not run, or you stopped it, start it manually in the codespace terminal:
 ```bash
@@ -74,13 +74,13 @@ bash scripts/start.sh          # then open http://localhost:5173
 Development without Docker, Supabase configuration and production notes: [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md).
 
 ## First 10 minutes
-1. Sign in → **Integrations**. Save Groq (API key + model) and run **Test Connection**; save Google Ads (OAuth client ID/secret, then **Authorise** to obtain the refresh token) and run **Test Connection**. The card shows the exact step that failed, the HTTP status and what to do.
+1. Sign in → **Integrations**. Save OpenRouter (API key + model) and run **Test Connection**; save Google Ads (OAuth client ID/secret, then **Authorise** to obtain the refresh token) and run **Test Connection**. The card shows the exact step that failed, the HTTP status and what to do.
 2. **Clients** → add a client (business, services, website, budget, targets). Link its Google Ads customer ID. Until Google Ads is connected, pages that need account data show *"Google Ads integration is not configured. Please configure and test your connection on the Integrations page."*
 3. Run the audit and a campaign task. Every result states its data source, period and retrieval time; metrics that could not be retrieved are listed as unavailable, never estimated silently.
 4. Real Google Ads **writes** stay impossible unless both safety keys are on (`GOOGLE_ADS_WRITES_ENABLED=true` and a Super Admin authorisation) and the operating mode is *Validated execution*. Campaigns are created **PAUSED**; enabling needs its own approval.
 
 ## Architecture
-React + TypeScript + Vite + Tailwind → FastAPI (modular monolith) → PostgreSQL / Supabase, with Celery + Redis for background jobs. Every external service sits behind an adapter interface with a real implementation; `backend/app/adapters/registry.py` builds only real adapters and raises `IntegrationNotConfigured` (HTTP 424) when credentials are missing. There is no fallback to simulated data or to another provider. AI uses Groq and Claude, and every AI output is validated against strict schemas. Metrics, budgets, gates and approvals are computed by code, never by AI.
+React + TypeScript + Vite + Tailwind → FastAPI (modular monolith) → PostgreSQL / Supabase, with Celery + Redis for background jobs. Every external service sits behind an adapter interface with a real implementation; `backend/app/adapters/registry.py` builds only real adapters and raises `IntegrationNotConfigured` (HTTP 424) when credentials are missing. There is no fallback to simulated data or to another provider. AI is a single Main AI served only through OpenRouter (reasoning effort set by `AI_REASONING_EFFORT`, default `low`), and every AI output is validated against strict schemas. Metrics, budgets, gates and approvals are computed by code, never by AI.
 
 ## Documentation
 | | |

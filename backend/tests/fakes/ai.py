@@ -6,7 +6,6 @@ import re
 import time
 
 from app.adapters.ai import AIProvider, RawCompletion
-from app.core.util import normalize_term
 from app.services.keyword_labels import JUNK_WORDS, label_keyword  # noqa: F401
 from tests.fakes.mock_world.failures import check_failure
 
@@ -60,9 +59,9 @@ class MockAIProvider(AIProvider):
     source = "MOCK"
 
     def __init__(self, variant: str = "a"):
-        self.variant = variant  # "b" = the mock stand-in for the second (Claude) side: a different but plausible plan
+        self.variant = variant  # "b" = a misbehaving drafter: keywords without research evidence and an unverified-claim headline
 
-    def complete(self, purpose, system, user, *, model_role="draft") -> RawCompletion:
+    def complete(self, purpose, system, user) -> RawCompletion:
         started = time.monotonic()
         injected = check_failure("ai", purpose)
         if injected == "invalid_json":
@@ -71,7 +70,7 @@ class MockAIProvider(AIProvider):
             return RawCompletion(text=json.dumps({"unexpected": True}), model="mock-ai-v1")
         handler = getattr(self, f"_h_{purpose.lower()}")
         data = handler(user)
-        return RawCompletion(text=json.dumps(data), model="mock-ai-v1" if model_role == "draft" else "mock-ai-challenger-v1",
+        return RawCompletion(text=json.dumps(data), model="mock-ai-v1",
                              latency_ms=int((time.monotonic() - started) * 1000))
 
     # ---------------------------------------------------------------- handlers
@@ -140,7 +139,7 @@ class MockAIProvider(AIProvider):
                 "ads": [mock_ad_copy(svc["name"], city, biz, claims, include_unverified=include_unverified)]}
 
     def _variant_b(self, g: dict) -> dict:
-        """Second opinion: adds a looser 'near me' phrase keyword and an extra unverified-claim headline."""
+        """The misbehaving variant: adds a looser 'near me' phrase keyword and an extra unverified-claim headline."""
         g = dict(g)
         g["keywords"] = [*g["keywords"], {"text": "local contractors near me", "match_type": "PHRASE"}]
         ads = []
@@ -150,11 +149,6 @@ class MockAIProvider(AIProvider):
             ads.append(ad)
         g["ads"] = ads
         return g
-
-    def _h_review_diagnosis(self, u):
-        causes = (u.get("analysis") or {}).get("ai_causes") or []
-        return {"agreement": "AGREE" if causes else "PARTIALLY_AGREE", "findings": [], "confidence": 0.6,
-                "limitations": ["Test double: checks the shape of the review only."], "summary": "Reviewed."}
 
     def _h_draft_campaign_spec(self, u):
         """Stage 1 of a staged draft: the campaign plan, built from the same logic as a one-request draft."""
@@ -244,60 +238,6 @@ class MockAIProvider(AIProvider):
                 descs.append("Talk to our team today. Clear options and honest advice.")
             fixed.append({**ad, "headlines": _fit(heads, 30)[:15], "descriptions": descs[:4]})
         return {"ads": fixed, "changes": changes}
-
-    def _h_challenge(self, u):
-        d = u.get("draft", {})
-        verified = " ".join(u.get("verified_claims", [])).lower()
-        objections, agreements = [], []
-        groups = d.get("ad_groups") or ([d] if "keywords" in d else [])
-        ads = [a for g in groups for a in g.get("ads", [])] + ([d] if "headlines" in d else [])
-        for a in ads:
-            for h in a.get("headlines", []):
-                hl = h.lower()
-                for w in ("#1", "best", "top rated", "guarantee", "cheapest"):
-                    if w in hl and w not in verified:
-                        objections.append({"category": "UNSUPPORTED_CLAIM", "severity": "HIGH", "target": h,
-                                           "message": f"'{h}' makes a claim ('{w}') that is not in the verified claims list.",
-                                           "suggestion": "Remove it or add evidence to verified claims."})
-        seen = {}
-        for g in groups:
-            for k in g.get("keywords", []):
-                key = (normalize_term(k["text"]), k["match_type"])
-                if key in seen and seen[key] != g["name"]:
-                    objections.append({"category": "KEYWORD_OVERLAP", "severity": "MEDIUM", "target": k["text"],
-                                       "message": f"'{k['text']}' appears in '{seen[key]}' and '{g['name']}'.",
-                                       "suggestion": "Keep it in the most relevant ad group only."})
-                seen[key] = g["name"]
-                if k["match_type"] == "BROAD":
-                    objections.append({"category": "WEAK_INTENT", "severity": "HIGH", "target": k["text"],
-                                       "message": "Broad match is not allowed in main ad groups in V1.", "suggestion": "Use exact/phrase."})
-            slug = normalize_term(g.get("service", "")).split(" ")[0]
-            if slug and slug not in (g.get("landing_page") or "").lower():
-                objections.append({"category": "LANDING_PAGE", "severity": "MEDIUM", "target": g.get("name", ""),
-                                   "message": f"Landing page {g.get('landing_page')} may not be specific to {g.get('service')}.",
-                                   "suggestion": "Use the dedicated service page if one exists."})
-        negs = " ".join(d.get("campaign_negatives", [])).lower()
-        if groups and "jobs" not in negs and d.get("campaign_name"):
-            objections.append({"category": "MISSING_EXCLUSION", "severity": "MEDIUM", "target": "campaign",
-                               "message": "No exclusion for job-seeker searches.", "suggestion": "Add 'jobs' as a negative."})
-        feas = u.get("feasibility") or {}
-        if feas.get("status") == "UNREALISTIC":
-            objections.append({"category": "BUDGET", "severity": "HIGH", "target": "budget",
-                               "message": f"Budget cannot realistically buy the weekly target (expected {feas.get('expected_weekly_conversions')} vs target {feas.get('weekly_target')}).",
-                               "suggestion": "Lower the target, raise the budget, or narrow the services."})
-        elif feas.get("status") == "PARTIALLY_FEASIBLE":
-            objections.append({"category": "BUDGET", "severity": "LOW", "target": "budget",
-                               "message": "Target is only reachable in the optimistic scenario.", "suggestion": "Set expectations with the client."})
-        if (u.get("measurement") or {}).get("conversion_bidding_supported") is not True:
-            objections.append({"category": "MEASUREMENT", "severity": "LOW", "target": "measurement",
-                               "message": (u.get("measurement") or {}).get("reason") or "It is not confirmed that a conversion action is recording.",
-                               "suggestion": "Confirm a test lead is recorded in Google Ads."})
-        if not any(o["category"] == "KEYWORD_OVERLAP" for o in objections) and groups:
-            agreements.append("Ad groups are separated by service with no keyword overlap.")
-        if not any(o["category"] == "UNSUPPORTED_CLAIM" for o in objections):
-            agreements.append("Ad copy only uses verified claims.")
-        verdict = "REVISE" if any(o["severity"] == "HIGH" for o in objections) else "APPROVE"
-        return {"verdict": verdict, "objections": objections, "agreements": agreements}
 
     def _h_resolve_human_plan(self, u):
         res = []

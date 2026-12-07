@@ -1,5 +1,7 @@
 # Live verification (Codespaces)
 
+> **2026-12-04: Challenger AI removed.** There is now one AI (the Main AI, OpenRouter only); the second AI reviewer, the second drafter and the Groq/Claude providers no longer exist. Passages below that describe them are historical.
+
 The automated test suite verifies website extraction against **reconstructions** of napollo.net and softwaredeveloperspro.com
 (`backend/tests/fakes/mock_world/regression_sites.py`). It verifies MCC monitoring against a **simulated** 23-account MCC
 (`backend/tests/integration/test_mcc_monitoring.py`). The development sandbox could reach neither the real sites nor a real

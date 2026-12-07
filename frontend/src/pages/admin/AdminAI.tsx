@@ -27,7 +27,7 @@ function ModelEditor({ model, providers, onDone }: { model: any | null; provider
   const [f, setF] = useState(() => ({
     provider_id: model?.provider_id ?? providers[0]?.id ?? "", model: model?.model ?? "", display_name: model?.display_name ?? "", category: model?.category ?? "balanced",
     description: model?.description ?? "", use_cases: (model?.use_cases ?? []).join(", "), show_model_name: model?.show_model_name ?? false,
-    is_active: model?.is_active ?? true, is_challenger: model?.is_challenger ?? false, sort_order: String(model?.sort_order ?? 0),
+    is_active: model?.is_active ?? true, sort_order: String(model?.sort_order ?? 0),
     input_cost_per_mtok: model?.input_cost_per_mtok ?? "", output_cost_per_mtok: model?.output_cost_per_mtok ?? "", plan_ids: (model?.plan_ids ?? []) as string[],
   }));
   const set = (k: string, v: unknown) => setF({ ...f, [k]: v });
@@ -60,15 +60,13 @@ function ModelEditor({ model, providers, onDone }: { model: any | null; provider
       <div className="mt-4 flex flex-wrap gap-4 text-[13px]">
         <label className="flex items-center gap-1.5"><input type="checkbox" className="accent-ink" checked={f.is_active} onChange={(e) => set("is_active", e.target.checked)} />Active</label>
         <label className="flex items-center gap-1.5"><input type="checkbox" className="accent-ink" checked={f.show_model_name} onChange={(e) => set("show_model_name", e.target.checked)} />Show the real model name to clients</label>
-        <label className="flex items-center gap-1.5"><input type="checkbox" className="accent-ink" checked={f.is_challenger} onChange={(e) => set("is_challenger", e.target.checked)} />Independent reviewer (Challenger) for all workspaces</label>
       </div>
-      {!f.is_challenger && (
-        <div className="mt-4 text-[13px]"><span className="eyebrow">Plans with this model</span>
+      <div className="mt-4 text-[13px]"><span className="eyebrow">Plans with this model</span>
           <div className="mt-1 flex flex-wrap gap-3">{(plans.data?.plans ?? []).map((p: any) => (
             <label key={p.id} className="flex items-center gap-1.5"><input type="checkbox" className="accent-ink" checked={f.plan_ids.includes(p.id)}
               onChange={(e) => set("plan_ids", e.target.checked ? [...f.plan_ids, p.id] : f.plan_ids.filter((x) => x !== p.id))} />{p.name}</label>))}</div>
           <p className="mt-1 meta">Per-plan campaign and token limits for the model are set on Plans & pricing.</p>
-        </div>)}
+      </div>
       {a.error ? <div className="mt-3"><ErrorBox error={a.error} /></div> : null}
       <div className="mt-5"><Button variant="primary" disabled={!!a.busy} onClick={save}>{a.busy ? "Saving…" : "Save model"}</Button></div>
     </Card>
@@ -108,7 +106,7 @@ export function AdminAI() {
       <Card title="Model catalogue" actions={<Button size="sm" variant="primary" disabled={!d.providers.length} onClick={() => setEditing(null)}>Add model</Button>}>
         <Table onRowClick={(r) => setEditing(r)} rows={d.models} empty="No models yet: add a provider key, then add models." columns={[
           { key: "display_name", label: "Name" }, { key: "model", label: "Provider model", render: (r) => <code className="font-mono text-xs">{r.model}</code> },
-          { key: "category", label: "Category" }, { key: "plans", label: "Plans", render: (r) => r.is_challenger ? <Stamp kind="run">reviewer</Stamp> : r.plan_ids.length },
+          { key: "category", label: "Category" }, { key: "plans", label: "Plans", render: (r) => r.plan_ids.length },
           { key: "cost", label: "Cost in/out per 1M", render: (r) => r.input_cost_per_mtok === null ? "—" : `$${r.input_cost_per_mtok} / $${r.output_cost_per_mtok}` },
           { key: "is_active", label: "Active", render: (r) => <Stamp kind={r.is_active ? "signed" : "paused"}>{r.is_active ? "active" : "off"}</Stamp> }]} />
       </Card>

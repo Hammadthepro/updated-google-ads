@@ -6,7 +6,8 @@ import json
 
 import pytest
 
-from app.adapters.ai import GroqAIProvider, RawCompletion, serialize
+from app.adapters.ai import RawCompletion, serialize
+from app.adapters.ai.providers import OpenRouterProvider
 from app.adapters.base import RateLimited
 from app.core.config import get_settings
 from app.db.session import session_scope
@@ -37,7 +38,7 @@ class Budgeted(MockAIProvider):
         super().__init__(**kw)
         self.tpm_limit, self.sent, self.hooks = tpm_limit, [], {}
 
-    def complete(self, purpose, system, user, *, model_role="draft", max_tokens=None):
+    def complete(self, purpose, system, user, *, max_tokens=None):
         est = ai_service.estimate_tokens(system, serialize(user))
         self.sent.append({"purpose": purpose, "estimate": est, "max_tokens": max_tokens, "user": user})
         hook = self.hooks.get(purpose)
@@ -45,7 +46,7 @@ class Budgeted(MockAIProvider):
             r = hook(user, len([x for x in self.sent if x["purpose"] == purpose]))
             if r is not None:
                 return r
-        return super().complete(purpose, system, user, model_role=model_role)
+        return super().complete(purpose, system, user)
 
 
 @pytest.fixture
@@ -101,7 +102,7 @@ def test_output_budget_alone_forces_stages(monkeypatch, auto):
 def test_a_size_rejection_is_never_repeated_identically(auto):
     p = Budgeted(tpm_limit=None)
     p.hooks["DRAFT_CAMPAIGN"] = lambda u, n: (_ for _ in ()).throw(RateLimited(
-        "The request needs ~8,636 tokens but m allows 8,000 tokens per minute", adapter="Groq",
+        "The request needs ~8,636 tokens but m allows 8,000 tokens per minute", adapter="openrouter",
         details={"too_large": True, "limit": 8000, "requested": 8636, "status": 413, "error_kind": "tpm_exceeded"}))
     draft, _, info = _draft(p, _payload(3))
     assert [s["purpose"] for s in p.sent].count("DRAFT_CAMPAIGN") == 1 and info["mode"] == "staged"
@@ -164,40 +165,14 @@ def test_a_request_over_the_known_limit_is_not_sent():
     assert p.sent == []
 
 
-# ------------------------------------------------------------------ Groq metadata and error kinds
-def _groq() -> GroqAIProvider:
-    g = GroqAIProvider.__new__(GroqAIProvider)
-    g.model = g.challenger_model = "openai/gpt-oss-120b"
-    g._configured_tpm, g.rate = 0, {}
-    return g
-
-
-def test_groq_paces_from_its_own_rate_headers():
-    g = _groq()
-    g._note_headers(g.model, {"x-ratelimit-limit-tokens": "8000", "x-ratelimit-remaining-tokens": "900", "x-ratelimit-reset-tokens": "52.5s"})
-    assert g.tpm_limit == 8000
-    wait, why = g.rate_wait(3000)
+# ------------------------------------------------------------------ OpenRouter metadata
+def test_openrouter_paces_from_its_own_rate_headers():
+    p = OpenRouterProvider("sk-or-test-0123456789", "a/b")
+    p._note_rate({"x-ratelimit-limit-tokens": "8000", "x-ratelimit-remaining-tokens": "900", "x-ratelimit-reset-tokens": "52.5s"})
+    assert p.tpm_limit == 8000
+    wait, why = p.rate_wait(3000)
     assert 50 < wait <= 53.1 and "8,000" in why
-    assert g.rate_wait(500) == (0.0, "")
-
-
-def test_groq_finish_reason_and_context_errors_are_told_apart():
-    import groq
-    import httpx
-
-    class C:
-        def __init__(self, fn):
-            self.chat = type("c", (), {"completions": type("x", (), {"create": staticmethod(fn)})()})()
-    g = _groq()
-    choice = type("ch", (), {"message": type("m", (), {"content": '{"a": '})(), "finish_reason": "length"})()
-    g.client = C(lambda **k: type("r", (), {"choices": [choice], "usage": type("u", (), {"prompt_tokens": 10, "completion_tokens": 6000})()})())
-    assert g.complete("EXPLAIN", "s", {}, max_tokens=6000).finish_reason == "length"
-    body = {"error": {"message": "This model's maximum context length is 131072 tokens", "code": "context_length_exceeded"}}
-    err = groq.BadRequestError("x", response=httpx.Response(400, request=httpx.Request("POST", "https://api.groq.com"), json=body), body=body)
-    g.client = C(lambda **k: (_ for _ in ()).throw(err))
-    from app.adapters.base import ContextLengthExceeded
-    with pytest.raises(ContextLengthExceeded):
-        g.complete("EXPLAIN", "s", {})
+    assert p.rate_wait(500) == (0.0, "")
 
 
 def test_the_system_prompt_schema_is_compact_and_complete():

@@ -1,4 +1,4 @@
-"""Manual application token caps per AI role: validated on save, enforced by the backend before anything is sent, reserved in an
+"""Manual application token caps for the Main AI: validated on save, enforced by the backend before anything is sent, reserved in an
 atomic ledger (concurrent requests cannot overspend), settled to real usage, separate from the provider's own limits, and reported
 per client, day and month."""
 from __future__ import annotations
@@ -24,12 +24,12 @@ KEY = "sk-proj-abcdefghijklmnop1234"
 
 class Counting(AIProvider):
     name, source, supports_max_tokens, MAX_TOKENS = "Counting", "TEST", True, 6000
-    model = challenger_model = "count-1"
+    model = "count-1"
 
     def __init__(self, tin=400, tout=100):
         self.sent, self.tin, self.tout = [], tin, tout
 
-    def complete(self, purpose, system, user, *, model_role="draft", max_tokens=None) -> RawCompletion:
+    def complete(self, purpose, system, user, *, max_tokens=None) -> RawCompletion:
         self.sent.append(max_tokens)
         return RawCompletion(text='{"summary": "ok"}', model="count-1", tokens_in=self.tin, tokens_out=self.tout, finish_reason="stop")
 
@@ -37,7 +37,7 @@ class Counting(AIProvider):
 def _caps(ws_id, role="main", **caps):
     with session_scope() as db, tenancy.unscoped():
         u = db.query(User).filter(User.email == SUPER).one()
-        ai_roles.save(db, role, {"provider": "openai", "model": "gpt-x", "api_key": KEY, "enabled": True, "caps": caps}, u)
+        ai_roles.save(db, role, {"provider": "openrouter", "model": "a/b", "api_key": KEY, "enabled": True, "caps": caps}, u)
     ai_roles.invalidate()
 
 
@@ -124,21 +124,21 @@ def test_concurrent_requests_cannot_overspend_a_budget(ws):  # noqa: F811
         assert db.query(AITokenLedger).filter_by(workspace_id=ws, scope_key=client).one().used == 5000
 
 
-def test_caps_are_per_role_and_the_challenger_has_its_own(ws):  # noqa: F811
-    main, chal = Counting(), Counting()
+def test_the_main_ai_caps_cap_the_output_it_is_asked_for(ws):  # noqa: F811
+    main = Counting()
     registry.override("ai", main)
-    registry.override("challenger_ai", chal)
-    _caps(ws, "challenger", max_output_tokens=500)
     _explain()
-    _explain(model_role="challenger")
-    assert main.sent == [None] and chal.sent == [500]
+    assert main.sent == [None]
+    _caps(ws, "main", max_output_tokens=500)
+    _explain()
+    assert main.sent == [None, 500]
 
 
 def test_caps_round_trip_through_the_api_with_provider_limits_shown_separately(ws):  # noqa: F811
     sup = Api(SUPER)
     with svc.use_workspace(ws):
         pass
-    r = sup.put("/ai/roles/main", {"provider": "openai", "model": "gpt-x", "api_key": KEY, "caps": {"max_output_tokens": 3000, "client_monthly_tokens": 900000}})
+    r = sup.put("/ai/roles/main", {"provider": "openrouter", "model": "a/b", "api_key": KEY, "caps": {"max_output_tokens": 3000, "client_monthly_tokens": 900000}})
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["caps"] == {"max_output_tokens": 3000, "client_monthly_tokens": 900000}

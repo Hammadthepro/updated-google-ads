@@ -10,9 +10,9 @@ from live_tests.conftest import blocked, blocker, not_configured, step_status
 
 
 # ------------------------------------------------------------------ needs NO user credentials: negative paths against the real APIs
-def test_groq_rejects_an_invalid_key_with_a_401_mapped_to_an_auth_error():
-    r = httpx.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": "Bearer gsk_invalid_key_for_live_test"},
-                   json={"model": "openai/gpt-oss-120b", "messages": [{"role": "user", "content": "ping"}], "max_tokens": 1}, timeout=20)
+def test_openrouter_rejects_an_invalid_key_with_a_401():
+    r = httpx.post("https://openrouter.ai/api/v1/chat/completions", headers={"Authorization": "Bearer sk-or-invalid-key-for-live-test"},
+                   json={"model": "openai/gpt-4o-mini", "messages": [{"role": "user", "content": "ping"}], "max_tokens": 1}, timeout=20)
     assert r.status_code == 401
 
 
@@ -67,7 +67,7 @@ def test_google_ads_account_read_and_campaign_data(integration):
         assert m["clicks"] >= 0 and m["impressions"] >= m["clicks"] and m["cost_micros"] >= 0
 
 
-@pytest.mark.parametrize("provider,target", [("groq", "primary"), ("groq", "challenger"), ("claude", "all"), ("places", "all"),
+@pytest.mark.parametrize("provider,target", [("places", "all"),
                                               ("pagespeed", "all"), ("ga4", "all"), ("keyword_planner", "all"), ("smtp", "all"),
                                               ("database", "all"), ("redis", "all"), ("crawler", "all")])
 def test_provider_connection(integration, provider, target):

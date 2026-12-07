@@ -1,4 +1,4 @@
-"""AI competition: identical inputs, Challenger AI review of the final draft, rule-based consolidation, graceful degradation."""
+"""Rule-based consolidation of the Main AI's single draft: evidence rules, claim rules, budget and bidding by code."""
 from __future__ import annotations
 
 
@@ -6,7 +6,7 @@ from app.adapters import registry
 from tests.fakes.ai import MockAIProvider
 from app.db.session import session_scope
 from app.models import AIRun
-from app.services import competition
+from app.services import consolidation
 
 SERVICES = [{"name": "Drain Cleaning", "landing_page": "https://x.example/drain"}, {"name": "Water Heater Repair", "landing_page": "https://x.example/wh"}]
 TABLE = [{"keyword": "drain cleaning", "label": "SERVICE", "service": "Drain Cleaning", "avg_monthly_searches": 900, "selected": True},
@@ -23,22 +23,19 @@ def _payload():
 
 def _run(scope="CAMPAIGN"):
     with session_scope() as db:
-        res = competition.run(db, scope=scope, payload=_payload(), challenge_ctx={"verified_claims": CLAIMS, "excluded_services": [],
-                              "measurement": {"conversion_bidding_supported": None, "reason": "", "issues": []}, "feasibility": {}}, table=TABLE, verified_claims=CLAIMS,
-                              conversion_bidding=None, task_id=None)
+        res = consolidation.run(db, scope=scope, payload=_payload(), table=TABLE, verified_claims=CLAIMS, conversion_bidding=None, task_id=None)
         runs = db.query(AIRun).order_by(AIRun.created_at).all()
         return res, [(r.purpose, r.provider, r.prompt_template_id, r.prompt_version, r.input_hash, r.role) for r in runs[-6:]]
 
 
-def test_the_main_ai_drafts_once_and_the_challenger_reviews_the_final_draft():
+def test_the_main_ai_drafts_once_and_no_reviewer_runs():
     res, runs = _run()
-    c = res["competition"]
-    assert c["mode"] == "single" and list(c["providers"]) == ["internal"]
+    c = res["record"]
+    assert list(c["providers"]) == ["internal"] and c["providers"]["internal"]["role"] == "main"
     drafts = [r for r in runs if r[0] == "DRAFT_CAMPAIGN"]
     assert drafts and drafts[-1][1] == "MockAIProvider" and drafts[-1][5] == "main"  # the real provider; the role is recorded apart
-    assert "second_drafter" not in {r[5] for r in drafts}
-    assert set(c["challenges"]) == {"challenger_on_final"} and c["independent_review"]["performed"] is True
-    assert res["challenger"]["performed"] is True and res["challenger_run_id"]
+    assert {r[5] for r in runs} == {"main"} and not any(r[0] in ("CHALLENGE", "REVIEW_DIAGNOSIS") for r in runs)
+    assert res["draft_run_id"] and "challenges" not in c and "comparison" not in c
 
 
 def test_consolidation_is_evidence_based():
@@ -48,17 +45,17 @@ def test_consolidation_is_evidence_based():
     kws = [(k["text"], k["match_type"]) for g in final["ad_groups"] for k in g["keywords"]]
     assert all(mt in ("EXACT", "PHRASE") for _, mt in kws)
     assert not any("near me" in t for t, _ in kws)  # a keyword without research evidence is dropped
-    dropped = [d for i in res["competition"]["consolidation"]["groups"] for d in i["dropped"]]
+    dropped = [d for i in res["record"]["consolidation"]["groups"] for d in i["dropped"]]
     assert any("near me" in d["keyword"] and "no research evidence" in d["reason"] for d in dropped)
     heads = [h for g in final["ad_groups"] for a in g["ads"] for h in a["headlines"]]
-    assert not any(w in h.lower() for h in heads for w in ("#1", "top rated"))  # unverified claims from either side removed
+    assert not any(w in h.lower() for h in heads for w in ("#1", "top rated"))  # unverified claims removed
     assert final["bidding_strategy"] == "MAXIMIZE_CONVERSIONS"
     assert abs(sum(b["percent"] for b in final["budget_allocation"]) - 100) < 0.2
     assert len({(t, m) for t, m in kws}) == len(kws)  # no overlap
     assert "plumbing jobs" in final["campaign_negatives"]
 
 
-def test_agreement_does_not_override_rules():
+def test_the_drafts_own_confidence_does_not_override_rules():
     # an unverified claim and a broad keyword in the draft are still removed by the rules
     class Same(MockAIProvider):
         def _h_draft_campaign(self, u):
@@ -77,7 +74,5 @@ def test_agreement_does_not_override_rules():
 def test_ad_group_scope():
     with session_scope() as db:
         p = {**_payload(), "service": SERVICES[0]}
-        res = competition.run(db, scope="AD_GROUP", payload=p, challenge_ctx={"verified_claims": CLAIMS, "excluded_services": [],
-                              "measurement": {"conversion_bidding_supported": None, "reason": "", "issues": []}, "feasibility": {}}, table=TABLE, verified_claims=CLAIMS,
-                              conversion_bidding=None, task_id=None)
+        res = consolidation.run(db, scope="AD_GROUP", payload=p, table=TABLE, verified_claims=CLAIMS, conversion_bidding=None, task_id=None)
     assert res["draft"]["service"] == "Drain Cleaning" and res["draft"]["ads"]

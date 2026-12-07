@@ -33,9 +33,9 @@ identical to a local `alembic upgrade head`; 0 tables are reachable by the `anon
 | 0011 | research events, provider response cache, provider usage ledger |
 | 0012 | research events per standalone audit run |
 | 0013 | AI run diagnostics (finish reason, provider status, error kind, stage, prompt estimate) |
-| 0014 | Main AI / Challenger AI role configuration; role, request id and cost on AI runs |
+| 0014 | Main AI / Challenger AI role configuration (Challenger is legacy); role, request id and cost on AI runs |
 | 0015 | manual token caps per AI role and an atomic token ledger |
-| 0016 | Challenger resolutions and per-version plan evidence |
+| 0016 | Challenger resolutions (legacy, unused since Challenger AI removal) and per-version plan evidence |
 | 0017 | website-first onboarding sessions and per-field provenance |
 | 0018 | weekly reporting preferences; one scheduled report per client and week; recommendation decisions |
 | 0019 | per-account monitoring status and GA4 property association |
@@ -43,6 +43,7 @@ identical to a local `alembic upgrade head`; 0 tables are reachable by the `anon
 | 0021 | conversion value on performance snapshots |
 | 0022 | performance snapshots unique per Google Ads account |
 | 0023 | row-level security on six tables later migrations missed (incl. `ai_role_configs`, which holds encrypted AI keys) |
+| 0025 | Challenger AI removal: deletes `ai_role_configs` rows with role `challenger` and deactivates catalogue models with `is_challenger`. **Legacy, kept but no longer read or written:** `campaign_plans.challenger`, `campaign_plans.challenger_ai_run_id`, the `challenger_resolutions` table and `ai_models.is_challenger` (data preserved) |
 
 
 Differences from the plan: the simulated Google Ads entities are stored in one generic `mock_gads_resources` table; `job_runs` and `alerts` record background jobs and notifications; `user_client_assignments` handles row-level client scoping.
@@ -97,8 +98,8 @@ Money stored as integer **micros** (as Google Ads does) plus `currency_code`. No
 
 ## Tasks, AI and planning
 - **tasks** — client_id, business_id, task_type, target ids, fields JSON, human_plan, note, status, current_step, error.
-- **ai_runs** — task_id, purpose (DRAFT/CHALLENGE/EXTRACT/LABEL/REPORT/EXPLAIN), provider, model, prompt_template_id, prompt_version, input_hash, raw_output, parsed_output, validation_ok, error, latency_ms, tokens_in/out, attempt.
-- **campaign_plans** — task_id, version, draft JSON, challenger_objections JSON, human_plan_comparison JSON (agreed / AI-only / human-only / disagreements), resolution JSON, playbook_rule_ids[].
+- **ai_runs** — task_id, purpose (DRAFT/CHALLENGE (legacy)/EXTRACT/LABEL/REPORT/EXPLAIN), provider, model, prompt_template_id, prompt_version, input_hash, raw_output, parsed_output, validation_ok, error, latency_ms, tokens_in/out, attempt.
+- **campaign_plans** — task_id, version, draft JSON, challenger_objections JSON (legacy, unused), challenger JSON / challenger_ai_run_id (legacy, unused: no longer read or written since 2026-12-04; data preserved), human_plan_comparison JSON (agreed / AI-only / human-only / disagreements), resolution JSON, playbook_rule_ids[].
 
 ## Validation, approvals, execution
 - **validation_runs** — plan_id or proposal_id, payload_hash, results JSON (errors/warnings per rule), passed, adapter_validate_only_result.

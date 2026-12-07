@@ -19,7 +19,7 @@ const STEPS_FAILED = [
   { key: "keywords", name: "Keyword research", status: "DONE" },
   { key: "overlap", name: "Overlap check", status: "DONE" },
   { key: "intelligence", name: "Intelligence record", status: "DONE" },
-  { key: "draft", name: "AI draft", status: "FAILED", summary: "AIOutputInvalid: Neither AI produced a valid draft; Groq (internal AI): too large (HTTP 413)" },
+  { key: "draft", name: "AI draft", status: "FAILED", summary: "AIOutputInvalid: The AI produced no valid draft; Groq (internal AI): too large (HTTP 413)" },
   { name: "error", status: "FAILED", summary: "traceback" },
 ];
 
@@ -100,11 +100,11 @@ describe("BuildWorkspace", () => {
     seq = 0;
     const events = [ev("stage_started", "AI draft", {}, "draft"),
       ev("ai_failed", "Groq (internal AI): too large (HTTP 413)", { purpose: "DRAFT_CAMPAIGN", provider: "internal:GroqAIProvider", error_kind: "rate_limited" }, "draft", "error"),
-      ev("stage_failed", "AI draft", { summary: "Neither AI produced a valid draft" }, "draft", "error")];
+      ev("stage_failed", "AI draft", { summary: "The AI produced no valid draft" }, "draft", "error")];
     globalThis.fetch = vi.fn(async () => json({ events, done: true, last_seq: 3, status: "FAILED" })) as any;
     mount(<BuildWorkspace task={{ id: "t2", task_type: "BUILD_CAMPAIGN", steps: STEPS_FAILED }} active={false} />);
     expect(await screen.findByText("No draft was stored: no provider returned a valid campaign.")).toBeInTheDocument();
-    expect(screen.getByText(/Neither AI produced a valid draft; Groq/)).toBeInTheDocument();
+    expect(screen.getByText(/The AI produced no valid draft; Groq/)).toBeInTheDocument();
     expect(screen.getByLabelText("failed")).toBeInTheDocument();
   });
 

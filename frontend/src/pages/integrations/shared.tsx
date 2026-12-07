@@ -1,6 +1,4 @@
 import { ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { api } from "../../api/client";
 import { Badge, Button, cx, dt, Notice } from "../../components/ui";
 
 export const LABEL_TONE: Record<string, string> = {
@@ -30,7 +28,6 @@ export const SOURCE_TONE: Record<string, string> = { saved: "green", environment
 export const SOURCE_LABEL: Record<string, string> = { saved: "saved here", environment: "from deployment (.env)", default: "default", missing: "missing" };
 export const SUB_TONE: Record<string, string> = { PASSED: "green", FAILED: "red", SKIPPED: "slate", NOT_TESTED: "amber" };
 export const SUB_LABEL: Record<string, string> = { PASSED: "Passed", FAILED: "Failed", SKIPPED: "Skipped", NOT_TESTED: "Not tested" };
-export const NOT_CHAT = /whisper|orpheus|prompt-guard|safeguard|tts|guard|embed/i;
 
 /** Two pills: is it configured, and is it connected. Connected is shown ONLY after a real successful request. */
 export function StatusPills({ item }: { item: any }) {
@@ -130,8 +127,4 @@ export function DependencyList({ item }: { item: any }) {
   );
 }
 
-/** Live, read-only discovery of the choices a user must pick (GA4 properties, Claude models). */
-export function useOptions(provider: string, enabled: boolean) {
-  return useQuery({ queryKey: ["integration-options", provider], enabled, retry: false, staleTime: 60_000, queryFn: () => api.get(`/integrations/${provider}/options`) });
-}
 export const DOT_TONE: Record<string, string> = { green: "bg-signed", red: "bg-brake", amber: "bg-hold", blue: "bg-run", slate: "bg-paused", violet: "bg-paused" };

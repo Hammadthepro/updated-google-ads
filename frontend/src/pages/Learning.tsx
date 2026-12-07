@@ -40,7 +40,7 @@ export default function Learning() {
           { key: "pv", label: "Prompt", render: (c) => <span className="text-xs">{c.last_result?.prompt_version}</span> }, { key: "last_run_at", label: "Run at", render: (c) => dt(c.last_run_at) }]} /></div>
       </Card>
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="Edits, rejections & challenger feedback">
+        <Card title="Edits & rejections">
           <Table rows={(fb.data ?? []).slice(0, 40)} columns={[{ key: "type", label: "Type", render: (f) => <StatusBadge value={f.type} /> }, { key: "approval", label: "Item", className: "max-w-[14rem] truncate" },
             { key: "reason", label: "Detail", className: "max-w-xs text-xs" }, { key: "at", label: "When", render: (f) => dt(f.at) }]} />
         </Card>

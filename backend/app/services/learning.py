@@ -28,10 +28,6 @@ def feedback_log(db: Session, limit: int = 100) -> list[dict]:
             out.append({"type": "HUMAN_PLAN_DIFF", "approval": f"Plan {p.id[:8]}", "approval_id": None, "actor": "team",
                         "reason": "; ".join(hc.get("applied_human_decisions", [])[:3]) or f"{len(hc.get('disagreements', []))} disagreement(s)",
                         "at": p.created_at.isoformat(), "kind": p.scope})
-        if p.challenger and p.challenger.get("objections"):
-            out.append({"type": "CHALLENGER", "approval": f"Plan {p.id[:8]}", "approval_id": None, "actor": "challenger AI",
-                        "reason": f"{len(p.challenger['objections'])} objection(s), verdict {p.challenger.get('verdict')}",
-                        "at": p.created_at.isoformat(), "kind": p.scope})
     return sorted(out, key=lambda x: x["at"], reverse=True)[:limit]
 
 

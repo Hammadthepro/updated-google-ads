@@ -6,7 +6,7 @@ import pytest
 from app.core.errors import ValidationFailed
 from app.services import ad_group_rules as R
 from app.services import plan_editor
-from app.services.competition import _split_if_justified, consolidate_group
+from app.services.consolidation import _split_if_justified, consolidate_group
 
 SERVICES = ["Drain Cleaning", "Water Heater Repair", "Plumbing"]
 
@@ -74,15 +74,15 @@ def _table(service, texts, vols=None):
 def test_consolidation_keeps_strongest_measured_first_drops_near_duplicates_and_cross_group_overlap():
     texts = ["drain cleaning", "drain cleaning service", "drain cleaning services", "emergency drain cleaning", "drain cleaning cost"]
     table = _table("Drain Cleaning", texts, {"drain cleaning cost": 900, "drain cleaning": 500})
-    side = {"internal": {"name": "Drain Cleaning", "service": "Drain Cleaning", "landing_page": "https://x.example/drain",
-                         "keywords": kws(*texts), "negatives": [], "ads": []}}
+    side = {"name": "Drain Cleaning", "service": "Drain Cleaning", "landing_page": "https://x.example/drain",
+                         "keywords": kws(*texts), "negatives": [], "ads": []}
     seen: set = set()
     g, info = consolidate_group(side, table, [], seen)
     got = [k["text"] for k in g["keywords"]]
     assert got[:2] == ["drain cleaning cost", "drain cleaning"]  # measured volume first
     assert "drain cleaning services" not in got and any("near-duplicate" in d["reason"] for d in info["dropped"])
-    other = {"internal": {"name": "Drain 2", "service": "Drain Cleaning", "landing_page": "https://x.example/drain",
-                          "keywords": kws("service drain cleaning"), "negatives": [], "ads": []}}
+    other = {"name": "Drain 2", "service": "Drain Cleaning", "landing_page": "https://x.example/drain",
+                          "keywords": kws("service drain cleaning"), "negatives": [], "ads": []}
     g2, info2 = consolidate_group(other, table + _table("Drain Cleaning", ["service drain cleaning"]), [], seen)
     assert g2["keywords"] == [] and "another ad group" in info2["dropped"][0]["reason"]
 
@@ -92,8 +92,8 @@ def test_more_than_twenty_strong_keywords_split_by_theme_only_when_each_theme_ha
     cost = [f"drain cleaning cost {w}" for w in "average typical estimate local small large".split()]
     core = [f"drain cleaning {w}" for w in "company contractor specialist team pros experts technician crew local1 local2".split()]
     texts = emerg + cost + core  # 22 strong keywords
-    side = {"internal": {"name": "Drain Cleaning", "service": "Drain Cleaning", "landing_page": "https://x.example/d", "keywords": kws(*texts),
-                         "negatives": [], "ads": []}}
+    side = {"name": "Drain Cleaning", "service": "Drain Cleaning", "landing_page": "https://x.example/d", "keywords": kws(*texts),
+                         "negatives": [], "ads": []}
     seen: set = set()
     g, info = consolidate_group(side, _table("Drain Cleaning", texts), [], seen)
     assert len({k["text"] for k in g["keywords"]}) == 20 and len(info["overflow"]) == 2
@@ -102,7 +102,7 @@ def test_more_than_twenty_strong_keywords_split_by_theme_only_when_each_theme_ha
     assert {p["name"] for p, _ in parts} == {"Drain Cleaning", "Drain Cleaning — Emergency", "Drain Cleaning — Pricing & quotes"}
     # not justified: one theme would be too small -> keep the strongest 20, the rest are dropped with the reason
     texts2 = [f"drain cleaning {w}" for w in "a b c d e f g h i j k l m n o p q r s t u".split()] + ["emergency drain cleaning"]
-    side2 = {"internal": {**side["internal"], "keywords": kws(*texts2)}}
+    side2 = {**side, "keywords": kws(*texts2)}
     g2, info2 = consolidate_group(side2, _table("Drain Cleaning", texts2), [], set())
     parts2 = _split_if_justified(g2, info2, set())
     assert len(parts2) == 1 and len({k["text"] for k in parts2[0][0]["keywords"]}) == 20

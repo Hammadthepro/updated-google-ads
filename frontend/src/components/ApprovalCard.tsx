@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cx, DataSourceBadge, Evidence, Notice, Stamp, StatusBadge } from "./ui";
+import { cx, DataSourceBadge, Stamp, StatusBadge } from "./ui";
 
 /** Flatten a state object into dotted-path leaves so two states can be diffed line by line. */
 function leaves(v: any, path = "", out: Record<string, string> = {}): Record<string, string> {
@@ -36,14 +36,10 @@ export function PayloadDiff({ current, proposed }: { current: any; proposed: any
   );
 }
 
-const SEV_TONE: Record<string, "brake" | "hold" | "run"> = { HIGH: "brake", CRITICAL: "brake", MEDIUM: "hold", LOW: "run" };
-
-/** The approval card (design-system "Patterns — The approval card"): stamps, context, the change, exact diff, findings, evidence, action bar. */
+/** The approval card (design-system "Patterns — The approval card"): stamps, context, the change, exact diff, action bar. */
 export function ApprovalCard({ a, ctx, publishesPaused, blockedReason, actions, notices }: {
   a: any; ctx: any; publishesPaused: boolean; blockedReason?: string; actions: ReactNode; notices?: ReactNode;
 }) {
-  const ch = ctx.challenger;
-  const objections: any[] = (ch?.objections ?? []).filter((o: any) => o.message);
   const place = ctx.geo ?? ctx.location ?? null;
   return (
     <article aria-label="Approval card" className="overflow-hidden rounded-panel border border-rule bg-sheet">
@@ -58,12 +54,6 @@ export function ApprovalCard({ a, ctx, publishesPaused, blockedReason, actions, 
         <p className="meta">Version {a.payload_version} · requested by {a.requested_by_email}</p>
         {notices}
         <div><div className="mb-2 text-[13px] font-semibold text-fg">Exact change</div><PayloadDiff current={a.current_state} proposed={a.proposed_state} /></div>
-        {objections.length > 0 && (
-          <div className="space-y-2" aria-label="Challenger findings at approval">
-            <div className="text-[13px] font-semibold text-fg">Independent Challenger</div>
-            {objections.slice(0, 5).map((o, i) => <Notice key={i} tone={SEV_TONE[String(o.severity).toUpperCase()] ?? "run"}><b>{o.severity}</b> · {o.message}</Notice>)}
-          </div>)}
-        {ch?.verdict && <Evidence>Challenger review of plan v{ch.reviewed_version ?? ctx.plan_version ?? 1}{ch.provider ? ` · ${ch.provider}${ch.model ? `/${ch.model}` : ""}` : ""} · payload hash {a.payload_hash.slice(0, 12)}…</Evidence>}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-rule bg-paper px-6 py-4" role="group" aria-label="Approval actions">
         {blockedReason && <span className="meta mr-auto" role="note">{blockedReason}</span>}

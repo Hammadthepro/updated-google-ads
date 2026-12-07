@@ -23,8 +23,6 @@ def test_budget_is_recommended_after_the_draft_from_its_selected_keywords():
     assert t["status"] in ("AWAITING_APPROVAL", "VALIDATION_FAILED", "AWAITING_BUDGET_DECISION"), (t["status"], t["error"])
     names = [s["name"] for s in t["steps"]]
     assert names.index("Keyword research") < names.index("AI draft") < names.index(STEP)
-    if "AI challenger" in names:
-        assert names.index(STEP) < names.index("AI challenger")
     with session_scope() as db:
         fr = db.query(FeasibilityResult).filter(FeasibilityResult.task_id == t["id"]).order_by(FeasibilityResult.created_at.desc()).first()
         plan = db.get(CampaignPlan, t["plan_id"])

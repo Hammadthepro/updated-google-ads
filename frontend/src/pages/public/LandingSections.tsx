@@ -36,7 +36,7 @@ function ApprovalPreview() {
             </div>
           </div>
           <div className="grid gap-1 rounded-ctrl bg-hold-soft px-3 py-2.5">
-            <b className="text-[13px] font-semibold">Challenger: overlap with an existing ad group</b>
+            <b className="text-[13px] font-semibold">Validation: overlap with an existing ad group</b>
             <Evidence>keyword_discovery · seed “plumber”</Evidence>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2"><Evidence>website audit · 14 pages read</Evidence><Stamp kind="paused">Publishes paused</Stamp></div>
@@ -58,7 +58,7 @@ export function Hero({ signedIn }: { signedIn: boolean }) {
           <p className="eyebrow mb-5 !text-ink-muted">{BRAND.descriptor}</p>
           <h1 className="font-display text-[clamp(44px,5.6vw,80px)] font-bold leading-[1.02] tracking-[-0.035em]">
             Nothing goes live <span className="mark-sign">unsigned.</span></h1>
-          <p className="mt-6 max-w-xl text-lead text-ink-muted">The agent researches your market, drafts the campaign and has a second AI challenge it. Then it waits for your
+          <p className="mt-6 max-w-xl text-lead text-ink-muted">The agent researches your market, drafts the campaign and checks it against fixed rules. Then it waits for your
             signature before anything reaches your Google Ads account.</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link to={signedIn ? "/" : "/signup"} className={buttonCls("sign", "lg")}>{signedIn ? "Open the app" : "Start free"}</Link>
@@ -74,7 +74,7 @@ export function Hero({ signedIn }: { signedIn: boolean }) {
 
 const GATES: [string, string, string, string, StampKind, string][] = [
   ["01", "Research", "Research", "Website, competitors, keywords and conversion tracking are audited first, with every figure's source shown.", "run", "Running"],
-  ["02", "Draft", "Draft & challenge", "An AI drafts the campaign. An independent AI reviewer challenges it, and you compare the versions.", "draft", "Draft"],
+  ["02", "Draft", "Draft & validate", "An AI drafts the campaign. Deterministic checks validate it against Google Ads limits, and you compare it with your own plan.", "draft", "Draft"],
   ["03", "Sign", "Countersign", "You approve the exact payload before anything is sent to Google Ads.", "hold", "Pending approval"],
   ["04", "Publish", "Publish paused", "Campaigns are created paused, read back from Google Ads and verified before anyone turns them on.", "paused", "Paused"],
 ];

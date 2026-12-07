@@ -1,4 +1,4 @@
-"""AI campaign planning: drafting AI, independent challenger AI, human-plan comparison, and the deterministic
+"""AI campaign planning: the Main AI draft, human-plan comparison, and the deterministic
 payload builder that converts a draft into exact Google Ads operations (always PAUSED-first)."""
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ from sqlalchemy.orm import Session
 
 from app.adapters import registry
 from app.adapters.base import AdapterError
-from app.core.util import normalize_term, to_micros
+from app.core.util import daily_budget_micros, normalize_term, to_micros
 from app.models import Ad, AdGroup, Business, Campaign, CampaignPlan, GoogleAdsAccount, PlaybookRule, Task
-from app.services import ai_service, clients_service, competition
+from app.services import ai_service, clients_service, consolidation
 
 SHARED_LIST_NAME = "GAA account negatives"
 PATTERN_NEGATIVES = ["jobs", "diy", "free"]
@@ -80,16 +80,12 @@ def draft(db: Session, task: Task, business: Business, *, scope: str, services: 
     if scope == "AD":
         payload["service"] = services[0]["name"]
     if scope in ("CAMPAIGN", "AD_GROUP"):
-        ctx = {"verified_claims": business.verified_claims or [], "excluded_services": clients_service.excluded_services(business),
-               "measurement": measurement_ctx, "feasibility": payload["feasibility"]}
-        res = competition.run(db, scope=scope, payload=payload, challenge_ctx=ctx, table=keyword_table,
-                              verified_claims=business.verified_claims or [], conversion_bidding=measurement_ctx.get("conversion_bidding_supported"),
-                              task_id=task.id)
+        res = consolidation.run(db, scope=scope, payload=payload, table=keyword_table, verified_claims=business.verified_claims or [],
+                                conversion_bidding=measurement_ctx.get("conversion_bidding_supported"), task_id=task.id)
         plan = CampaignPlan(task_id=task.id, client_id=task.client_id, business_id=business.id, scope=scope, draft=res["draft"],
-                            original=res["draft"], competition=res["competition"], challenger=res["challenger"],
-                            draft_ai_run_id=res["draft_run_id"], challenger_ai_run_id=res["challenger_run_id"],
-                            playbook_rule_ids=rule_ids, status="CHALLENGED",
-                            source_type=("LIVE" if any(p["source"] == "LIVE" for p in res["competition"]["providers"].values()) else "NONE"))
+                            original=res["draft"], competition=res["record"], draft_ai_run_id=res["draft_run_id"],
+                            playbook_rule_ids=rule_ids, status="DRAFTED",
+                            source_type=("LIVE" if any(p["source"] == "LIVE" for p in res["record"]["providers"].values()) else "NONE"))
         db.add(plan)
         db.flush()
         return plan
@@ -100,26 +96,6 @@ def draft(db: Session, task: Task, business: Business, *, scope: str, services: 
     db.add(plan)
     db.flush()
     return plan
-
-
-def challenge(db: Session, plan: CampaignPlan, business: Business, feasibility: dict | None, measurement_ctx: dict,
-              keyword_table: list[dict] | None = None) -> dict:
-    """Independent review by the Challenger AI (or a clear "not performed"). The competition path already reviewed its final draft."""
-    from app.services import challenger
-    if plan.competition:
-        return plan.challenger
-    evidence = {"verified_claims": business.verified_claims or [], "excluded_services": clients_service.excluded_services(business),
-                "measurement": measurement_ctx,
-                "feasibility": {k: (feasibility or {}).get("summary", {}).get(k) for k in ("status", "expected_weekly_conversions", "weekly_target")}}
-    if keyword_table:
-        from app.services.competition import _evidence_keywords
-        evidence["research"] = _evidence_keywords(keyword_table)
-    kind = "campaign_draft" if plan.scope in ("CAMPAIGN", "AD_GROUP") else "ad_copy"
-    report, run_id = challenger.review_draft(db, plan.draft, evidence, kind=kind, task_id=plan.task_id)
-    plan.challenger = report
-    plan.challenger_ai_run_id = run_id
-    plan.status = "CHALLENGED" if report.get("performed") else plan.status
-    return plan.challenger
 
 
 # ------------------------------------------------------------------ human plan comparison
@@ -292,7 +268,7 @@ def build_campaign_payload(db: Session, task: Task, business: Business, account:
     t = _Temp()
     fields = task.fields or {}
     monthly = float(fields.get("monthly_budget") or 0)
-    daily_micros = to_micros(round(monthly / 30.4, 2))
+    daily_micros = daily_budget_micros(monthly, getattr(account, "currency_code", None))
     b_ref, c_ref = t.next(), t.next()
     # Preparation does not need an account. Without one, duplicate-name and shared-list checks happen when the draft is bound to one.
     existing_names = {c.get("name") for c in registry.get("google_ads").list_campaigns(account.customer_id)} if account else set()

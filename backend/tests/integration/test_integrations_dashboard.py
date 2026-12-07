@@ -34,7 +34,7 @@ def test_every_implemented_integration_is_listed_with_the_six_statuses():
     assert {i["provider"] for i in items} >= {"google_ads", "pagespeed", "places", "ga4", "keyword_planner", "crawler",
                                                "smtp", "database", "redis", "search_console"}
     assert "google_login" not in {i["provider"] for i in items}  # signing in with Google grants no Google data access
-    assert not {"groq", "claude"} & {i["provider"] for i in items}  # superseded by the Main AI / Challenger AI roles
+    assert not {"groq", "claude"} & {i["provider"] for i in items}  # removed: the Main AI is OpenRouter only
     allowed = {"Not configured", "Connected", "Connection failed", "Rate limited", "Configured, not tested", "Blocked by dependency", "Requires approval", "Disabled",
                "Verified by signing in", "Not verified — sign in with Google to verify", "Partly connected",
                *(label for label, _ in __import__("app.services.integration_errors", fromlist=["CATEGORIES"]).CATEGORIES.values())}

@@ -71,37 +71,21 @@ describe("Budget analysis: within the team's budget, and the higher budget only 
 });
 
 describe("Final campaign review", () => {
-  it("leads with readiness and the final campaign, lists applied Challenger improvements, and keeps the audit trail collapsed", async () => {
+  it("leads with readiness and the final campaign, and keeps the audit trail collapsed", async () => {
     const a = { id: "a1", task_id: "t1", title: "Build campaign", status: "PENDING_APPROVAL", payload_version: 3, payload_hash: "h".repeat(64), requested_by_email: "x@y.z",
       created_at: "2026-11-24T10:00:00Z", current_state: {}, proposed_state: {}, payload: { operations: [{}], internal: { monthly_budget: 1500 } }, risks: [], events: [],
       approval_type: "CREATE", validation: { passed: true, errors: [], warnings: [] }, technical_blockers: [],
-      context: { plan_id: "p3", plan_version: 3, draft: DRAFT, challenger: { verdict: "REVISE", objections: [], auto_improvement: {
-        applied: 1, rejected: 1, technical: 1, reviews: 2, max_rounds: 2, reviewed_version: 3, policy: "Justified corrections are applied automatically.",
-        unresolved: [{ key: "u1", category: "BUDGET", message: "Budget too low", reason: "budget changes need the team's authorization" }],
-        rounds: [{ round: 1, applied: [{ message: "Learners will click", changes: ["Added negative keyword 'course'"] }],
-          rejected: [{ verdict: "false_positive", message: "EXACT and PHRASE duplicate", reason: "these match types coexist" }],
-          technical: ["Display path2 “machine-learning-services” → “machine” (the final URL is unchanged)"] }] } } } };
-    const chal = { performed: true, findings: [], auto_improvement: a.context.challenger.auto_improvement, validation: { passed: true, errors: 0, codes: [], warnings: 0 } };
-    globalThis.fetch = vi.fn(async (u: any) => json(String(u).includes("/appendix") ? APPENDIX : String(u).includes("budget-breakdown") ? { breakdown: {} }
-      : String(u).includes("/challenger") ? chal : a)) as any;
+      context: { plan_id: "p3", plan_version: 3, draft: DRAFT } };
+    globalThis.fetch = vi.fn(async (u: any) => json(String(u).includes("/appendix") ? APPENDIX : String(u).includes("budget-breakdown") ? { breakdown: {} } : a)) as any;
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={["/approvals/a1"]}><Routes><Route path="/approvals/:id" element={<ApprovalDetail />} /></Routes></MemoryRouter></QueryClientProvider>);
     const ready = await screen.findByLabelText("Approval readiness");
     expect(ready).toHaveTextContent("Ready for your review");
-    expect(ready).toHaveTextContent("1 Challenger improvement(s) applied");
     expect(ready).toHaveTextContent("$1,500/month (only the team changes it)");
-    const titles = screen.getAllByText(/^(Final campaign and approval readiness|Final ad groups, keywords, ads and landing pages|Budget and forecast calculation|Targeting, schedule and conversion tracking|Applied AI improvements|Remaining blockers|Approval)$/).map((e) => (e.textContent ?? "").replace(/^\d+/, ""));
+    const titles = screen.getAllByText(/^(Final campaign and approval readiness|Final ad groups, keywords, ads and landing pages|Budget and forecast calculation|Targeting, schedule and conversion tracking|Remaining blockers|Approval)$/).map((e) => (e.textContent ?? "").replace(/^\d+/, ""));
     expect(titles).toEqual(["Final campaign and approval readiness", "Final ad groups, keywords, ads and landing pages", "Budget and forecast calculation",
-      "Targeting, schedule and conversion tracking", "Applied AI improvements", "Remaining blockers", "Approval"]);
-    const sum = await screen.findByLabelText("AI optimization summary");
-    expect(sum).toHaveTextContent("AI optimization complete");
-    expect(sum).toHaveTextContent("1 issue(s) corrected automatically and 1 technical correction(s)");
-    expect(sum).toHaveTextContent("1 inaccurate suggestion(s) rejected");
-    expect(sum).toHaveTextContent("Technical validation: passed");
-    expect(screen.queryByRole("button", { name: /^Accept|Reject…|Defer…|Ask Main AI to revise/ })).toBeNull();  // no per-finding decisions
-    expect(screen.getByLabelText("Applied improvements")).toHaveTextContent("Added negative keyword 'course'");  // detail in the audit trail
-    expect(screen.getByLabelText("Technical corrections")).toHaveTextContent("final URL is unchanged");
-    expect(screen.getByText(/Budget too low/)).toBeInTheDocument();  // advisory, for the team
+      "Targeting, schedule and conversion tracking", "Remaining blockers", "Approval"]);
+    expect(screen.queryByText(/Challenger/)).toBeNull();
     await waitFor(() => expect(screen.getByText("All days, all hours (default)")).toBeInTheDocument());
     expect(screen.getByText(/Technical audit: original draft/).closest("details")).not.toHaveAttribute("open");
     expect(screen.getByRole("button", { name: "Countersign & queue" })).toBeInTheDocument();

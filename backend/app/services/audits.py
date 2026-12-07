@@ -752,6 +752,15 @@ def build_context(db: Session, business: Business) -> dict:
             "lead_form_url": business.lead_form_url, "thank_you_url": business.thank_you_url}
 
 
+def narrow_to_services(ctx: dict, services: list[str] | None) -> dict:
+    """A task researches only the services it covers (found live: a 6-service campaign ran competitor searches for all 30 profile
+    services). Names not in the active profile are ignored; with none left, the whole profile is kept."""
+    keep = [n for n in ctx["service_names"] if n in set(services or [])]
+    if keep:
+        ctx = {**ctx, "service_names": keep, "services": [s for s in ctx["services"] if s["name"] in keep]}
+    return ctx
+
+
 STAGE_OF = {"WEBSITE": "website", "GBP": "gbp", "COMPETITOR": "competitors", "KEYWORD": "keywords"}
 STAGE_TITLE = {"WEBSITE": "Website & landing pages", "GBP": "Business presence & local market", "COMPETITOR": "Competitor analysis",
                "KEYWORD": "Keyword research & search intent"}
@@ -845,10 +854,8 @@ def run_jobs(ctx: dict, ids: dict[str, str], *, task_id: str | None, on_done=Non
 
 
 def run_parallel(db: Session, business: Business, *, task_id: str | None, actor_id: str | None,
-                 focus_service: str | None = None, on_done=None) -> dict:
-    ctx = build_context(db, business)
-    if focus_service:
-        ctx["focus_service"] = focus_service
+                 services: list[str] | None = None, on_done=None) -> dict:
+    ctx = narrow_to_services(build_context(db, business), services)
     rows = {t: Audit(client_id=business.client_id, business_id=business.id, task_id=task_id, audit_type=t,
                      status="QUEUED", created_by_id=actor_id, started_at=clock.real_now()) for t in ("WEBSITE", "GBP", "COMPETITOR")}
     for r in rows.values():

@@ -52,18 +52,10 @@ def crawler():
 
 @lru_cache
 def ai():
-    """The Main AI: the provider and model the workspace chose for its Main AI role (an existing Groq setup is adopted as the Main AI).
+    """The Main AI: the OpenRouter model the workspace chose for its Main AI role.
     Not configured or turned off -> IntegrationNotConfigured; never a stand-in model, never another provider."""
     from app.services import ai_roles
     return ai_roles.build_provider("main")
-
-
-@lru_cache
-def challenger_ai():
-    """The Challenger AI: reviews important Main AI outputs. Optional; not configured / off -> IntegrationNotConfigured, which callers
-    record as "independent review not performed"."""
-    from app.services import ai_roles
-    return ai_roles.build_provider("challenger")
 
 
 @lru_cache
@@ -126,13 +118,13 @@ def geoapify():
 
 
 ALL = {"google_ads": google_ads, "keyword_research": keyword_research, "places": places, "pagespeed": pagespeed,
-       "crawler": crawler, "ai": ai, "challenger_ai": challenger_ai, "notifier": notifier,
+       "crawler": crawler, "ai": ai, "notifier": notifier,
        "tavily": tavily, "serpapi": serpapi, "dataforseo": dataforseo, "brave_search": brave_search, "search_suggestions": search_suggestions, "openstreetmap": openstreetmap, "geoapify": geoapify}
 
 
 # Adapters built from a customer workspace's own connection (Google) or its chosen AI model: one instance per workspace, so
 # credentials and model choices never cross tenants. Every other adapter uses company credentials and is shared.
-TENANT_SCOPED = frozenset({"google_ads", "keyword_research", "ai", "challenger_ai"})
+TENANT_SCOPED = frozenset({"google_ads", "keyword_research", "ai"})
 _by_workspace: dict[tuple[str, str], object] = {}
 
 

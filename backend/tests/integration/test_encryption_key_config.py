@@ -43,7 +43,7 @@ def test_saving_credentials_with_an_invalid_key_is_a_clear_422_not_a_500(bad_key
     assert r.status_code == 422, r.text
     msg = r.json()["error"]["message"]
     assert "TOKEN_ENCRYPTION_KEY" in msg and "Fernet" in msg and HEX_KEY not in r.text
-    r = Api(SUPER).put("/ai/roles/challenger", {"provider": "groq", "model": "llama-3.3-70b-versatile", "api_key": "gsk_test_00000000000000000"})
+    r = Api(SUPER).put("/ai/roles/main", {"provider": "openrouter", "model": "openai/gpt-4o-mini", "api_key": "sk-or-test-00000000000000000"})
     assert r.status_code == 422 and "TOKEN_ENCRYPTION_KEY" in r.json()["error"]["message"]
 
 

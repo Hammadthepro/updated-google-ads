@@ -2,8 +2,8 @@
 
 The company holds every provider key (ai_providers, encrypted). Clients choose from the active models their plan includes; they never
 see keys, internal costs or the routing (provider and model id), and the real model name only when an admin turned that on.
-`resolve_for_workspace` is what app.services.ai_roles uses for customer workspaces: Main AI = the workspace's chosen model (or the
-plan's first model), Challenger = the platform reviewer model (AIModel.is_challenger).
+`resolve_for_workspace` is what app.services.ai_roles uses for customer workspaces: the Main AI = the workspace's chosen model (or the
+plan's first model). Only OpenRouter models can be served.
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.adapters.ads_oauth import decrypt_token
+from app.adapters.ai import providers as P
 from app.core import tenancy
 from app.core.errors import NotFound, ValidationFailed
 from app.db.session import session_scope
@@ -40,7 +41,7 @@ def public_model(m: AIModel, access: PlanModelAccess | None = None) -> dict:
 
 def _active_models_query():
     return (select(AIModel).join(AIProvider, AIProvider.id == AIModel.provider_id)
-            .where(AIModel.is_active.is_(True), AIModel.is_challenger.is_(False), AIProvider.enabled.is_(True))
+            .where(AIModel.is_active.is_(True), AIProvider.enabled.is_(True), AIProvider.provider == P.PROVIDER)
             .order_by(AIModel.sort_order, AIModel.category, AIModel.display_name))
 
 
@@ -101,7 +102,7 @@ def select_model(db: Session, user: User, model_id: str) -> dict:
     ent = entitlements.for_workspace(db, wid)
     entitlements.require_active(ent)
     model = db.get(AIModel, model_id)
-    if model is None or not model.is_active or model.is_challenger:
+    if model is None or not model.is_active:
         raise NotFound("Model not found")
     if ent.plan is None or model_id not in plans.model_access(db, ent.plan.id):
         raise ValidationFailed("This model is not included in your plan. Upgrade to use it.", details={"model_id": model_id})
@@ -123,36 +124,32 @@ def provider_key(p: AIProvider) -> str:
         return ""
 
 
-def _routing(m: AIModel | None, p: AIProvider | None, role: str) -> dict:
-    out = {"role": role, "configured": False, "enabled": False, "reason": "", "review_policy": {}, "caps": {}}
+def _routing(m: AIModel | None, p: AIProvider | None) -> dict:
+    out = {"role": "main", "configured": False, "enabled": False, "reason": "", "caps": {}}
     if m is None:
-        out["reason"] = ("No AI model is available on your plan yet; contact support" if role == "main"
-                         else "No independent reviewer model is configured by the platform")
+        out["reason"] = "No AI model is available on your plan yet; contact support"
         return out
     key = provider_key(p) if p else ""
     pricing = ({"input": m.input_cost_per_mtok, "output": m.output_cost_per_mtok}
                if m.input_cost_per_mtok is not None and m.output_cost_per_mtok is not None else None)
     out.update(provider=p.provider if p else "", model=m.model, api_key=key, enabled=bool(p and p.enabled and m.is_active),
-               model_meta=dict(m.model_meta or {}), pricing=pricing, catalog_model_id=m.id, configured=bool(key))
-    if not key:
+               model_meta=dict(m.model_meta or {}), pricing=pricing, catalog_model_id=m.id, configured=bool(key and p and p.provider == P.PROVIDER))
+    if p and p.provider != P.PROVIDER:
+        out["reason"] = "The AI service is temporarily unavailable (this model's provider is no longer supported); contact support"
+    elif not key:
         out["reason"] = "The AI service is temporarily unavailable (provider credentials missing); contact support"
     return out
 
 
-def resolve_for_workspace(workspace_id: str, role: str) -> dict:
-    ckey = f"{workspace_id}:{role}"
+def resolve_for_workspace(workspace_id: str) -> dict:
+    ckey = workspace_id
     hit = _cache.get(ckey)
     if hit and time.monotonic() - hit[0] < TTL_SECONDS:
         return hit[1]
     with session_scope() as db:
-        if role == "challenger":
-            m = db.scalar(select(AIModel).join(AIProvider, AIProvider.id == AIModel.provider_id)
-                          .where(AIModel.is_challenger.is_(True), AIModel.is_active.is_(True), AIProvider.enabled.is_(True))
-                          .order_by(AIModel.sort_order))
-        else:
-            ws = db.get(Workspace, workspace_id)
-            mid = selected_model_id(db, ws, entitlements.for_workspace(db, workspace_id)) if ws else None
-            m = db.get(AIModel, mid) if mid else None
-        out = _routing(m, db.get(AIProvider, m.provider_id) if m is not None else None, role)
+        ws = db.get(Workspace, workspace_id)
+        mid = selected_model_id(db, ws, entitlements.for_workspace(db, workspace_id)) if ws else None
+        m = db.get(AIModel, mid) if mid else None
+        out = _routing(m, db.get(AIProvider, m.provider_id) if m is not None else None)
     _cache[ckey] = (time.monotonic(), out)
     return out

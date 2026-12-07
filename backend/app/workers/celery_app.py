@@ -6,11 +6,20 @@ from __future__ import annotations
 
 from celery import Celery
 from celery.schedules import crontab
+from celery.signals import setup_logging
 
 from app.core.config import get_settings
 from app.workers import jobs
 
 s = get_settings()
+
+
+@setup_logging.connect
+def _logging(**_kw):
+    """The worker uses the app's own redacting JSON logs (found live: Celery's default logging printed every httpx request URL,
+    including an API key some providers take in the query string)."""
+    from app.core.logging import configure_logging
+    configure_logging(s.LOG_LEVEL)
 celery = Celery("gaa", broker=s.REDIS_URL, backend=None)
 celery.conf.update(task_always_eager=s.CELERY_TASK_ALWAYS_EAGER, task_acks_late=True, worker_prefetch_multiplier=1,
                    broker_connection_retry_on_startup=True, timezone="UTC", task_ignore_result=True,

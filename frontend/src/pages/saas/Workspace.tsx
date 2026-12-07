@@ -102,7 +102,7 @@ export function ModelsAndUsage() {
     <div className="space-y-6">
       <PageHeader title="AI model & usage" subtitle="Choose the AI model that drafts your campaigns and see what is left of your plan this period." />
       <Card title="Usage this period"><UsagePanel /></Card>
-      <Card title="AI model" description="The independent reviewer model is managed by the platform."><ModelPicker /></Card>
+      <Card title="AI model"><ModelPicker /></Card>
     </div>
   );
 }

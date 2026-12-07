@@ -10,19 +10,17 @@ export function Planner() {
   const q = useQuery({ queryKey: ["plans"], queryFn: () => api.get("/plans") });
   return (
     <div className="space-y-6">
-      <PageHeader title="Campaign plans" subtitle="AI drafts, the independent AI challenger, and comparisons with the team's own plan. Start a plan from Tasks."
+      <PageHeader title="Campaign plans" subtitle="AI drafts and comparisons with the team's own plan. Start a plan from Tasks."
         actions={<Link to="/tasks" className="text-sm font-medium text-fg">New plan → Tasks</Link>} />
       <Card>
         {q.isLoading ? <Spinner /> : (
           <Table rows={q.data ?? []} onRowClick={(p) => nav(`/planner/${p.id}`)} columns={[
             { key: "scope", label: "Scope", render: (p) => <Badge tone="blue">{p.scope}</Badge> },
             { key: "name", label: "Draft", render: (p) => p.draft.campaign_name || p.draft.name || p.draft.headlines?.[0] },
-            { key: "challenger", label: "Challenger", render: (p) => <StatusBadge value={p.challenger?.verdict} /> },
-            { key: "objections", label: "Objections", render: (p) => p.challenger?.objections?.length ?? 0 },
             { key: "ai", label: "Model", render: (p) => <span className="text-xs">{p.draft_ai?.model} · {p.draft_ai?.prompt}</span> },
             { key: "status", label: "Status", render: (p) => <StatusBadge value={p.status} /> },
             { key: "created_at", label: "Created", render: (p) => dt(p.created_at) },
-          ]} empty="No campaign plans yet. A plan starts from a campaign task in the Work queue; the AI draft and its challenger appear here." />
+          ]} empty="No campaign plans yet. A plan starts from a campaign task in the Work queue; the AI draft appears here." />
         )}
       </Card>
     </div>
@@ -88,18 +86,6 @@ export function DraftView({ draft, structure, planId }: { draft: any; structure?
   );
 }
 
-export function ChallengerView({ ch }: { ch: any }) {
-  if (!ch?.verdict) return <Notice>No challenger review.</Notice>;
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2 text-sm">Verdict <StatusBadge value={ch.verdict} /></div>
-      <Table rows={ch.objections} empty="No objections." columns={[{ key: "severity", label: "Severity", render: (o) => <StatusBadge value={o.severity} /> },
-        { key: "category", label: "Category" }, { key: "target", label: "Target", className: "max-w-[12rem] truncate" }, { key: "message", label: "Objection" }, { key: "suggestion", label: "Suggestion" }]} />
-      {ch.agreements?.length > 0 && <div className="text-sm text-signed">Agrees: {ch.agreements.join(" · ")}</div>}
-    </div>
-  );
-}
-
 export function HumanComparison({ hc }: { hc: any }) {
   if (!hc || !Object.keys(hc).length) return <Notice>No human plan was provided.</Notice>;
   const col = (title: string, items: string[], tone: string) => (
@@ -124,11 +110,9 @@ export function PlanDetail() {
       <PageHeader title={p.draft.campaign_name || p.draft.name || "Ad draft"} subtitle={<>Plan v{p.version} · <Link className="text-fg" to={`/tasks/${p.task_id}`}>task</Link></>}
         actions={<><StatusBadge value={p.status} /><DataSourceBadge source={p.source_type} /></>} />
       <Card title="AI provenance"><KV items={[["Drafting AI", `${p.draft_ai?.provider} · ${p.draft_ai?.model}`], ["Draft prompt", p.draft_ai?.prompt],
-        ["Challenger AI", `${p.challenger_ai?.provider ?? "—"} · ${p.challenger_ai?.model ?? ""}`], ["Challenger prompt", p.challenger_ai?.prompt ?? "—"],
-        ["Playbook rules applied", p.playbook_rule_ids.length], ["Version (after AI fixes)", p.version]]} /></Card>
+        ["Playbook rules applied", p.playbook_rule_ids.length], ["Version", p.version]]} /></Card>
       <ResearchAppendix planId={p.id} draft={p.draft} adGroups={<DraftView draft={p.draft} structure={p.ad_group_structure} planId={p.id} />}
-        aiReview={<div className="space-y-4"><div><h4 className="mb-1 text-sm font-semibold">Challenger AI (independent review)</h4><ChallengerView ch={p.challenger} /></div>
-          <div><h4 className="mb-1 text-sm font-semibold">Human plan comparison</h4><HumanComparison hc={p.human_comparison} /></div></div>} />
+        aiReview={<div><h4 className="mb-1 text-sm font-semibold">Human plan comparison</h4><HumanComparison hc={p.human_comparison} /></div>} />
     </div>
   );
 }

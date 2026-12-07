@@ -20,14 +20,14 @@ DRAFTS = ("DRAFT_CAMPAIGN", "DRAFT_CAMPAIGN_SPEC", "DRAFT_AD_GROUP_CONTENT", "DR
 
 
 class Flaky(MockAIProvider):
-    """The test AI, except that drafting fails while `down` is set (as Groq does when the plan's per-minute limit is hit)."""
+    """The test AI, except that drafting fails while `down` is set (as OpenRouter does when the plan's per-minute limit is hit)."""
     down = True
 
-    def complete(self, purpose, system, user, *, model_role="draft"):
+    def complete(self, purpose, system, user):
         if purpose.startswith("DRAFT") and Flaky.down:
-            raise RateLimited("Groq rejected the request as too large for m's per-minute token limit on this plan (HTTP 413).",
+            raise RateLimited("OpenRouter rejected the request as too large for m's per-minute token limit on this plan (HTTP 413).",
                               adapter=self.name, details={"too_large": True, "status": 413})
-        return super().complete(purpose, system, user, model_role=model_role)
+        return super().complete(purpose, system, user)
 
 
 @pytest.fixture

@@ -1,4 +1,4 @@
-"""Main AI / Challenger AI configuration and AI usage. Keys are write-only: no response ever contains one."""
+"""Main AI (OpenRouter) configuration and AI usage. Keys are write-only: no response ever contains one."""
 from __future__ import annotations
 
 from datetime import timedelta
@@ -30,7 +30,6 @@ class RoleIn(BaseModel):
     api_key: str | None = None        # write-only; blank keeps the stored key (same provider only)
     enabled: bool | None = None
     pricing: dict | None = None       # optional USD per 1M tokens {input, output}
-    review_policy: dict | None = None  # challenger only
     caps: dict | None = None           # application token caps (token_caps.FIELDS); empty value = no cap
 
 
@@ -43,9 +42,7 @@ class ProbeIn(BaseModel):
 
 @router.get("/ai/roles")
 def roles(user: User = Depends(platform_require("reports.view")), db: Session = Depends(get_db)):
-    out = ai_roles.overview(db)
-    db.commit()  # persists a first-time adoption of the existing Groq settings
-    return out
+    return ai_roles.overview(db)
 
 
 @router.put("/ai/roles/{role}")

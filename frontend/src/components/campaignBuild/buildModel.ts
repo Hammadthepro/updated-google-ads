@@ -2,23 +2,23 @@
  *  every number below comes from an event the backend recorded, never from a guess or a timer. */
 import type { ResearchEvent } from "../research/model";
 
-export type StageKey = "account" | "measurement" | "research" | "keywords" | "overlap" | "feasibility" | "intelligence" | "draft" | "challenge" | "human" | "validate" | "approval";
+export type StageKey = "account" | "measurement" | "research" | "keywords" | "overlap" | "feasibility" | "intelligence" | "draft" | "human" | "validate" | "approval";
 export type StageStatus = "waiting" | "running" | "done" | "failed" | "stopped";
 export type BuildStage = { key: StageKey | string; title: string; status: StageStatus; summary?: string; attempt?: number };
 
 const FLOW: Record<string, StageKey[]> = {
   // the budget is analysed after drafting, from the drafted keywords (same order as the backend flow)
-  BUILD_CAMPAIGN: ["account", "measurement", "research", "keywords", "overlap", "intelligence", "draft", "feasibility", "challenge", "human", "validate", "approval"],
-  ADD_AD_GROUP: ["account", "measurement", "research", "keywords", "overlap", "intelligence", "draft", "feasibility", "challenge", "human", "validate", "approval"],
+  BUILD_CAMPAIGN: ["account", "measurement", "research", "keywords", "overlap", "intelligence", "draft", "feasibility", "human", "validate", "approval"],
+  ADD_AD_GROUP: ["account", "measurement", "research", "keywords", "overlap", "intelligence", "draft", "feasibility", "human", "validate", "approval"],
 };
 export const STAGE_LABEL: Record<string, string> = {
   account: "Account", measurement: "Conversion audit", research: "Website, GBP & competitors", keywords: "Keyword clusters", overlap: "Overlap",
-  feasibility: "Budget analysis", intelligence: "Intelligence", draft: "AI drafting", challenge: "AI challenge", human: "Human plan", validate: "Validation", approval: "Approval",
+  feasibility: "Budget analysis", intelligence: "Intelligence", draft: "AI drafting", human: "Human plan", validate: "Validation", approval: "Approval",
 };
 // steps recorded before steps carried a key
 const KEY_OF_NAME: [RegExp, StageKey][] = [[/^Load account/, "account"], [/^Conversion measurement/, "measurement"], [/^Audits/, "research"],
   [/^Keyword research/, "keywords"], [/^Overlap/, "overlap"], [/^(Feasibility|Budget analysis)/, "feasibility"], [/^Intelligence/, "intelligence"], [/^AI draft/, "draft"],
-  [/^AI challenger/, "challenge"], [/^Human plan/, "human"], [/^Validation/, "validate"], [/^Approval/, "approval"]];
+  [/^Human plan/, "human"], [/^Validation/, "validate"], [/^Approval/, "approval"]];
 const keyOf = (s: any): string => s.key === "load" ? "account" : s.key === "audits" ? "research" : s.key || KEY_OF_NAME.find(([re]) => re.test(s.name))?.[1] || "";
 
 /** The workflow, latest state per stage. A retried draft shows its newest attempt; later stages reflect what ran after it. */
@@ -27,7 +27,7 @@ export function buildStages(taskType: string, steps: any[]): BuildStage[] {
   for (const s of steps ?? []) {
     const key = keyOf(s);
     if (!key) continue;
-    if (key === "draft") for (const k of ["challenge", "human", "validate", "approval"]) latest.delete(k); // a retry starts these again
+    if (key === "draft") for (const k of ["human", "validate", "approval"]) latest.delete(k); // a retry starts these again
     const m = /attempt (\d+)/.exec(s.name ?? "");
     latest.set(key, { key, title: STAGE_LABEL[key] ?? s.name, summary: s.summary, attempt: m ? Number(m[1]) : undefined,
       status: s.status === "DONE" ? "done" : s.status === "RUNNING" ? "running" : s.status === "FAILED" ? "failed" : s.status === "STOPPED" ? "stopped" : "waiting" });
@@ -44,7 +44,7 @@ export function metric(events: ResearchEvent[], name: string): Record<string, an
 
 export type AiCall = { provider: string; model?: string; attempt?: number; state: "asking" | "waiting" | "failed" | "done"; text: string; seq: number; at: string; waitSeconds?: number };
 
-/** What the AI providers are doing in the most recent drafting run: who was asked, who is rate-limited (and for how long Groq said
+/** What the AI providers are doing in the most recent drafting run: who was asked, who is rate-limited (and for how long the provider said
  *  to wait), who failed and why, who answered. Only events after the latest drafting stage started count. */
 export function draftActivity(events: ResearchEvent[]): { calls: AiCall[]; plan: Record<string, any> | null; started: boolean } {
   let start = -1;
@@ -57,7 +57,7 @@ export function draftActivity(events: ResearchEvent[]): { calls: AiCall[]; plan:
     if (e.stage !== "draft") continue;
     if (e.kind === "plan_stored") { plan = d; continue; }
     if (!d.provider || !String(d.purpose ?? "").startsWith("DRAFT")) continue;
-    const base = { provider: d.stage ? `${d.provider} · ${d.stage}` : d.provider, model: d.model, attempt: d.attempt, seq: e.seq, at: e.at };
+    const base = { provider: (d.step ?? d.stage) ? `${d.provider} · ${d.step ?? d.stage}` : d.provider, model: d.model, attempt: d.attempt, seq: e.seq, at: e.at };
     const key = base.provider;
     if (e.kind === "ai_request") calls.set(key, { ...base, state: "asking", text: `Asked for a draft (attempt ${d.attempt ?? 1})` });
     else if (e.kind === "ai_waiting") calls.set(key, { ...base, state: "waiting", text: e.title, waitSeconds: d.seconds });
@@ -72,39 +72,31 @@ export const waitLeft = (c: AiCall, now: number) => Math.max(0, Math.round((c.wa
 
 const PROVIDER_CLASS: Record<string, string> = { GroqAIProvider: "Groq", ClaudeAIProvider: "Anthropic", MockAIProvider: "Test AI (mock)" };
 /** The real provider that served a request. New records store it directly ("Anthropic", "Google Gemini", "Groq", …). Older records stored
- *  a competition side ("internal:live", "claude:test", "internal:GroqAIProvider"): the provider is read from the suffix when it names one,
+ *  an internal side ("internal:live", "internal:GroqAIProvider"): the provider is read from the suffix when it names one,
  *  otherwise it is reported as not recorded — never guessed from the side's name. */
 export const providerName = (p: string) => {
   const [who, ...rest] = p.split(" · ");
   const legacy = /^(internal|claude):(.*)$/.exec(who);
   const name = legacy
-    ? PROVIDER_CLASS[legacy[2]] ?? (["live", "test", ""].includes(legacy[2]) ? `${legacy[1] === "internal" ? "Main AI" : "Second drafter"} (provider not recorded)` : legacy[2])
+    ? PROVIDER_CLASS[legacy[2]] ?? (["live", "test", ""].includes(legacy[2]) ? `${legacy[1] === "internal" ? "Main AI" : "AI"} (provider not recorded)` : legacy[2])
     : PROVIDER_CLASS[who] ?? who;
   return rest.length ? `${name} · ${rest.join(" · ")}` : name;
 };
 
-export type RoleActivity = { provider?: string; model?: string; status: "idle" | "working" | "done" | "failed" | "not_performed"; requests: number; failed: number;
-  tokensIn: number; tokensOut: number; latencyMs: number; text: string; verdict?: string; objections?: number; high?: number };
+export type RoleActivity = { provider?: string; model?: string; status: "idle" | "working" | "done" | "failed"; requests: number; failed: number;
+  tokensIn: number; tokensOut: number; latencyMs: number; text: string };
 
-/** What the Main AI and the Challenger AI did in this run, from the recorded AI events only (requests, tokens and latency as the
- *  provider reported them). A Challenger that did not run says why; nothing is shown as reviewed when it was not. */
-export function aiRoleActivity(events: ResearchEvent[]): { main: RoleActivity; challenger: RoleActivity } {
-  const blank = (): RoleActivity => ({ status: "idle", requests: 0, failed: 0, tokensIn: 0, tokensOut: 0, latencyMs: 0, text: "Not used yet in this run" });
-  const out = { main: blank(), challenger: blank() };
+/** What the Main AI did in this run, from the recorded AI events only (requests, tokens and latency as the provider reported them). */
+export function aiRoleActivity(events: ResearchEvent[]): RoleActivity {
+  const r: RoleActivity = { status: "idle", requests: 0, failed: 0, tokensIn: 0, tokensOut: 0, latencyMs: 0, text: "Not used yet in this run" };
   for (const e of events) {
     const d = e.data ?? {};
-    if (e.kind === "challenger_dispatched") Object.assign(out.challenger, { status: "working", provider: d.provider, model: d.model, text: "Reviewing the draft against its evidence" });
-    else if (e.kind === "challenger_result") Object.assign(out.challenger, { status: "done", verdict: d.verdict, objections: d.objections, high: d.high,
-      text: `Verdict ${d.verdict} · ${d.objections ?? 0} objection(s)${d.high ? `, ${d.high} high` : ""}` });
-    else if (e.kind === "challenger_failed") Object.assign(out.challenger, { status: "not_performed", text: d.reason || e.title.replace(/^Independent review not performed: /, "") });
-    if (!["ai_request", "ai_result", "ai_failed"].includes(e.kind) || !d.role) continue;
-    const r = d.role === "challenger" ? out.challenger : d.role === "main" ? out.main : null;
-    if (!r) continue;
+    // failure events carry no role (there is only the Main AI); the latest event decides the status, so a failed attempt is never left "Working"
+    if (!["ai_request", "ai_result", "ai_failed"].includes(e.kind) || (d.role !== undefined && d.role !== "main")) continue;
     r.provider = d.provider ?? r.provider; r.model = d.model ?? r.model;
-    if (e.kind === "ai_request") { r.requests += 1; if (r.status !== "not_performed") { r.status = "working"; r.text = e.title; } }
-    if (e.kind === "ai_result") { r.tokensIn += d.usage_in ?? 0; r.tokensOut += d.usage_out ?? 0; r.latencyMs += d.latency_ms ?? 0;
-      if (d.role === "main") { r.status = "done"; r.text = e.title; } }
-    if (e.kind === "ai_failed" && e.level === "error") { r.failed += 1; if (d.role === "main") { r.status = "failed"; r.text = d.reason ?? e.title; } }
+    if (e.kind === "ai_request") { r.requests += 1; r.status = "working"; r.text = e.title; }
+    if (e.kind === "ai_result") { r.tokensIn += d.usage_in ?? 0; r.tokensOut += d.usage_out ?? 0; r.latencyMs += d.latency_ms ?? 0; r.status = "done"; r.text = e.title; }
+    if (e.kind === "ai_failed") { r.failed += 1; r.status = "failed"; r.text = d.reason ?? e.title; }
   }
-  return out;
+  return r;
 }

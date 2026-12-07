@@ -64,7 +64,7 @@ function PlanEditor({ plan, models, onDone }: { plan: any | null; models: any[];
       <div className="mt-1 flex flex-wrap gap-4 text-[13px]">{FEATURES.map((k) => (
         <label key={k} className="flex items-center gap-1.5"><input type="checkbox" className="accent-ink" checked={f.features[k]} onChange={(e) => set("features", { ...f.features, [k]: e.target.checked })} />{k.replace(/_/g, " ")}</label>))}</div>
       <h4 className="mt-5 eyebrow">AI models on this plan (per-model limits optional)</h4>
-      <ul className="mt-1 space-y-1.5">{models.filter((m) => !m.is_challenger).map((m) => {
+      <ul className="mt-1 space-y-1.5">{models.map((m) => {
         const on = m.id in f.access;
         return (
           <li key={m.id} className="flex flex-wrap items-center gap-3 text-[13px]">

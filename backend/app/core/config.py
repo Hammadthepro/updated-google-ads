@@ -89,24 +89,18 @@ class Settings(BaseSettings):
     GEOAPIFY_API_KEY: str = ""
 
     # AI
-    GROQ_API_KEY: str = ""
-    GROQ_MODEL: str = ""
-    GROQ_CHALLENGER_MODEL: str = ""
-    ANTHROPIC_API_KEY: str = ""  # optional fallback for the Claude integration (model is set on the Integrations page)
-    # AI token budgets. GROQ_TPM_LIMIT: tokens per minute of the Groq plan for the drafting model; 0 = learn it from Groq's own
-    # x-ratelimit-limit-tokens header (or a 413/429 that states it). Output budgets are max_tokens per request; they include the
-    # reasoning tokens of reasoning models such as openai/gpt-oss-120b.
-    GROQ_TPM_LIMIT: int = 0
+    # The Main AI is OpenRouter only; its key and model are entered on the AI settings page (encrypted in the database), never in .env.
+    # AI token budgets: output budgets are max_tokens per request; they include the reasoning tokens of reasoning models.
     AI_DRAFT_MAX_OUTPUT_TOKENS: int = 6000      # one-request campaign draft
-    AI_STAGE_MAX_OUTPUT_TOKENS: int = 4000      # one stage of a staged draft (the answer itself; see the reasoning allowance below)
-    AI_REASONING_HEADROOM_TOKENS: int = 6000    # added to max_tokens for models that think by default (their thinking counts against it)
-    AI_ANTHROPIC_EFFORT: str = "low"            # output_config.effort for Claude models that think by default (structured JSON drafting)
+    AI_STAGE_MAX_OUTPUT_TOKENS: int = 4000      # one stage of a staged draft
+    AI_REASONING_EFFORT: str = "low"            # reasoning models: low | medium | high | off | default (OpenRouter's own default)
+    AI_REASONING_MAX_TOKENS: int = 1024         # hard cap on hidden reasoning tokens per request (0 = use the effort level instead)
     AI_DRAFT_MODE: str = "staged"               # "staged": structure, then one request per ad group; "auto": one request when it fits
     AI_DRAFT_MAX_REQUESTS: int = 40             # hard cap on AI requests for one campaign draft (stages + retries)
     AI_DRAFT_MAX_OUTPUT_TOTAL: int = 120000     # hard cap on output tokens spent on one campaign draft
     AI_OUTPUT_TOKENS_BASE: int = 1500           # campaign-level fields + reasoning, per request
     AI_OUTPUT_TOKENS_PER_AD_GROUP: int = 800    # keywords, negatives and one responsive search ad
-    AI_CHARS_PER_TOKEN: float = 3.3             # conservative: measured 3.4-3.9 chars/token on Groq for these prompts
+    AI_CHARS_PER_TOKEN: float = 3.3             # conservative: measured 3.4-3.9 chars/token for these prompts
     AI_TOKEN_SAFETY_MARGIN: float = 0.08        # keep this share of a per-minute limit unused
 
     # Email alerts (sent only when SMTP_HOST is set)
@@ -180,8 +174,6 @@ class Settings(BaseSettings):
             "emergency_brake_write_mode": self.EMERGENCY_BRAKE_WRITE_MODE,
             "google_sign_in": bool(self.GOOGLE_CLIENT_ID and self.GOOGLE_CLIENT_SECRET),
             "payments_configured": bool(self.CREEM_API_KEY and self.CREEM_WEBHOOK_SECRET),
-            "groq_model_configured": bool(self.GROQ_MODEL),
-            "groq_key_configured": bool(self.GROQ_API_KEY),
         }
 
 

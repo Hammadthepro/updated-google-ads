@@ -247,14 +247,17 @@ def _ai_reading(f: dict, pages: list[dict], name: str, notes: list[str]) -> bool
     from app.db.session import session_scope
     from app.services import ai_service
     from app.services import website_intelligence as wi
-    try:
-        with session_scope() as db:
+    failed = None
+    with session_scope() as db:  # the error is caught INSIDE the session, so the failed AI runs are committed (audit) instead of rolled back
+        try:
             ex, _ = ai_service.generate(db, "EXTRACT_SERVICES", {
                 "business_name": name, "known_services": [i["value"] for i in f["services"]["items"]],
                 "pages": [{"url": p["url"], "title": p["title"], "h1": (p.get("h1") or [""])[0], "h2": (p.get("main_headings") or p.get("h2") or [])[:8],
                            "text": (p.get("main_text") or p.get("text_excerpt") or "")[:900]} for p in pages[:15]]})
-    except (IntegrationNotConfigured, AppError) as exc:
-        notes.append(f"The Main AI did not review the pages ({getattr(exc, 'message', str(exc))[:160]}); services come from service pages and menus only.")
+        except (IntegrationNotConfigured, AppError) as exc:
+            failed = exc
+    if failed is not None:
+        notes.append(f"The Main AI did not review the pages ({getattr(failed, 'message', str(failed))[:160]}); services come from service pages and menus only.")
         return False
     corpus = {p["url"]: normalize_term(" ".join([*(p.get("main_headings") or []), p.get("main_text") or ""])) for p in pages}
     known = {wi.service_key(i["value"]): i for i in f["services"]["items"]}
@@ -275,6 +278,25 @@ def _ai_reading(f: dict, pages: list[dict], name: str, notes: list[str]) -> bool
             known[k] = item
     f["services"] = _list(f["services"]["items"], f["services"]["note"])
     return True
+
+
+def _after_ai_services(f: dict, facts: dict) -> None:
+    """Services the AI found in the page text: the field note, the review summary and the business category must agree with them
+    (found live: the summary said "no services found" above five listed services, and a dental practice had no category)."""
+    from app.services import website_intelligence as wi
+    items = f["services"]["items"]
+    if not items:
+        return
+    if f["services"]["note"].startswith("No services were found"):
+        f["services"]["note"] = "There are no service pages or services menu: these were read from the page text by the Main AI."
+    summary = ((facts.get("intelligence") or {}).get("review_summary")) or []
+    for row in summary:
+        if row.get("topic") == "Services" and row.get("provenance") == "not_found":
+            row.update(provenance="inferred", text=f"{len(items)} offering(s) read from the page text: " + ", ".join(i["value"] for i in items[:8]))
+    if f["category"]["value"] is None:
+        cat = wi.category(None, [{"name": i["value"]} for i in items], None)
+        if cat.get("value"):
+            f["category"] = _from_ev(cat)
 
 
 def research(website: str) -> tuple[dict, dict]:
@@ -302,8 +324,8 @@ def research(website: str) -> tuple[dict, dict]:
     f["website"] = _rec(website, VERIFIED if pages else NEEDS, "Entered by the team" + (" and read successfully" if pages else ""), website,
                         source_type="team")
     f["website"].update(confidence=1.0 if pages else 0.5, method="entered", evidence="", conflicts=[])
-    if pages:
-        _ai_reading(f, pages, f["name"]["value"] or _host(website), notes)
+    if pages and _ai_reading(f, pages, f["name"]["value"] or _host(website), notes):
+        _after_ai_services(f, facts)
     _places_check(f, facts, website, notes)
     stamp_provenance(f)
     log_ = {"pages_read": [p["url"] for p in pages], "page_errors": crawl.get("errors", [])[:10], "notes": notes,

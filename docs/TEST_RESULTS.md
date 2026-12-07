@@ -1,5 +1,8 @@
 # Test results — integration management build (2026-11-10)
 
+> **2026-12-04: Challenger AI removed.** There is now one AI (the Main AI, OpenRouter only); the second AI reviewer, the second drafter and the Groq/Claude providers no longer exist. Passages below that describe them are historical.
+
+
 | Check | Result |
 |---|---|
 | Backend suite | all passed, 1 skipped — adds test_integration_architecture (provenance/precedence, dependencies, GA4/GBP/Claude discovery, SMTP, system checks, isolation, permissions, no-leak, audit) |

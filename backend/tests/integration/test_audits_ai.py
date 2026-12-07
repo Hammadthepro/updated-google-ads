@@ -6,7 +6,7 @@ import json
 import pytest
 
 from app.adapters import registry
-from app.adapters.ai import GroqAIProvider
+from app.adapters.ai.providers import OpenRouterProvider
 from app.services import ai_service
 from tests.conftest import ADMIN, ANALYST, Api, inject
 
@@ -73,22 +73,6 @@ def test_mock_ai_draft_is_schema_valid_and_recorded(db):
     db.rollback()
 
 
-def test_challenger_disagrees_with_bad_draft(db):
-    bad = {"campaign_name": "x", "bidding_strategy": "MAXIMIZE_CONVERSIONS", "campaign_negatives": [],
-           "ad_groups": [{"name": "Drains", "service": "Drain Cleaning", "landing_page": "https://site.example/",
-                          "keywords": [{"text": "drain cleaning", "match_type": "BROAD"}],
-                          "ads": [{"headlines": ["Best Plumber in Town", "Guaranteed Fix", "Call Today"], "descriptions": ["a", "b"]}]},
-                         {"name": "Drains 2", "service": "Drain Cleaning", "landing_page": "https://site.example/drain",
-                          "keywords": [{"text": "drain cleaning", "match_type": "BROAD"}], "ads": []}]}
-    report, _ = ai_service.generate(db, "CHALLENGE", {"draft": bad, "verified_claims": [], "measurement": {"conversion_bidding_supported": None, "reason": "not verified", "issues": []},
-                                                      "feasibility": {"status": "UNREALISTIC", "expected_weekly_conversions": 2, "weekly_target": 10}},
-                                    model_role="challenger")
-    cats = {o.category for o in report.objections}
-    assert report.verdict == "REVISE"
-    assert {"UNSUPPORTED_CLAIM", "KEYWORD_OVERLAP", "WEAK_INTENT", "MISSING_EXCLUSION", "BUDGET", "MEASUREMENT", "LANDING_PAGE"} <= cats
-    db.rollback()
-
-
 def test_invalid_ai_json_is_retried_then_rejected(db):
     inject("ai", "invalid_json", method="DRAFT_CAMPAIGN", times=1)
     parsed, run = ai_service.generate(db, "DRAFT_CAMPAIGN", _draft_payload())
@@ -99,54 +83,38 @@ def test_invalid_ai_json_is_retried_then_rejected(db):
     from app.models import AIRun
     bad = db.query(AIRun).filter(AIRun.validation_ok.is_(False), AIRun.error.like("%Invalid AI output%")).all()
     assert len(bad) >= 2 and all(r.parsed_output is None for r in bad)  # rejected output is recorded and never parsed
-    inject("ai", "schema_mismatch", method="CHALLENGE", times=2)
+    inject("ai", "schema_mismatch", method="EXPLAIN", times=2)
     with pytest.raises(ai_service.AIOutputInvalid):
-        ai_service.generate(db, "CHALLENGE", {"draft": {}})
+        ai_service.generate(db, "EXPLAIN", {"headline": "x"})
     db.rollback()
 
 
-class _FakeGroq:
-    """Stands in for groq.Groq — records the request, returns canned JSON."""
+def _openrouter(content):
+    """The real OpenRouter adapter over a stand-in transport: records the request, returns canned chat-completion JSON."""
+    import httpx
+    calls = []
 
-    def __init__(self, content):
-        self.content, self.calls = content, []
-        self.chat = self
-        self.completions = self
-
-    def create(self, **kw):
-        self.calls.append(kw)
-        msg = type("M", (), {"content": self.content})
-        usage = type("U", (), {"prompt_tokens": 11, "completion_tokens": 22})
-        return type("R", (), {"choices": [type("C", (), {"message": msg})], "usage": usage})
+    def handler(req):
+        calls.append(json.loads(req.content))
+        return httpx.Response(200, json={"model": "a/b", "choices": [{"message": {"content": content}, "finish_reason": "stop"}],
+                                         "usage": {"prompt_tokens": 11, "completion_tokens": 22}})
+    return OpenRouterProvider("sk-or-test-0123456789", "a/b", http=httpx.Client(transport=httpx.MockTransport(handler)),
+                              model_meta={"capabilities": {"structured_output": True}}), calls
 
 
-def test_groq_provider_contract_with_fake_client(db, monkeypatch):
-    monkeypatch.setenv("GROQ_MODEL", "configured-model-name")
-    from app.core.config import reset_settings_cache
-    reset_settings_cache()
+def test_openrouter_provider_contract_with_stand_in_transport(db):
+    provider, calls = _openrouter(json.dumps({"summary": "ok", "highlights": []}))
+    registry.override("ai", provider)
     try:
-        fake = _FakeGroq(json.dumps({"summary": "ok", "highlights": []}))
-        registry.override("ai", GroqAIProvider(client=fake))
         parsed, run = ai_service.generate(db, "EXPLAIN", {"headline": "x"})
-        assert parsed.summary == "ok" and run.provider == "GroqAIProvider" and run.model == "configured-model-name"
-        call = fake.calls[0]
-        assert call["response_format"] == {"type": "json_object"} and call["model"] == "configured-model-name"
-        assert "JSON SCHEMA" in call["messages"][0]["content"]
-        registry.override("ai", GroqAIProvider(client=_FakeGroq("not json at all")))
+        assert parsed.summary == "ok" and run.provider == "OpenRouter" and run.model == "a/b" and run.tokens_in == 11
+        assert calls[0]["response_format"] == {"type": "json_object"} and calls[0]["model"] == "a/b"
+        assert "JSON SCHEMA" in calls[0]["messages"][0]["content"]
+        registry.override("ai", _openrouter("not json at all")[0])
         with pytest.raises(ai_service.AIOutputInvalid):
             ai_service.generate(db, "EXPLAIN", {"headline": "x"})
     finally:
-        reset_settings_cache()
         db.rollback()
-
-
-@pytest.mark.skipif(not (__import__("os").environ.get("GROQ_API_KEY") and __import__("os").environ.get("GROQ_MODEL")),
-                    reason="Groq not configured (set GROQ_API_KEY and GROQ_MODEL to run the live Groq test)")
-def test_live_groq_draft(db):  # scenario #16 — reported as SKIPPED, never PASSED, when not configured
-    registry.override("ai", GroqAIProvider())
-    parsed, run = ai_service.generate(db, "DRAFT_CAMPAIGN", _draft_payload())
-    assert parsed.ad_groups and run.tokens_out > 0
-    db.rollback()
 
 
 # ------------------------------------------------------------------ integration failures (#32)

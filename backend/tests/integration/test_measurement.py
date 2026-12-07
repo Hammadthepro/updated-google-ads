@@ -129,7 +129,7 @@ def test_measurement_problems_do_not_block_preparation_and_bidding_follows_the_s
     camp = next(o for o in ap["payload"]["operations"] if o["resource"] == "campaign")
     assert "target_spend" in camp["fields"] and "maximize_conversions" not in camp["fields"]  # nothing is recording, so not conversion bidding
     assert ap["context"]["measurement"]["conversion_bidding"]["supported"] is False
-    assert any(o["category"] == "MEASUREMENT" for o in ap["context"]["challenger"]["objections"])  # raised as a finding, not as a gate
+    assert "challenger" not in ap["context"]  # the Challenger AI is gone; measurement readiness is a fact in the context, not a gate
 
 
 def test_recommendations_judged_by_conversions_are_held_for_a_named_data_reason():

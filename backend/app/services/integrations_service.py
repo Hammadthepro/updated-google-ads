@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 import httpx
-from sqlalchemy import Integer, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.adapters.ads_oauth import decrypt_token, encrypt_token
@@ -78,23 +78,6 @@ PROVIDERS: dict[str, dict] = {
         "settings": {"research_customer_id": "Fallback research customer ID (optional) — used only for clients without a Google Ads account"},
         "secrets": {}, "required": [], "depends_on": "google_ads",
         "docs": "https://developers.google.com/google-ads/api/docs/keyword-planning/overview",
-    },
-    "groq": {
-        "label": "Groq (internal AI)", "group": "AI", "superseded_by": "ai_roles",
-        "description": "The internal AI used for drafting and for the first side of the AI competition.",
-        "settings": {"model": "Model", "challenger_model": "Challenger model (optional)"},
-        "secrets": {"api_key": "API key"}, "required": ["model", "api_key"],
-        "subtests": [("auth", "API key"), ("primary", "Primary model"), ("challenger", "Challenger model")],
-        "required_subtests": ["auth", "primary"], "optional_subtests": ["challenger"],
-        "targets": {"primary": "Test primary model", "challenger": "Test challenger model"},
-        "docs": "https://console.groq.com/docs/models",
-    },
-    "claude": {
-        "label": "Claude (Anthropic)", "group": "AI", "superseded_by": "ai_roles",
-        "description": "The independent second AI: drafts the same task and cross-challenges the internal AI's plan.",
-        "settings": {"model": "Model"}, "secrets": {"api_key": "API key"}, "required": ["model", "api_key"],
-        "default_settings": {"model": "claude-opus-5-5"},
-        "docs": "https://platform.claude.com/docs/en/api/overview",
     },
     "pagespeed": {
         "label": "PageSpeed Insights", "group": "Website research",
@@ -406,7 +389,6 @@ _ENV = {
     "keyword_planner": {"research_customer_id": "GOOGLE_ADS_RESEARCH_CUSTOMER_ID"},
     "google_ads": {"client_id": "GOOGLE_ADS_CLIENT_ID", "login_customer_id": "GOOGLE_ADS_LOGIN_CUSTOMER_ID",
                    "client_secret": "GOOGLE_ADS_CLIENT_SECRET", "refresh_token": "GOOGLE_ADS_REFRESH_TOKEN"},
-    "groq": {"api_key": "GROQ_API_KEY", "model": "GROQ_MODEL", "challenger_model": "GROQ_CHALLENGER_MODEL"},
     "places": {"api_key": "GOOGLE_PLACES_API_KEY"},
     "tavily": {"api_key": "TAVILY_API_KEY"},
     "serpapi": {"api_key": "SERPAPI_API_KEY"},
@@ -443,8 +425,6 @@ def effective(provider: str, row: IntegrationConfig | None, env_fallback: bool =
             v = getattr(s, env, "")
             if v:
                 out[k] = v
-    if provider == "claude" and env_fallback and s.ANTHROPIC_API_KEY:
-        out["api_key"] = s.ANTHROPIC_API_KEY
     for k, v in PROVIDERS[provider].get("default_settings", {}).items():
         out.setdefault(k, v)
     if row:
@@ -906,80 +886,6 @@ def _test_search_console(vals: dict, http: httpx.Client, steps: Steps, row, targ
     return {"sites": sites}
 
 
-def _groq_probe(http: httpx.Client, key: str, model: str, ids: list[str], steps: Steps, label: str, sub: str) -> dict:
-    """A REAL chat completion in JSON mode (the mode the app uses). Passing needs HTTP 200 and a parseable JSON reply."""
-    if ids and model not in ids:
-        steps.fail(f"{label}: model available", f"'{model}' is not in your Groq model list", sub=sub,
-                   hint="Use an exact model ID from https://console.groq.com/docs/models (e.g. llama-3.3-70b-versatile, openai/gpt-oss-120b).")
-        return {}
-    body = {"model": model, "temperature": 0, "max_tokens": 300, "response_format": {"type": "json_object"},
-            "messages": [{"role": "system", "content": "Reply with a JSON object only."},
-                         {"role": "user", "content": 'Return exactly this JSON: {"ok": true}'}]}
-    started = time.monotonic()
-    try:
-        r = http.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": f"Bearer {key}"}, json=body, timeout=45)
-    except httpx.TimeoutException:
-        steps.fail(f"{label}: request", "Timed out after 45 s", hint="Groq may be overloaded; try again.", sub=sub)
-        return {}
-    except httpx.HTTPError as exc:
-        steps.fail(f"{label}: request", f"Could not reach api.groq.com: {type(exc).__name__}", sub=sub)
-        return {}
-    ms = int((time.monotonic() - started) * 1000)
-    if r.status_code != 200:
-        hint = {401: "Check the API key.", 403: "The key may lack access to this model.", 404: "Model not found for your account.",
-                429: "Rate limit or quota reached; retry later or check your Groq plan."}.get(r.status_code, "")
-        steps.fail(f"{label}: request", _http_error(r), hint=hint, sub=sub)
-        return {}
-    try:
-        content = r.json()["choices"][0]["message"]["content"] or ""
-        parsed = json.loads(content)
-    except Exception:  # noqa: BLE001
-        steps.fail(f"{label}: JSON reply", "The model answered but not with valid JSON in JSON mode, which the app requires",
-                   hint="Choose a different model for this role.", sub=sub)
-        return {}
-    usage = r.json().get("usage", {})
-    hdr = r.headers
-    limit = {}
-    try:
-        limit = {"tokens_per_minute": int(hdr.get("x-ratelimit-limit-tokens", 0) or 0), "requests_per_day": int(hdr.get("x-ratelimit-limit-requests", 0) or 0)}
-    except ValueError:
-        pass
-    note = f"; plan limit {limit['tokens_per_minute']} tokens/min" if limit.get("tokens_per_minute") else ""
-    steps.ok(f"{label}: real request", f"{model} answered in {ms} ms ({usage.get('total_tokens', '?')} tokens, valid JSON){note}", sub=sub,
-             model=model, latency_ms=ms, reply_ok=bool(parsed))
-    return {model: limit} if limit else {}
-
-
-def _test_groq(vals: dict, http: httpx.Client, steps: Steps, row, target: str = "all") -> dict:
-    key, primary, challenger = vals.get("api_key"), vals.get("model"), vals.get("challenger_model")
-    if not key:
-        steps.fail("Credentials present", "API key is required", sub="auth", hint="Set GROQ_API_KEY (or save it on this page).")
-        return {}
-    steps.ok("Credentials present", "API key is set", sub="auth")
-    try:
-        r = http.get("https://api.groq.com/openai/v1/models", headers={"Authorization": f"Bearer {key}"}, timeout=30)
-    except httpx.HTTPError as exc:
-        steps.fail("API key: list models", f"Could not reach api.groq.com: {type(exc).__name__}", sub="auth")
-        return {}
-    if r.status_code != 200:
-        steps.fail("API key: list models", _http_error(r), hint="Check the API key.", sub="auth")
-        return {}
-    ids = sorted(m.get("id", "") for m in r.json().get("data", []))
-    steps.ok("API key: list models", f"Key accepted; {len(ids)} model(s) available", sub="auth")
-    limits: dict = {}
-    if target in ("all", "primary"):
-        if not primary:
-            steps.fail("Primary model", "GROQ_MODEL is not set", hint="Set an exact Groq model ID your key can use (see the list on this page).", sub="primary")
-        else:
-            limits.update(_groq_probe(http, key, primary, ids, steps, "Primary model", "primary"))
-    if target in ("all", "challenger"):
-        if not challenger:
-            steps.skip("Challenger model", "GROQ_CHALLENGER_MODEL is not set — the challenger falls back to the primary model (no independent second opinion)", sub="challenger")
-        else:
-            limits.update(_groq_probe(http, key, challenger, ids, steps, "Challenger model", "challenger"))
-    return {"models": ids, **({"rate_limits": limits} if limits else {})}
-
-
 def _test_keyword_planner(vals: dict, http: httpx.Client, steps: Steps, row, target: str = "all") -> dict:
     """Real, read-only Keyword Planner request under the configured RESEARCH customer (never a client's deployment account)."""
     need = [k for k in ("client_id", "client_secret", "refresh_token") if not vals.get(k)]
@@ -1200,41 +1106,6 @@ def _test_redis(vals: dict, http, steps: Steps, row, target: str = "all") -> dic
     except Exception:  # noqa: BLE001
         pass
     return {}
-
-
-def _test_claude(vals: dict, http: httpx.Client, steps: Steps, row, target: str = "all") -> dict:
-    if not vals.get("api_key") or not vals.get("model"):
-        steps.fail("Credentials present", "API key and model are required")
-        return {}
-    steps.ok("Credentials present")
-    try:
-        r = http.get("https://api.anthropic.com/v1/models?limit=100", headers={
-            "x-api-key": vals["api_key"], "anthropic-version": "2023-06-01"})
-    except httpx.HTTPError as exc:
-        steps.fail("Authenticate / list models", f"Could not reach api.anthropic.com: {type(exc).__name__}")
-        return {}
-    if r.status_code != 200:
-        steps.fail("Authenticate / list models", _http_error(r), hint="Check the API key.")
-        return {}
-    ids = [m.get("id", "") for m in r.json().get("data", [])]
-    steps.ok("Authenticate / list models", f"{len(ids)} model(s) available")
-    if vals["model"] not in ids:
-        steps.fail("Model available", f"'{vals['model']}' is not in the list your key can use", hint="Pick a model from the list on this card.")
-        return {"models": ids[:100]}
-    steps.ok("Model available", vals["model"])
-    started = time.monotonic()
-    try:  # a real 1-token completion: listing models proves the key, not that the model answers
-        r = http.post("https://api.anthropic.com/v1/messages", timeout=45, headers={"x-api-key": vals["api_key"], "anthropic-version": "2023-06-01"},
-                      json={"model": vals["model"], "max_tokens": 8, "messages": [{"role": "user", "content": "Reply with OK"}]})
-    except httpx.HTTPError as exc:
-        steps.fail("Completion", f"Request failed: {type(exc).__name__}", hint="Check network access to api.anthropic.com.")
-        return {"models": ids[:100]}
-    if r.status_code != 200:
-        steps.fail("Completion", _http_error(r), hint={401: "Check the API key.", 403: "The key lacks access to this model.", 429: "Rate limit or credit balance reached."}.get(r.status_code, ""))
-        return {"models": ids[:100]}
-    u = r.json().get("usage", {})
-    steps.ok("Completion", f"The model answered in {int((time.monotonic() - started) * 1000)} ms ({u.get('input_tokens', 0)} in / {u.get('output_tokens', 0)} out tokens)")
-    return {"models": ids[:100]}
 
 
 def _test_pagespeed(vals: dict, http: httpx.Client, steps: Steps, row, target: str = "all") -> dict:
@@ -1497,8 +1368,8 @@ def _test_geoapify(vals: dict, http: httpx.Client, steps: Steps, row, target: st
 _TESTERS: dict[str, Callable] = {"tavily": _test_tavily, "serpapi": _test_serpapi, "dataforseo": _test_dataforseo, "brave_search": _test_brave_search, "web_fetch": _test_web_fetch,
                                  "search_suggestions": _test_search_suggestions,
                                  "openstreetmap": _test_openstreetmap, "geoapify": _test_geoapify,"keyword_planner": _test_keyword_planner, "smtp": _test_smtp, "database": _test_database, "redis": _test_redis,
-                                 "google_ads": _test_google_ads, "ga4": _test_ga4, "search_console": _test_search_console, "groq": _test_groq,
-                                 "claude": _test_claude, "pagespeed": _test_pagespeed, "places": _test_places,
+                                 "google_ads": _test_google_ads, "ga4": _test_ga4, "search_console": _test_search_console,
+                                 "pagespeed": _test_pagespeed, "places": _test_places,
                                  "crawler": _test_crawler}
 
 
@@ -1527,8 +1398,6 @@ def _connection_state(provider: str, vals: dict, subtests: dict, steps_failed: b
     req = list(spec.get("required_subtests", []))
     if not req:
         return not steps_failed
-    if provider == "groq" and vals.get("challenger_model"):
-        req.append("challenger")
     states = [subtests.get(k, {}).get("status") for k in req]
     if any(x == "FAILED" for x in states):
         return False
@@ -1538,7 +1407,7 @@ def _connection_state(provider: str, vals: dict, subtests: dict, steps_failed: b
 def test_connection(db: Session, provider: str, *, http: httpx.Client | None = None, user_id: str | None = None, target: str = "all",
                     override: dict | None = None) -> dict:
     """Run a REAL request sequence. Persists the outcome. `http` is injectable for tests only.
-    `target` limits a multi-part integration to one part (google_ads: manager|client, groq: primary|challenger)."""
+    `target` limits a multi-part integration to one part (google_ads: manager|client)."""
     spec = PROVIDERS[provider]
     if spec.get("testable") is False:
         raise ValidationFailed(f"{spec['label']} has no connection test: it can only be verified by signing in")
@@ -1988,10 +1857,6 @@ def serialize(db: Session, provider: str) -> dict:
         from app.services import provider_calls
         names = {"search_suggestions": ["suggest_google", "suggest_duckduckgo", "suggest_bing"]}.get(provider, [provider])
         info = {"usage_30d": {n: provider_calls.usage(n) for n in names}}
-    if provider == "claude":
-        info = {"usage": ai_usage(db, "claude:%"), "models": (row.discovered or {}).get("models", []) if row else [],
-                "independent": "Claude uses its own API key and model and drafts the same inputs separately from Groq; each side then reviews the other's draft. "
-                               "If Claude is unavailable the plan is created from the single available draft and says so."}
     if provider == "ga4":
         info = {"shared_oauth_client": "Uses the OAuth client ID/secret saved on the Google Ads card; has its OWN refresh token and scope.",
                 "properties": (row.discovered or {}).get("properties", []) if row else [],
@@ -2006,10 +1871,6 @@ def serialize(db: Session, provider: str) -> dict:
     if provider == "smtp":
         info = {"transport_security": (vals.get("security") or "starttls"), "login": bool(vals.get("username")),
                 "alerts_are_emailed": bool(vals.get("host") and vals.get("from_email"))}
-    if provider == "groq":
-        info = {"primary_model": vals.get("model") or "", "challenger_model": vals.get("challenger_model") or "",
-                "challenger_falls_back": not vals.get("challenger_model"), "rate_limits": (row.discovered or {}).get("rate_limits") if row else None,
-                "active_in_app": registry_ai_active()}
     deps = dependencies(db, provider)
     saved_settings = {k for k, v in ((row.settings if row else None) or {}).items() if v not in (None, "")}
     any_saved = bool(saved_settings or fps)
@@ -2045,24 +1906,11 @@ def serialize(db: Session, provider: str) -> dict:
     }
 
 
-def ai_usage(db: Session, prefix: str) -> dict:
-    """Token usage of one AI provider over the last 30 days from our own run log. No price is invented: cost is in the provider's console."""
-    from sqlalchemy import func
-
-    from app.core import clock
-    from app.models import AIRun
-    since = clock.now() - timedelta(days=30)
-    q = select(func.count(AIRun.id), func.coalesce(func.sum(AIRun.tokens_in), 0), func.coalesce(func.sum(AIRun.tokens_out), 0),
-               func.coalesce(func.sum(func.cast(AIRun.validation_ok, Integer)), 0)).where(AIRun.created_at >= since, AIRun.provider.like(prefix))
-    n, tin, tout, ok = db.execute(q).one()
-    return {"window_days": 30, "runs": int(n), "valid_outputs": int(ok), "tokens_in": int(tin), "tokens_out": int(tout),
-            "cost_note": "Tokens are counted from this application's own calls. Billing is shown in the provider's console."}
-
 
 def options(db: Session, provider: str, *, http: httpx.Client | None = None) -> dict:
-    """Real, read-only discovery of the choices a user must pick from (GA4 properties, Claude models).
+    """Real, read-only discovery of the choices a user must pick from (GA4 properties, Search Console sites).
     Nothing is saved and no connection status changes."""
-    if provider not in ("ga4", "claude", "search_console"):
+    if provider not in ("ga4", "search_console"):
         raise ValidationFailed(f"{provider} has no selectable options")
     row = _row(db, provider)
     vals = effective(provider, row)
@@ -2082,27 +1930,12 @@ def options(db: Session, provider: str, *, http: httpx.Client | None = None) -> 
     return {"provider": provider, "ok": failed is None or bool(found.get("properties") or found.get("sites")),
             "sites": found.get("sites", []),
             "error": ({"step": failed["name"], "detail": failed["detail"], "hint": failed.get("hint", "")} if failed else None),
-            "properties": found.get("properties", []),
-            "models": [m for m in found.get("models", []) if not NOT_CLAUDE_CHAT.search(m)] if provider == "claude" else []}
-
-
-NOT_CLAUDE_CHAT = re.compile(r"embed|moderation", re.I)
-
-
-def registry_ai_active() -> bool:
-    """True when the app can actually use Groq (configured and not disabled)."""
-    from app.core.errors import IntegrationNotConfigured
-    try:
-        ensure_configured("groq")
-        return True
-    except IntegrationNotConfigured:
-        return False
+            "properties": found.get("properties", [])}
 
 
 def listed() -> list[str]:
-    """Integrations shown and tested on the Integrations page. Groq and Claude are superseded by the Main AI / Challenger AI roles
-    (which can still use their stored or environment keys by reference); their settings remain readable for that purpose."""
-    return [p for p, spec in PROVIDERS.items() if not spec.get("superseded_by")]
+    """The integrations shown and tested on the Integrations page."""
+    return list(PROVIDERS)
 
 
 def health(db: Session) -> dict:

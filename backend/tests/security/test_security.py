@@ -48,7 +48,7 @@ def test_live_crawler_blocks_redirect_to_private_address():
 
 
 def test_layering_contract_business_logic_never_imports_vendor_sdks_concrete_adapters_or_test_fakes():
-    forbidden = ("groq", "google.ads", "google.oauth2", "app.adapters.google_ads.real", "tests", "app.mock_world")
+    forbidden = ("google.ads", "google.oauth2", "app.adapters.google_ads.real", "tests", "app.mock_world")
     bad = []
     for path in list((APP / "services").glob("*.py")) + list((APP / "api").rglob("*.py")):
         tree = ast.parse(path.read_text())
@@ -63,7 +63,7 @@ def test_layering_contract_business_logic_never_imports_vendor_sdks_concrete_ada
 
 
 def test_secrets_never_returned_by_api(monkeypatch):
-    monkeypatch.setenv("GROQ_API_KEY", "gsk_TESTSECRET1234567890")
+    monkeypatch.setenv("TAVILY_API_KEY", "tvly_TESTSECRET1234567890")
     monkeypatch.setenv("GOOGLE_ADS_CLIENT_SECRET", "adssecret-SECRET-abc")
     from app.core.config import reset_settings_cache
     reset_settings_cache()
@@ -71,9 +71,9 @@ def test_secrets_never_returned_by_api(monkeypatch):
         sup = Api(SUPER)
         for path in ("/integrations", "/ai/roles", "/settings", "/auth/me", "/auth/config", "/dashboard"):
             body = sup.get(path).text
-            assert "gsk_TESTSECRET" not in body and "adssecret-SECRET" not in body, path
+            assert "tvly_TESTSECRET" not in body and "adssecret-SECRET" not in body, path
         roles = sup.get("/ai/roles")
-        assert "gsk_TESTSECRET" not in roles.text  # the Main AI may use the environment's Groq key, but never shows it
+        assert "tvly_TESTSECRET" not in roles.text  # no key is ever shown
     finally:
         reset_settings_cache()
 

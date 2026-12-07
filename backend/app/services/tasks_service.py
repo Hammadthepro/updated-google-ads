@@ -17,11 +17,11 @@ from app.adapters import registry
 from app.adapters.base import AdapterError
 from app.core import clock, tenancy
 from app.core.errors import Conflict, NotFound, ValidationFailed
-from app.core.util import normalize_term
+from app.core.util import daily_budget_micros, normalize_term
 from app.db.session import SessionLocal
 from app.models import AIRun, Ad, AdGroup, Audit, Business, Campaign, CampaignPlan, Client, FeasibilityResult, GoogleAdsAccount, Keyword, Task, User
-from app.services import (accounts_service, activity, ai_service, approvals, audits, auth_service, clients_service, feasibility, keyword_intel,
-                          intake, measurement, planner, research_events, validation)
+from app.services import (accounts_service, activity, ai_service, approvals, audits, auth_service, clients_service, draft_repairs, feasibility,
+                          keyword_intel, intake, measurement, planner, research_events, validation)
 
 TASK_TYPES = {
     "BUILD_CAMPAIGN": {"needs": "business", "fields": ["services", "monthly_budget", "weekly_target", "radius_miles", "zip_codes", "service_areas"]},
@@ -169,21 +169,22 @@ def _reserve_campaign(db: Session) -> dict | None:
 
 FLOWS = {
     # The budget is analysed AFTER drafting, from the keywords selected into the draft and their measured metrics (budget_analysis.py);
-    # onboarding and the task form only supply the client's budget limit and goal. Then AI review, validation, human approval.
-    "BUILD_CAMPAIGN": ["load", "measurement", "audits", "keywords", "overlap", "intelligence", "draft", "feasibility", "challenge", "human", "validate", "approval"],
-    "ADD_AD_GROUP": ["load", "measurement", "audits", "keywords", "overlap", "intelligence", "draft", "feasibility", "challenge", "human", "validate", "approval"],
-    "ADD_AD": ["load", "audits", "draft", "challenge", "validate", "approval"],
+    # onboarding and the task form only supply the client's budget limit and goal. Then validation and human approval.
+    "BUILD_CAMPAIGN": ["load", "measurement", "audits", "keywords", "overlap", "intelligence", "draft", "feasibility", "human", "validate", "approval"],
+    "ADD_AD_GROUP": ["load", "measurement", "audits", "keywords", "overlap", "intelligence", "draft", "feasibility", "human", "validate", "approval"],
+    "ADD_AD": ["load", "audits", "draft", "validate", "approval"],
     "ADD_KEYWORDS": ["load", "measurement", "keywords", "overlap", "validate", "approval"],
-    "EDIT_AD": ["load", "draft", "challenge", "validate", "approval"],
+    "EDIT_AD": ["load", "draft", "validate", "approval"],
     "PAUSE_AD": ["load", "validate", "approval"],
     "CHANGE_BUDGET": ["load", "validate", "approval"],
     "CHANGE_TARGET": ["load", "feasibility", "validate", "approval"],
     "CHANGE_LOCATIONS": ["load", "validate", "approval"],
     "AUDIT_ONLY": ["load", "measurement", "account_audit"],
 }
+STOP_STEPS = ("Stopped", "error")  # the closing entry of a failed task ("error" in tasks stored before it was renamed)
 STEP_NAMES = {"load": "Load account", "measurement": "Conversion measurement audit", "audits": "Audits (website, GBP, competitors)",
               "intelligence": "Intelligence record", "keywords": "Keyword research", "overlap": "Overlap check", "feasibility": "Budget analysis (after drafting)",
-              "draft": "AI draft", "challenge": "AI challenger", "human": "Human plan comparison",
+              "draft": "AI draft", "human": "Human plan comparison",
               "validate": "Validation", "approval": "Approval request", "account_audit": "Read-only account audit (90 days)"}
 # the stage key each step reports its live events under (the research audits report their own website / gbp / competitors stages)
 STAGE_OF_STEP = {"load": "account", "audits": "research"}
@@ -280,8 +281,10 @@ class Runner:
         return ". ".join(parts)
 
     def s_audits(self):
-        focus = (self.task.fields or {}).get("service") or (self.ad_group.service if self.ad_group else None)
-        res = audits.run_parallel(self.db, self.business, task_id=self.task.id, actor_id=self.task.created_by_id, focus_service=focus)
+        f = self.task.fields or {}
+        names = f.get("services") or [f.get("service") or (self.ad_group.service if self.ad_group else None)]
+        res = audits.run_parallel(self.db, self.business, task_id=self.task.id, actor_id=self.task.created_by_id,
+                                  services=[n for n in names if n])
         self.ctx["audits"] = res
         return (f"Website: {res['website'].get('error') or 'ok'}; "
                 f"GBP: {'ok' if not res['gbp'].get('error') else res['gbp']['error']}; "
@@ -690,41 +693,6 @@ class Runner:
         run = self.db.get(AIRun, plan.draft_ai_run_id)
         return f"{run.prompt_template_id}@{run.prompt_version}, model {run.model}" if run else "?"
 
-    def _known_pages(self) -> list[str]:
-        web = ((self.ctx.get("audits") or {}).get("website") or {})
-        known = [p.get("url") for p in (web.get("pages") or web.get("page_inventory") or []) if isinstance(p, dict) and p.get("url")]
-        if self.business and self.business.website_url:
-            known.insert(0, self.business.website_url)
-        return list(dict.fromkeys(known))
-
-    def s_challenge(self):
-        """Challenger review, then the bounded automatic repair cycle (auto_improve): justified, verifiable corrections are applied to a
-        new version, false positives are rejected with the reason, technical limits are fixed in code, and the revised version is
-        reviewed once more. Budget, bidding and scope changes stay with the team."""
-        kw = (self.ctx.get("keywords") or {}).get("keywords")
-        review = lambda p: planner.challenge(self.db, p, self.business, self.ctx.get("feasibility"), self._measurement_ctx(), kw)  # noqa: E731
-        ch = review(self.ctx["plan"])
-        if ch.get("performed", True) and ch.get("verdict"):
-            self.ctx["plan"].challenger = {**ch, "reviewed_version": self.ctx["plan"].version}
-        from app.services import auto_improve
-        def revise(group: dict, findings: list[dict]) -> list[dict]:  # the Main AI rewrites ONE ad group's ads, nothing else
-            parsed, _ = ai_service.generate(self.db, "FIX_ADS", {
-                "ads": group.get("ads", []), "verified_claims": self.business.verified_claims or [],
-                "errors": [{"code": f.get("category"), "message": f"{f.get('message', '')} Correction: {f.get('suggestion', '')}"} for f in findings]},
-                task_id=self.task.id)
-            return [a.model_dump() for a in parsed.ads]
-        plan, rec = auto_improve.run(self.db, self.task, self.ctx["plan"], self.business, review=review, keyword_table=kw,
-                                     known_pages=self._known_pages(), measurement=self._measurement_ctx(), revise=revise)
-        self.ctx["plan"] = plan
-        self.task.plan_id = plan.id
-        if not ch.get("performed", True):
-            return (f"Independent review not performed: {ch.get('reason')}"
-                    + (f"; {rec['technical']} technical correction(s) applied" if rec["technical"] else ""))
-        return (f"Challenger AI verdict {ch['verdict']} with {len(ch['objections'])} finding(s): {rec['applied']} applied automatically, "
-                f"{rec['rejected']} rejected as not justified, {len(rec['unresolved'])} left for the final review; "
-                f"{rec['technical']} technical correction(s); final version v{plan.version}"
-                + (f" ({ch['independence']})" if ch.get("independence") else ""))
-
     def s_human(self):
         if not self.task.human_plan.strip():
             return "No human plan provided"
@@ -784,7 +752,7 @@ class Runner:
             camp = registry.get("google_ads").get_resource(self.account.customer_id, self.campaign.external_resource_name)
             p = {"kind": "CHANGE_BUDGET", "customer_id": self.account.customer_id,
                  "operations": [{"resource": "campaign_budget", "op": "update", "resource_name": camp["campaign_budget"],
-                                 "fields": {"amount_micros": int(round(new_m / 30.4, 2) * 1e6)}}],
+                                 "fields": {"amount_micros": daily_budget_micros(new_m, self.account.currency_code)}}],
                  "summary": {"campaign": self.campaign.name, "new_monthly": new_m, "new_daily": round(new_m / 30.4, 2)},
                  "internal": {"monthly_budget": new_m}, "target": {"campaign_id": self.campaign.id}}
             cur = self.campaign.monthly_budget_micros / 1e6
@@ -815,6 +783,14 @@ class Runner:
             budget_ctx = {"current_monthly": self.campaign.monthly_budget_micros / 1e6,
                           "new_monthly": float(self.task.fields["monthly_budget"])}
         policy_rounds = 0
+        plan = self.ctx.get("plan")
+        if plan is not None:  # deterministic repairs first: unsupported claims scrubbed, Google's field limits fixed in code
+            d, repaired = draft_repairs.repair(plan.draft, plan.scope, self.business.verified_claims or [])
+            if repaired:
+                plan.draft = d
+                plan.change_summary = ((plan.change_summary + "; ") if plan.change_summary else "") + "; ".join(repaired)
+                flag_modified(plan, "draft")
+                self.db.flush()
         while True:
             payload, atype, title, cur, prop = self.build_payload()
             v = validation.validate(self.db, payload, self.business, existing_keywords=self._existing_keywords(),
@@ -824,13 +800,12 @@ class Runner:
             plan = self.ctx.get("plan")
             if not v.passed and plan and policy_rounds < 2 and any(e["code"] == "GOOGLE_POLICY" for e in v.errors):
                 # Google rejected specific keywords for a policy (validate-only): remove those keywords, keep the policy details, revalidate
-                from app.services import auto_improve
-                d, removed, kept = auto_improve.policy_repair(plan.draft, plan.scope, v.errors)
+                d, removed, kept = draft_repairs.policy_repair(plan.draft, plan.scope, v.errors)
                 policy_rounds += 1
-                plan.challenger = {**(plan.challenger or {}), "policy_repairs": [*((plan.challenger or {}).get("policy_repairs") or []),
-                                                                                  {"round": policy_rounds, "removed": removed, "kept_blockers": kept,
-                                                                                   "at": clock.now().isoformat()}]}
-                flag_modified(plan, "challenger")
+                plan.competition = {**(plan.competition or {}), "policy_repairs": [*((plan.competition or {}).get("policy_repairs") or []),
+                                                                                    {"round": policy_rounds, "removed": removed, "kept_blockers": kept,
+                                                                                     "at": clock.now().isoformat()}]}
+                flag_modified(plan, "competition")
                 if removed:
                     plan.draft = d
                     plan.change_summary = ((plan.change_summary + "; ") if plan.change_summary else "") + "; ".join(
@@ -841,8 +816,7 @@ class Runner:
                     continue
             if not v.passed and plan and any(e["code"] == "AD_LENGTH" for e in v.errors) and attempts < 3:
                 # Google's field limits are fixed in code first (display paths, text lengths, counts), never by asking the team
-                from app.services import auto_improve
-                d, tech = auto_improve.technical_fixes(plan.draft, plan.scope)
+                d, tech = draft_repairs.technical_fixes(plan.draft, plan.scope)
                 if tech:
                     plan.draft = d
                     plan.change_summary = ((plan.change_summary or "") + "; " if plan.change_summary else "") + "; ".join(tech)
@@ -895,7 +869,6 @@ class Runner:
         intel_ctx = self.ctx.get("intelligence") or {}
         if intel_ctx.get("available") and intel_ctx.get("decision") not in ("ready", None):
             risks.append(f"Readiness: {intel_ctx['label']}. {intel_ctx['reason'][:300]}")
-        # Challenger objections are advisory and shown with their own accept / reject / defer actions; they are not approval risks.
         expected = ""
         if f.get("summary"):
             s = f["summary"]
@@ -922,7 +895,8 @@ class Runner:
                      "audit_ids": (self.ctx.get("audits") or {}).get("audit_ids"),
                      "keyword_summary": {"clusters": {k: len(v_) for k, v_ in (self.ctx.get("keywords") or {}).get("clusters", {}).items()},
                                          "overlaps": (self.ctx.get("keywords") or {}).get("overlaps", [])[:10]},
-                     "draft": plan.draft if plan else None, "challenger": plan.challenger if plan else None,
+                     "draft": plan.draft if plan else None,
+                     "policy_repairs": ((plan.competition or {}).get("policy_repairs") or []) if plan else [],
                      "human_comparison": plan.human_comparison if plan else None, "plan_id": plan.id if plan else None,
                      "requires_super_admin": requires_super, "intelligence": self.ctx.get("intelligence"),
                      "data_source": (registry.optional("google_ads").source if registry.optional("google_ads") else "NONE")})
@@ -951,10 +925,9 @@ class Runner:
         self.ctx["added_ad_group"] = f"added ad group “{g['name']}”"
         merged = CampaignPlan(task_id=parent.task_id, client_id=parent.client_id, business_id=parent.business_id, scope="CAMPAIGN",
                               version=top + 1, draft=d, original=parent.original or parent.draft, competition=parent.competition,
-                              challenger={**(group_plan.challenger or {}), "reviewed_scope": "the added ad group"} if group_plan.challenger else {},
                               human_comparison=group_plan.human_comparison,
                               playbook_rule_ids=parent.playbook_rule_ids, draft_ai_run_id=group_plan.draft_ai_run_id,
-                              challenger_ai_run_id=group_plan.challenger_ai_run_id, parent_plan_id=parent.id, status="EXPANDED",
+                              parent_plan_id=parent.id, status="EXPANDED",
                               change_summary=f"Added ad group “{g['name']}” (task {self.task.id[:8]}); budget split recalculated",
                               edited_by_id=self.task.created_by_id, source_type=group_plan.source_type,
                               evidence={**(parent.evidence or {}), "added_ad_group": group_plan.evidence or {}})
@@ -1029,7 +1002,9 @@ class Runner:
                 self.task = self.db.get(Task, self.task.id)
                 self.task.status = "FAILED"
                 self.task.error = _error_text(exc)[:1200]
-                self.task.steps = [*self.task.steps, {"name": "error", "status": "FAILED", "summary": traceback.format_exc()[-800:]}]
+                # the traceback goes to the server log; the task shows the plain reason (found live: a Python traceback in the step list)
+                __import__("logging").getLogger(__name__).error("task %s failed: %s", self.task.id, traceback.format_exc()[-4000:])
+                self.task.steps = [*self.task.steps, {"name": STOP_STEPS[0], "status": "FAILED", "summary": self.task.error}]
             self.task.current_step = ""
             activity.log(self.db, "task.finished", actor=self.actor, entity="task", entity_id=self.task.id, client_id=self.task.client_id,
                          details={"status": self.task.status, "error": self.task.error})
@@ -1041,7 +1016,7 @@ class Runner:
 
     # ---------------------------------------------------------------- draft retry
     def retry_draft(self, attempt: int):
-        """Re-run ONLY the AI drafting stage from this task's persisted research, then the usual challenge / validation / approval steps.
+        """Re-run ONLY the AI drafting stage from this task's persisted research, then the usual validation / approval steps.
         Research, keyword, overlap and feasibility steps are not run again. Nothing is created in Google Ads."""
         self._attempt_no = attempt
         self.task.status = "RUNNING"
@@ -1125,8 +1100,8 @@ class Runner:
         self.db.commit()
 
     def _copy_plan(self, prev: CampaignPlan) -> CampaignPlan:
-        cols = ("task_id", "client_id", "business_id", "scope", "version", "draft", "challenger", "human_comparison", "playbook_rule_ids",
-                "draft_ai_run_id", "challenger_ai_run_id", "source_type", "competition", "original", "evidence")
+        cols = ("task_id", "client_id", "business_id", "scope", "version", "draft", "human_comparison", "playbook_rule_ids",
+                "draft_ai_run_id", "source_type", "competition", "original", "evidence")
         new = CampaignPlan(**{c: copy.deepcopy(getattr(prev, c)) for c in cols}, status="DRAFTED", parent_plan_id=prev.id)
         self.db.add(new)
         self.db.flush()
@@ -1250,7 +1225,7 @@ def draft_retry_state(db: Session, t: Task) -> dict:
         return {"available": False, "running": True, "reason": "A draft retry is starting."}
     if t.status != "FAILED":
         return {"available": False, "reason": ""}
-    failed = [x for x in (t.steps or []) if x.get("status") == "FAILED" and x.get("name") != "error"]
+    failed = [x for x in (t.steps or []) if x.get("status") == "FAILED" and x.get("name") not in STOP_STEPS]
     if not failed or not failed[-1]["name"].startswith(STEP_NAMES["draft"]) or t.plan_id:
         where = failed[-1]["name"] if failed else "an earlier stage"
         return {"available": False, "reason": f"Only a failed AI drafting stage can be retried; this task stopped at \u201c{where}\u201d. Run the build again."}
@@ -1404,9 +1379,6 @@ def actions(db: Session, t: Task) -> list[dict]:
         j = flow.index("audits")
         out.append({"key": "refresh_research", "label": "Refresh research", "stages": names(flow[j:]), "reuses": [],
                     "supersedes_approved": approved, "detail": "Fetches the website, competitor and keyword research again"})
-    if t.plan_id and t.status not in ACTIVE_STATUSES and "challenge" in flow:
-        out.append({"key": "rerun_challenger", "label": "Re-run Challenger review", "stages": [STEP_NAMES["challenge"]],
-                    "reuses": ["the current plan version"], "supersedes_approved": False, "detail": "Does not change the draft or the approval"})
     if t.task_type == "AUDIT_ONLY" and t.status not in ACTIVE_STATUSES:
         out.append({"key": "rerun_audit", "label": "Re-run audit", "stages": names(flow), "reuses": [], "supersedes_approved": False,
                     "detail": "Runs as a new task; this result is kept"})

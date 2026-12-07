@@ -194,14 +194,14 @@ def test_credentials_saved_under_another_key_are_reported_as_unreadable_not_miss
 
 def test_an_ai_role_key_saved_under_another_key_says_so(monkeypatch):
     sup = Api(SUPER)
-    assert sup.put("/ai/roles/challenger", {"provider": "groq", "model": "llama-3.3-70b-versatile",
-                                            "api_key": "gsk_test_key_for_role_00000000000"}).status_code == 200
+    assert sup.put("/ai/roles/main", {"provider": "openrouter", "model": "openai/gpt-4o-mini",
+                                       "api_key": "sk-or-test-key-for-role-00000000000"}).status_code == 200
     monkeypatch.setenv("TOKEN_ENCRYPTION_KEY", OTHER_KEY)
     reset_settings_cache()
     try:
-        r = sup.post("/ai/roles/challenger/test", {})
+        r = sup.post("/ai/roles/main/test", {})
         assert r.status_code == 422 and "cannot be decrypted" in r.json()["error"]["message"]
-        role = sup.get("/ai/roles").json()["roles"]["challenger"]
+        role = sup.get("/ai/roles").json()["roles"]["main"]
         assert role["failure"]["code"] == "credentials_unreadable"
     finally:
         monkeypatch.undo()

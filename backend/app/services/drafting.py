@@ -9,8 +9,7 @@ One request when it fits; otherwise controlled stages that share one fixed campa
   3. Assembly (code)         plan + contents -> the complete draft, validated against the full CampaignDraft schema. Any failed stage
                              fails the whole draft: a partial draft is never returned.
 
-Default (AI_DRAFT_MODE=staged): always staged, one ad group per content request, each answer capped to what its schema needs (models
-that think by default get a reasoning allowance on top, see adapters/ai/claude.py). "auto" sends one request when it fits.
+Default (AI_DRAFT_MODE=staged): always staged, one ad group per content request, each answer capped to what its schema needs. "auto" sends one request when it fits.
 
 Reliability: a validated stage answer is a checkpoint, reused when the draft is retried (same task, provider and stage input), so a
 failed ad group never causes the whole campaign to be drafted again. A cut-off ad group is retried once in a compact form (fewer
@@ -185,17 +184,31 @@ def _spec_check(services: list[dict], known_pages: list[str] | None = None):
         names = [g.name for g in spec.ad_groups]
         if len(set(map(normalize_term, names))) != len(names):
             errs.append("ad group names must be unique")
-        unknown = [b.ad_group for b in spec.budget_allocation if normalize_term(b.ad_group) not in {normalize_term(n) for n in names}]
-        if unknown:
-            errs.append("budget_allocation names ad groups that are not in the plan: " + ", ".join(unknown))
+        repair_budget_allocation(spec)
         return errs
     return check
+
+
+def repair_budget_allocation(spec) -> None:
+    """A share for an ad group that is not in the plan ("General Services", found live twice on a free model) is dropped and the
+    remaining shares are rescaled to the same total. Nothing is invented: with no valid share left, the allocation is empty and the
+    budget analysis splits the budget itself."""
+    names = {normalize_term(g.name) for g in spec.ad_groups}
+    kept = [b for b in spec.budget_allocation if normalize_term(b.ad_group) in names]
+    if len(kept) == len(spec.budget_allocation):
+        return
+    total, left = sum(b.percent for b in spec.budget_allocation), sum(b.percent for b in kept)
+    for b in kept:
+        b.percent = round(min(100.0, b.percent * total / left), 1) if left else b.percent
+    spec.budget_allocation = kept
 
 
 def _batch_payload(payload: dict, spec, batch: list) -> dict:
     kws = _keywords(payload).get("keywords_by_service") or {}
     names = {g.name for g in batch}
-    return {**_base(payload),
+    # ad copy never carries the phone number (the call asset does): not sending it stops a free model writing "Call (602) ..." into
+    # every headline, which failed both attempts of a live draft
+    return {**{k: v for k, v in _base(payload).items() if k != "phone"},
             "campaign": {"campaign_name": spec.campaign_name, "bidding_strategy": spec.bidding_strategy, "location_note": spec.location_note,
                          "campaign_negatives": spec.campaign_negatives},
             "other_ad_groups": [{"name": g.name, "service": g.service} for g in spec.ad_groups if g.name not in names],

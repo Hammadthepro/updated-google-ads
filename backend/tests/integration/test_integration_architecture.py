@@ -1,6 +1,6 @@
 """Integration management architecture: provenance and precedence, dependencies, discovery, system integrations, isolation, permissions.
 
-HTTP to Google/Anthropic/SMTP is replaced by stand-in transports ONLY inside these tests; the application code paths are the real ones.
+HTTP to Google/SMTP is replaced by stand-in transports ONLY inside these tests; the application code paths are the real ones.
 Checks against the real services are in backend/live_tests.
 """
 from __future__ import annotations
@@ -176,29 +176,6 @@ def test_keyword_planner_dependency_chain_is_explicit():
         ws.google_ads_manager_customer_id = saved
 
 
-# --------------------------------------------------------------------------- Claude
-def test_claude_models_come_from_the_api_and_the_test_makes_a_real_completion():
-    seen = []
-
-    def handler(req):
-        seen.append((req.method, req.url.path))
-        if req.url.path == "/v1/models":
-            return httpx.Response(200, json={"data": [{"id": "claude-opus-5-5"}, {"id": "claude-sonnet-5-5"}]})
-        if req.url.path == "/v1/messages":
-            return httpx.Response(200, json={"content": [{"type": "text", "text": "OK"}], "usage": {"input_tokens": 9, "output_tokens": 2}})
-        return httpx.Response(404)
-    with session_scope() as db:
-        svc.save(db, "claude", settings={"model": "claude-opus-5-5"}, secrets={"api_key": "sk-ant-FAKE-KEY-0123456789"}, user_id=None)
-        assert svc.options(db, "claude", http=_client(handler))["models"] == ["claude-opus-5-5", "claude-sonnet-5-5"]
-        res = svc.test_connection(db, "claude", http=_client(handler))
-        assert res["connected"] and ("POST", "/v1/messages") in seen and "9 in / 2 out" in res["steps"][-1]["detail"]
-        svc.save(db, "claude", settings={"model": "claude-made-up"}, secrets={}, user_id=None)
-        bad = svc.test_connection(db, "claude", http=_client(handler))
-        assert not bad["connected"] and "not in the list" in bad["steps"][-1]["detail"]
-        usage = svc.serialize(db, "claude")["info"]["usage"]
-        assert set(usage) >= {"runs", "tokens_in", "tokens_out", "cost_note"}
-
-
 # --------------------------------------------------------------------------- SMTP (database-backed, encrypted)
 class _SMTP:
     log: list = []
@@ -280,13 +257,11 @@ def test_google_connections_are_isolated_per_workspace_and_company_keys_are_shar
         db.flush()
         other_id = other.id
         svc.save(db, "ga4", settings={"property_id": "111"}, secrets={}, user_id=None)
-        svc.save(db, "groq", settings={"model": "model-A"}, secrets={"api_key": "gsk_workspaceA_key_123456"}, user_id=None)
     svc.invalidate()
     with session_scope() as db:
         with svc.use_workspace(other_id):
             assert svc._row(db, "ga4") is None  # the other workspace sees nothing of the platform's Google connection
             svc.save(db, "ga4", settings={"property_id": "222"}, secrets={}, user_id=None)
-            assert svc.effective("groq", svc._row(db, "groq"))["model"] == "model-A"  # company AI keys serve every workspace
         assert svc.effective("ga4", svc._row(db, "ga4"))["property_id"] == "111"  # saving in the other workspace did not touch ours
         assert db.query(IntegrationConfig).filter_by(provider="ga4").count() == 2
         with svc.use_workspace(other_id):
@@ -311,8 +286,7 @@ def test_only_super_admin_can_change_test_enable_or_disconnect_any_integration(w
 
 
 def test_every_response_is_free_of_plaintext_secrets_and_changes_are_audited_without_values():
-    secrets = {"google_ads": {"client_secret": "CS-plain-0001", "refresh_token": "1//RT-plain-0002"}, "groq": {"api_key": "gsk_plain_0003_abcdefgh"},
-               "claude": {"api_key": "sk-ant-plain-0004-abcdefgh"}, "places": {"api_key": "AIza-plain-0005-abcdefghij"}, "smtp": {"password": "pw-plain-0006"}}
+    secrets = {"google_ads": {"client_secret": "CS-plain-0001", "refresh_token": "1//RT-plain-0002"}, "places": {"api_key": "AIza-plain-0005-abcdefghij"}, "smtp": {"password": "pw-plain-0006"}}
     sup = Api(SUPER)
     for p, sec in secrets.items():
         assert sup.c.put(f"/api/v1/integrations/{p}", json={"settings": {}, "secrets": sec}, headers=sup._h()).status_code == 200
@@ -323,20 +297,19 @@ def test_every_response_is_free_of_plaintext_secrets_and_changes_are_audited_wit
                 assert v not in blob
     with session_scope() as db:
         logged = db.query(ActivityLog).filter(ActivityLog.action == "integrations.configured").all()
-        assert len(logged) >= 5 and all("plain" not in json.dumps(a.details) for a in logged)
+        assert len(logged) >= 3 and all("plain" not in json.dumps(a.details) for a in logged)
         assert {a.entity_id for a in logged} >= set(secrets) and all(a.actor_email for a in logged)
 
 
 def test_blank_secret_fields_keep_the_existing_secret_and_survive_restart():
     sup = Api(SUPER)
-    sup.c.put("/api/v1/integrations/groq", json={"settings": {"model": "m1"}, "secrets": {"api_key": "gsk_keep_me_0123456789"}}, headers=sup._h())
-    first = _card(sup, "groq")["secrets"]["api_key"]["fingerprint"]
-    sup.c.put("/api/v1/integrations/groq", json={"settings": {"model": "m2"}, "secrets": {"api_key": ""}}, headers=sup._h())
-    again = _card(sup, "groq")
-    assert again["secrets"]["api_key"]["fingerprint"] == first and again["settings"]["model"]["value"] == "m2"
+    sup.c.put("/api/v1/integrations/places", json={"settings": {}, "secrets": {"api_key": "AIza-keep-me-0123456789"}}, headers=sup._h())
+    first = _card(sup, "places")["secrets"]["api_key"]["fingerprint"]
+    sup.c.put("/api/v1/integrations/places", json={"settings": {}, "secrets": {"api_key": ""}}, headers=sup._h())
+    assert _card(sup, "places")["secrets"]["api_key"]["fingerprint"] == first
     svc.invalidate()  # a restart drops every in-memory cache; the database is the source of truth
     registry.reset()
-    assert _card(sup, "groq")["secrets"]["api_key"]["fingerprint"] == first
+    assert _card(sup, "places")["secrets"]["api_key"]["fingerprint"] == first
 
 
 def test_untouched_safety_defaults():
