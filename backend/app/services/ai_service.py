@@ -22,6 +22,7 @@ from app.services.saas import entitlements
 
 TRUNCATION_CEILING = 16000  # a cut-off answer is retried with up to this many output tokens when the model states no maximum
 RATE_WAIT_MAX = 65.0  # a provider's per-minute window: wait for the window it names (up to a minute), never forever
+RATE_BACKOFF = (15.0, 45.0)  # waits before attempts 2 and 3 when a 429 names no window
 
 
 class AIOutputInvalid(AppError):
@@ -309,13 +310,14 @@ def generate(db: Session, purpose: str, payload: dict, *, task_id: str | None = 
                                      provider=who, model=model, error_kind=kind, limit=exc.details.get("limit") or None,
                                      requested=exc.details.get("requested") or None, reason=exc.message, step=stage or None)
                 raise TokenBudgetExceeded(f"{exc.message}; nothing was executed", details={**exc.to_dict(), "error_kind": kind}) from exc
-            if exc.retryable and exc.kind == "rate_limited" and float(exc.details.get("retry_after") or 0) > 0:
-                # the provider said when its window reopens: wait for exactly that (bounded). Without that metadata the same
-                # request is NOT repeated blindly; the error is reported instead.
+            if exc.retryable and exc.kind == "rate_limited":
+                # the provider said when its window reopens: wait for exactly that (bounded). Without that hint (an upstream
+                # provider's 429 relayed by OpenRouter, common on free models) back off on a fixed, bounded schedule.
                 max_attempts = max(max_attempts, 3)
                 if attempt < max_attempts:
                     last_error = ""  # the same request is still right; only the window was full
-                    wait = min(float(exc.details.get("retry_after") or 0), RATE_WAIT_MAX)
+                    hinted = float(exc.details.get("retry_after") or 0)
+                    wait = min(hinted, RATE_WAIT_MAX) if hinted > 0 else RATE_BACKOFF[min(attempt, len(RATE_BACKOFF)) - 1]
                     research_events.emit("ai_waiting", f"{who} is rate-limited; waiting {wait:.0f}s before attempt {attempt + 1}",
                                          level="warn", purpose=purpose, provider=who, model=model, seconds=round(wait, 1),
                                          reason=exc.message, step=stage or None)

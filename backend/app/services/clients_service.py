@@ -24,20 +24,12 @@ def _check_url(value: str, field: str) -> None:
             raise ValidationFailed(f"{field} must be an http(s) URL")
 
 
-def _ads_currency(c: Client) -> str | None:
-    """The currency of the client's linked Google Ads account: budgets are entered and sent in it (none linked: None)."""
-    from sqlalchemy.orm import object_session
-    from app.models import GoogleAdsAccount
-    db = object_session(c)
-    return db.scalar(select(GoogleAdsAccount.currency_code).where(GoogleAdsAccount.client_id == c.id).limit(1)) if db else None
-
-
 def serialize_client(c: Client, with_businesses: bool = True) -> dict:
     data = {"id": c.id, "client_code": c.client_code, "name": c.name, "owner_user_id": c.owner_user_id, "backup_owner_user_id": c.backup_owner_user_id,
             "owner_contact": c.owner_contact, "backup_contact": c.backup_contact, "tag_access_contact": c.tag_access_contact,
             "weekly_conversion_target": c.weekly_conversion_target, "monthly_budget_usd": c.monthly_budget_usd,
             "automation_frozen": c.automation_frozen, "flagged": c.flagged, "flag_reason": c.flag_reason,
-            "created_at": c.created_at.isoformat(), "ads_currency": _ads_currency(c)}
+            "created_at": c.created_at.isoformat()}
     if with_businesses:
         data["businesses"] = [serialize_business(b) for b in c.businesses]
     return data

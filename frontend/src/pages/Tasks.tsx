@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { api } from "../api/client";
 import { useAuth } from "../lib/auth";
 import { clientOptions, useAction, useClients } from "../lib/hooks";
-import { Badge, Button, Card, DataSourceBadge, dt, ErrorBox, Field, FieldGroup, Input, Notice, PageHeader, Select, Spinner, StatusBadge, Table, Textarea } from "../components/ui";
+import { Badge, Button, Card, DataSourceBadge, dt, ErrorBox, Field, FieldGroup, Input, money, Notice, PageHeader, Select, Spinner, StatusBadge, Table, Textarea } from "../components/ui";
 import { BuildWorkspace } from "../components/campaignBuild/BuildWorkspace";
 import { DraftFailure } from "../components/campaignBuild/DraftRetry";
 import { AccountBinding } from "../components/campaignBuild/AccountBinding";
@@ -152,8 +152,7 @@ export function TaskForm() {
     const num = (k: string, label: string, hint?: string) => out.push(<Field key={k} label={label} hint={hint}><Input type="number" value={f[k] ?? ""} onChange={(e) => set(k, e.target.value)} /></Field>);
     if (type === "BUILD_CAMPAIGN") {
       out.push(<FieldGroup key="goal" label="Goal · Campaign type" hint="Fixed in V1"><div className="flex gap-2 py-2"><Badge tone="blue">Leads (conversions)</Badge><Badge tone="blue">Search</Badge></div></FieldGroup>);
-      const cur = client?.ads_currency;  // budgets are sent to Google Ads in the linked account's own currency
-      num("monthly_budget", `Monthly budget (${cur && cur !== "USD" ? cur : "$"})`, cur && cur !== "USD" ? `In ${cur}, the linked Google Ads account's currency` : "Any amount — feasibility warns if too low");
+      num("monthly_budget", "Monthly budget ($)", "Any amount — feasibility warns if too low");
       num("weekly_target", "Weekly conversion target");
       const areas: string[] | undefined = f.service_areas;
       if (areas) {
@@ -191,7 +190,7 @@ export function TaskForm() {
       out.push(<Field key="z" label="or ZIP codes (comma separated)"><Input value={f.zip_text ?? ""} onChange={(e) => set("zip_text", e.target.value)} /></Field>);
     }
     return out;
-  }, [type, f, business, campaign, adGroup, newArea, client?.ads_currency]);
+  }, [type, f, business, campaign, adGroup, newArea]);
 
   const buildBody = () => {
     const fields: any = { ...f };
@@ -339,7 +338,8 @@ const HIDDEN_INPUT = new Set(["draft_attempts", "usage_reservation", "service_ar
 function TaskInput({ fields, humanPlan, note }: { fields: Record<string, unknown>; humanPlan?: string; note?: string }) {
   const show = (v: unknown) => Array.isArray(v) ? v.join(", ") : v && typeof v === "object" ? JSON.stringify(v) : String(v);
   const rows: [string, string][] = Object.entries(fields ?? {}).filter(([k, v]) => !HIDDEN_INPUT.has(k) && v !== null && v !== undefined && v !== "")
-    .map(([k, v]) => [INPUT_LABELS[k] ?? k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), show(v)]);
+    .map(([k, v]) => [INPUT_LABELS[k] ?? k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()),
+      k === "monthly_budget" && typeof v === "number" ? money(v) : show(v)]);  // budgets are always USD
   if (humanPlan) rows.push(["Human plan", humanPlan]);
   if (note) rows.push(["Note", note]);
   return (

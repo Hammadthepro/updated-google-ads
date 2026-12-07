@@ -43,3 +43,23 @@ def test_a_request_that_can_never_fit_fails_fast_with_a_clear_message(monkeypatc
     with session_scope() as db, pytest.raises(ai_service.AIOutputInvalid) as e:
         ai_service.generate(db, "EXPLAIN", {"headline": "x", "facts": {}})
     assert p.calls == 1 and not slept and "rate_limited" in str(e.value.details)
+
+
+def test_a_rate_limit_without_a_window_backs_off_on_a_bounded_schedule(monkeypatch):
+    slept = []
+    monkeypatch.setattr(ai_service.time, "sleep", lambda s: slept.append(s))
+    p = _Flaky(2, {"too_large": False})  # upstream 429 relayed without retry_after
+    registry.override("ai", p)
+    with session_scope() as db:
+        parsed, run = ai_service.generate(db, "EXPLAIN", {"headline": "x", "facts": {}})
+    assert p.calls == 3 and slept == list(ai_service.RATE_BACKOFF) and run.validation_ok
+
+
+def test_a_persistent_rate_limit_without_a_window_gives_up_after_three_attempts(monkeypatch):
+    slept = []
+    monkeypatch.setattr(ai_service.time, "sleep", lambda s: slept.append(s))
+    p = _Flaky(99, {"too_large": False})
+    registry.override("ai", p)
+    with session_scope() as db, pytest.raises(ai_service.AIOutputInvalid) as e:
+        ai_service.generate(db, "EXPLAIN", {"headline": "x", "facts": {}})
+    assert p.calls == 3 and len(slept) == 2 and "rate_limited" in str(e.value.details)

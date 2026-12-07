@@ -39,7 +39,7 @@ const describe = (e: Edit) => ({
 
 export function PlanEditor({ approvalId, draft, scope }: { approvalId: string; draft: any; scope: string }) {
   const nav = useNavigate();
-  const groups: any[] = scope === "CAMPAIGN" ? draft.ad_groups : [draft];
+  const groups: any[] = ((scope === "CAMPAIGN" ? draft?.ad_groups : [draft]) ?? []).filter(Boolean);
   const [queue, setQueue] = useState<Edit[]>([]);
   const [note, setNote] = useState("");
   const [kind, setKind] = useState("add_keyword");
