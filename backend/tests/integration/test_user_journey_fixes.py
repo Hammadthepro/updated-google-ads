@@ -105,3 +105,39 @@ def test_a_dns_hiccup_is_retried_and_only_a_lasting_failure_blocks_the_page(monk
         raise socket.gaierror(-2, "Name or service not known")
     with pytest.raises(crawler.SSRFBlocked, match="DNS resolution failed for www.example.com"):
         crawler.check_url_safe("https://www.example.com/page", resolver=down)
+
+
+def test_a_catalogue_model_added_before_the_model_list_was_read_gets_its_reasoning_metadata(monkeypatch):
+    """A catalogue model saved with empty metadata had no reasoning cap: the free model spent 4k-8k output tokens thinking and the
+    campaign plan was cut off on every attempt, for customers only (the platform role config had the metadata)."""
+    import uuid
+
+    from app.adapters.ads_oauth import encrypt_token
+    from app.adapters.ai import providers as P
+    from app.models import AIModel, AIProvider, User
+    from app.services.saas import ai_catalog_admin
+
+    name = f"vendor/thinker-{uuid.uuid4().hex[:8]}:free"
+    listing = [P.ModelInfo(id=name, name="Thinker", max_output=32000, capabilities={"reasoning": True, "structured_output": True})]
+    calls = []
+    monkeypatch.setattr(P, "list_models", lambda provider, key, **kw: calls.append(provider) or listing)
+    with session_scope() as db:
+        admin = db.scalar(select(User).where(User.email == ADMIN))
+        p = db.scalar(select(AIProvider).where(AIProvider.provider == "openrouter"))
+        if p is None:
+            p = AIProvider(provider="openrouter", label="OpenRouter")
+            db.add(p)
+        saved = (p.secrets_ciphertext or "", p.models_cache or [])
+        p.secrets_ciphertext, p.models_cache = encrypt_token("sk-or-test"), []
+        db.flush()
+        # adding by id with an unread list: the list is read once and the model gets its metadata
+        ai_catalog_admin.save_model(db, admin, {"provider_id": p.id, "model": name, "display_name": "Thinker"})
+        m = db.scalar(select(AIModel).where(AIModel.model == name))
+        assert calls == ["openrouter"] and m.model_meta["capabilities"]["reasoning"] is True and m.max_output_tokens == 32000
+        assert P.build("openrouter", "k", name, model_meta=m.model_meta).reasoning()  # so the adapter caps the hidden reasoning
+        # a model already saved without metadata is filled in when the list is refreshed
+        m.model_meta, m.max_output_tokens = {}, None
+        ai_catalog_admin.discover_models(db, admin, p.id)
+        assert m.model_meta["capabilities"]["reasoning"] is True and m.max_output_tokens == 32000
+        db.delete(m)
+        p.secrets_ciphertext, p.models_cache = saved

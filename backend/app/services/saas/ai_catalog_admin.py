@@ -115,8 +115,33 @@ def discover_models(db: Session, admin: User, provider_id: str) -> dict:
         raise ValidationFailed(f"The provider refused the model listing: {exc.message}") from None
     p.models_cache = [m.to_dict() for m in found][:2000]
     p.models_fetched_at = datetime.now(timezone.utc)
+    _backfill_meta(db, p)
     db.commit()
     return {"provider": serialize_provider(p), "models": p.models_cache}
+
+
+def _backfill_meta(db: Session, p: AIProvider) -> None:
+    """Give catalogue models added before the listing was read (or by typing an id) the provider's metadata. Without it a reasoning
+    model's hidden reasoning is not capped and can use the whole output budget before the answer starts."""
+    cache = {x.get("id"): x for x in p.models_cache or []}
+    for m in db.scalars(select(AIModel).where(AIModel.provider_id == p.id)):
+        hit = cache.get(m.model)
+        if hit and not (m.model_meta or {}).get("capabilities"):
+            m.model_meta = hit
+            m.context_window = m.context_window or hit.get("context_window")
+            m.max_output_tokens = m.max_output_tokens or hit.get("max_output")
+
+
+def _cached_meta(p: AIProvider, name: str) -> dict:
+    """The provider's metadata for a model id, reading the model list once when it has not been read yet (best effort)."""
+    key = ai_catalog.provider_key(p)
+    if not p.models_cache and key:
+        try:
+            p.models_cache = [x.to_dict() for x in P.list_models(p.provider, key)][:2000]
+            p.models_fetched_at = datetime.now(timezone.utc)
+        except AdapterError:
+            return {}
+    return next((x for x in p.models_cache or [] if x.get("id") == name), {})
 
 
 def _apply_model_fields(m: AIModel, body: dict) -> None:
@@ -149,7 +174,7 @@ def save_model(db: Session, admin: User, body: dict, model_id: str | None = None
             raise ValidationFailed("Enter the provider's model id")
         if db.scalar(select(AIModel.id).where(AIModel.provider_id == p.id, AIModel.model == name)):
             raise ValidationFailed("This model is already in the catalogue")
-        cached = next((x for x in p.models_cache or [] if x.get("id") == name), {})
+        cached = _cached_meta(p, name)
         m = AIModel(provider_id=p.id, model=name, display_name=cached.get("name") or name, category="balanced",
                     context_window=cached.get("context_window"), max_output_tokens=cached.get("max_output"),
                     input_cost_per_mtok=(cached.get("pricing") or {}).get("input"),
