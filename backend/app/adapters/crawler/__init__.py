@@ -40,7 +40,7 @@ class SSRFBlocked(Exception):
     pass
 
 
-DNS_RETRY_PAUSES = (0.5, 2.0)  # seconds between DNS attempts
+DNS_RETRY_PAUSES = (1.0, 3.0, 6.0)  # seconds between DNS attempts; Docker's resolver has failed in bursts of a few seconds
 
 
 def check_url_safe(url: str, resolver=socket.getaddrinfo) -> None:
