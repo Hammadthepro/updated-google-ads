@@ -53,9 +53,11 @@ class IntegrationNotConfigured(AppError):
     status_code = 424
     code = "integration_not_configured"
 
-    def __init__(self, provider: str, label: str, *, missing: list[str] | None = None, disabled: bool = False):
+    def __init__(self, provider: str, label: str, *, missing: list[str] | None = None, disabled: bool = False,
+                 message: str | None = None, path: str = "/integrations"):
+        """`message`/`path`: for users who cannot open the Integrations page (customer workspaces), say what they can do instead."""
         self.provider, self.label, self.missing = provider, label, missing or []
         why = "is disabled" if disabled else "is not configured"
-        super().__init__(f"{label} integration {why}. Please configure and test your connection on the Integrations page.",
+        super().__init__(message or f"{label} integration {why}. Please configure and test your connection on the Integrations page.",
                          details={"provider": provider, "missing": self.missing, "disabled": disabled,
-                                  "action": "configure_integration", "path": "/integrations"})
+                                  "action": "configure_integration", "path": path})

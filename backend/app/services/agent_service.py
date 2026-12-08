@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from collections.abc import Callable
 from datetime import timedelta
 
@@ -27,12 +28,14 @@ from app.adapters import registry
 from app.core import clock, tenancy
 from app.core.errors import AppError, Conflict, Forbidden, IntegrationNotConfigured, NotFound, ValidationFailed
 from app.db.session import SessionLocal
-from app.models import (AgentConversation, AgentMessage, AgentRun, Audit, Business, Client, FeasibilityResult, User)
+from app.models import (AgentConversation, AgentMessage, AgentRun, Audit, AuditReport, Business, Client, FeasibilityResult, User)
 from app.services import (accounts_service, activity, ai_service, audit_report, auth_service, clients_service, feasibility, intelligence_service as intel,
                           settings_service)
 
 log = logging.getLogger("gaa.agent")
 STALE_RUN_MINUTES = 15
+RESEARCH_WAIT_MINUTES = 12  # joining research already in progress; below STALE_RUN_MINUTES
+RESEARCH_POLL_SECONDS = 5
 OPEN_STATUSES = ("PLANNED", "RUNNING")
 
 
@@ -529,9 +532,29 @@ def _steps_for_research(c: Ctx, wanted: list[str], force: bool = False) -> list[
             {"key": "modules", "label": "Update the intelligence record", "action": ma, "reason": mr, "modules": todo, "wanted": wanted}]
 
 
+def _wait_for_running_research(c: Ctx) -> AuditReport | None:
+    """A research run already in progress for this business (for example the analysis a new client starts) is joined, not repeated:
+    wait for it, keeping this run's heartbeat fresh so it is not taken for a dead worker. None when nothing is running."""
+    running = c.db.scalar(select(AuditReport).where(AuditReport.business_id == c.business.id, AuditReport.status == "RUNNING"))
+    if running is None:
+        return None
+    log.info("agent run %s joins research report %s already running", c.run.id, running.id)
+    deadline = clock.now() + timedelta(minutes=RESEARCH_WAIT_MINUTES)
+    while clock.now() < deadline:
+        c.db.expire_all()
+        rep = c.db.get(AuditReport, running.id)
+        if rep.status != "RUNNING":
+            return rep
+        c.run.heartbeat_at = clock.now()
+        c.db.commit()
+        time.sleep(RESEARCH_POLL_SECONDS)
+    raise AppError(f"The research already running for this business did not finish within {RESEARCH_WAIT_MINUTES} minutes; "
+                   "resume once it has finished")
+
+
 @step("research")
 def _research(c: Ctx) -> dict:
-    rep = audit_report.launch(c.db, c.business, c.client, c.user.id, sync=True)
+    rep = _wait_for_running_research(c) or audit_report.launch(c.db, c.business, c.client, c.user.id, sync=True)
     c.db.refresh(rep)
     if rep.status != "COMPLETED":
         raise AppError(f"The research run did not complete ({rep.status}): {rep.error or 'see the audit report'}")
@@ -719,7 +742,7 @@ intent("prepare_strategy", "Prepare the campaign strategy", [(r"strateg", 3), (r
 intent("status", "Show what is known and what is out of date", [(r"\bstatus\b", 3), (r"what (do we|is) (know|stale|out of date)", 3), (r"out of date|up to date|stale", 3),
                                                                 (r"summary of (the )?research", 2), (r"what do we know", 3)], plan_status, example="What is out of date?")
 intent("create_draft", "Create a campaign draft for approval", [(r"(create|build|generate|draft|make|prepare) (me )?(a |the )?(new )?(campaign )?draft", 4),
-                                                                (r"(create|build|make|launch|set up) (a |the |me a )?(new )?campaign", 4)],
+                                                                (r"(create|build|make|launch|set up) (a |the |me a )?(new )?((search|google( ads)?|ppc|local) )?campaign", 4)],
        plan_draft, example="Create a campaign draft", permission="tasks.run", confirm=True)
 
 

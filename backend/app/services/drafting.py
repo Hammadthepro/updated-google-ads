@@ -108,7 +108,7 @@ def draft_campaign(db: Session, payload: dict, *, provider, label: str, task_id:
             try:
                 parsed, run = ai_service.generate(db, "DRAFT_CAMPAIGN", payload, task_id=task_id, provider=provider, label=label, role=role,
                                                   max_output_tokens=int(get_settings().AI_DRAFT_MAX_OUTPUT_TOKENS), split_on_truncation=True,
-                                                  check=lambda r: phone_text_issues(r.ad_groups))
+                                                  check=lambda r: phone_unfixable(r.ad_groups))
                 try:
                     parsed, removed = strip_phone_text(parsed)
                 except ValueError as exc:
@@ -230,29 +230,60 @@ def phone_text_issues(groups) -> list[str]:
     return out
 
 
+PHONE_MINIMUM = {"headlines": 3, "descriptions": 2}
+BARE_CALL = ("call", "call us", "call now", "call today")
+
+
+def _without_phone(text: str, kind: str) -> str | None:
+    """The line with its phone number taken out, or None when nothing useful is left
+    ("Call 212-555-0142 today for a quote." -> "Call today for a quote."; "Call (602) 344-9027" -> None)."""
+    c = re.sub(r"\s{2,}", " ", PHONE_IN_TEXT.sub("", text)).strip(" -–—:,.")
+    c = re.sub(r"\b(at|on)\s*$", "", c).strip(" -–—:,")
+    if len(c) < 8 or c.lower() in BARE_CALL:
+        return None
+    return c + ("." if kind == "descriptions" and not c.endswith((".", "!", "?")) else "")
+
+
+def _ads_of(g) -> list[dict]:
+    return [a.model_dump() if hasattr(a, "model_dump") else a for a in (g.ads if hasattr(g, "ads") else g.get("ads", []))]
+
+
+def phone_unfixable(groups) -> list[str]:
+    """Phone numbers in ad text that `strip_phone_text` cannot repair: an ad that would keep too few headlines or descriptions.
+    Repairable lines are not an error (they are cleaned before validation), so a retry is only spent when it is needed."""
+    out = []
+    for g in groups:
+        name = getattr(g, "name", None) or g.get("name")
+        for a in _ads_of(g):
+            for k, least in PHONE_MINIMUM.items():
+                texts = a.get(k, [])
+                kept = [t for t in texts if not PHONE_IN_TEXT.search(t or "") or _without_phone(t, k)]
+                if len(kept) < least and len(kept) < len(texts):
+                    out += [f"ad group '{name}': remove the phone number from “{t}” (phone numbers are not allowed in ad text; the call "
+                            "asset carries the number)" for t in texts if PHONE_IN_TEXT.search(t or "") and not _without_phone(t, k)]
+    return out
+
+
 def strip_phone_text(draft: CampaignDraft) -> tuple[CampaignDraft, list[str]]:
     """Last safety net before validation: drop headlines/descriptions that contain a phone number and use the call asset instead, so a
     phone number never reaches an approval version. Returns (draft, removed texts)."""
     d = draft.model_dump()
     removed = []
-    minimum = {"headlines": 3, "descriptions": 2}
     for g in d.get("ad_groups", []):
         for a in g.get("ads", []):
-            for k in ("headlines", "descriptions"):
+            for k, least in PHONE_MINIMUM.items():
                 out = []
                 for i, t in enumerate(a.get(k, [])):
                     if not PHONE_IN_TEXT.search(t or ""):
                         out.append(t)
                         continue
                     removed.append(t)
-                    # keep the rest of the line ("Call 212-555-0142 today for a quote." -> "Call today for a quote.")
-                    c = re.sub(r"\s{2,}", " ", PHONE_IN_TEXT.sub("", t)).strip(" -–—:,.")
-                    c = re.sub(r"\b(at|on)\s*$", "", c).strip(" -–—:,")
+                    c = _without_phone(t, k)
                     remaining = len(out) + len(a.get(k, [])) - i - 1
-                    if len(c) >= 8 and c.lower() not in ("call", "call us", "call now", "call today"):
-                        out.append(c + ("." if k == "descriptions" and not c.endswith((".", "!", "?")) else ""))
-                    elif remaining < minimum[k]:
-                        raise ValueError(f"an ad would keep fewer than {minimum[k]} {k} after removing the phone number from “{t}”")
+                    if c:
+                        out.append(c)
+                    elif remaining < least:
+                        raise ValueError(f"an ad would keep fewer than {least} {k} after removing the phone number from “{t}”")
                 a[k] = out
     if not removed:
         return draft, []
@@ -267,15 +298,24 @@ def drop_campaign_negatives(groups: list[dict], campaign_negatives: list[str]) -
     return [{**g, "negatives": [n for n in g.get("negatives", []) if normalize_term(n) not in have]} for g in groups]
 
 
+def _only(groups, want: list[str]) -> list:
+    """The requested ad groups, each once (the first answer for a name wins)."""
+    seen, out = set(), []
+    for g in groups:
+        if g.name in want and g.name not in seen:
+            seen.add(g.name)
+            out.append(g)
+    return out
+
+
 def _batch_check(batch: list):
     want = [g.name for g in batch]
 
     def check(res) -> list[str]:
-        got = [g.name for g in res.ad_groups]
-        errs = []
-        if sorted(got) != sorted(want):
-            errs.append(f"return exactly these ad groups, once each: {', '.join(want)} (got: {', '.join(got) or 'none'})")
-        return errs + phone_text_issues(res.ad_groups)
+        mine = _only(res.ad_groups, want)  # extra or repeated groups are dropped by _content, not a reason to ask again
+        missing = [n for n in want if n not in {g.name for g in mine}]
+        errs = [f"return these ad groups: {', '.join(want)} (missing: {', '.join(missing)})"] if missing else []
+        return errs + phone_unfixable(mine)
     return check
 
 
@@ -329,7 +369,7 @@ def _content(db, payload, spec, batch, *, provider, label, task_id, runs: list, 
         runs.append(hit[1])
         if budget:
             budget.reused += 1
-        return {g.name: g for g in hit[0].ad_groups}
+        return {g.name: g for g in _only(hit[0].ad_groups, [b.name for b in batch])}
     if budget:
         budget.check(stage)
     try:
@@ -339,7 +379,7 @@ def _content(db, payload, spec, batch, *, provider, label, task_id, runs: list, 
         runs.append(run)
         budget.spend(run) if budget else None
         _keep(db)
-        return {g.name: g for g in res.ad_groups}
+        return {g.name: g for g in _only(res.ad_groups, [b.name for b in batch])}
     except (ai_service.TokenBudgetExceeded, ai_service.OutputTruncated) as exc:
         if len(batch) > 1:
             half = len(batch) // 2
@@ -358,7 +398,7 @@ def _content(db, payload, spec, batch, *, provider, label, task_id, runs: list, 
                                                split_on_truncation=True, check=check)
                 runs.append(run)
                 budget.spend(run) if budget else None
-                return {g.name: g for g in res.ad_groups}
+                return {g.name: g for g in _only(res.ad_groups, [b.name for b in batch])}
             except (ai_service.TokenBudgetExceeded, ai_service.OutputTruncated) as exc2:
                 first = f"{first}; compact retry: {exc2.message.removesuffix('; nothing was used').removesuffix('; nothing was executed')}"
         raise ai_service.AIOutputInvalid(

@@ -69,11 +69,11 @@ export function SafetyBanner() {
   const missing = [!data.write_keys?.environment_enabled && "deployment permit", data.mode !== "execution" && "execution mode",
     !data.write_keys?.super_admin_authorized && "Super Admin key"].filter(Boolean) as string[];
   return (
-    <NavLink to="/integrations#writes" role="status" title={writes ? data.label : `Missing: ${missing.join(", ")}`}
+    <NavLink to="/integrations#writes" role="status" title={writes ? data.label : `Workspace keys missing: ${missing.join(", ") || "none"}. Each account also needs a tested connection and the write allowlist.`}
       className={cx("inline-flex h-7 items-center gap-2 rounded-stamp px-2.5 font-mono text-[11.5px] font-medium ring-1 ring-inset transition-colors",
         writes ? "bg-hold-soft text-hold-text ring-hold hover:bg-hold-soft" : "bg-sheet text-muted ring-rule hover:text-fg hover:ring-subtle-2")}>
       <span aria-hidden className={cx("h-1.5 w-1.5 rounded-full", writes ? "bg-hold" : "bg-paused")} />
-      <span className="hidden sm:inline">{writes ? "Writes possible with approval" : `Google Ads writes off · ${missing.length} key${missing.length === 1 ? "" : "s"} missing`}</span>
+      <span className="hidden sm:inline">{writes ? "Writes possible with approval" : "Google Ads writes off · see what is missing"}</span>
       <span className="sm:hidden">{writes ? "Writes possible" : "Writes off"}</span>
     </NavLink>
   );

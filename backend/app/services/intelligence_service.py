@@ -12,6 +12,8 @@ Rules enforced here
 """
 from __future__ import annotations
 
+import textwrap
+
 import hashlib
 from datetime import datetime, timedelta
 
@@ -818,7 +820,8 @@ def ev_strategy(ctx: Ctx, seq: _Seq, others: dict[str, dict]) -> dict:
     aff = (fin.get("affordability") or {}).get("value") or {}
     not_viable = bool(aff.get("verdict") == "over_limit")
     unfinished = [m for m, r in others.items() if r["status"] in ("NOT_STARTED", "FAILED")]
-    conditions = [x["finding"][:160] for x in high][:10] + [f"{MODULES[m]['title']} has not been completed" for m in unfinished]
+    # Several modules can raise the same finding: list it once, cut at a word (never mid-URL).
+    conditions = list(dict.fromkeys(textwrap.shorten(x["finding"], 200, placeholder=" …") for x in high))[:10] +         [f"{MODULES[m]['title']} has not been completed" for m in unfinished]
     if ctx.account is None:
         conditions.append("No Google Ads account is linked: the draft can be prepared and validated, but deployment needs an account.")
     m_issues = [x for x in others.get("measurement", {}).get("findings", []) if x["result"] == "FAIL"]

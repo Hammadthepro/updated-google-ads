@@ -142,7 +142,7 @@ def test_a_stage_that_never_returns_its_ad_groups_fails_the_whole_draft(monkeypa
         {"name": "Invented group", "keywords": [], "negatives": [], "ads": []}]}), model="m", finish_reason="stop")
     with pytest.raises(ai_service.AIOutputInvalid) as e:
         _draft(p, _payload(3))
-    assert "failed schema validation" in e.value.message and "return exactly these ad groups" in e.value.details["last_error"]
+    assert "failed schema validation" in e.value.message and "missing: Service 0" in e.value.details["last_error"]
     assert [s["purpose"] for s in p.sent].count("DRAFT_AD_GROUP_CONTENT") == 2  # re-asked once with the reason, then the draft fails
 
 

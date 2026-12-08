@@ -116,8 +116,11 @@ def build_provider(role: str):
     from app.core.errors import IntegrationNotConfigured
     v = resolve(role)
     if not v["configured"] or not v["enabled"]:
+        tenant = tenancy.is_tenant_workspace(tenancy.current())  # customers have no Integrations page: give them the catalogue's reason
         raise IntegrationNotConfigured(f"ai_{role}", ROLES[role], disabled=v["configured"] and not v["enabled"],
-                                       missing=[] if v["configured"] else [v["reason"]])
+                                       missing=[] if v["configured"] else [v["reason"]],
+                                       message=(f"{(v['reason'] or 'The AI service is temporarily unavailable; contact support').rstrip('.')}."
+                                                if tenant else None), path="/ai-model" if tenant else "/integrations")
     p = P.build(v["provider"], v["api_key"], v["model"], model_meta=v.get("model_meta"), pricing=v.get("pricing"))
     p.role = role
     p.catalog_model_id = v.get("catalog_model_id")  # usage attribution for customer workspaces (None on the platform)
