@@ -21,7 +21,8 @@ from tests.integration.test_saas import _customer
 
 
 @pytest.mark.parametrize("text", ["Build a new Search campaign for this client, ready for my approval.",
-                                  "Set up a Google Ads campaign for them", "create a new campaign"])
+                                  "Set up a Google Ads campaign for them", "create a new campaign",
+                                  "Create a Google Ads search campaign for Parker & Sons in Phoenix. Budget is $1500 per month."])
 def test_rules_read_a_request_to_build_a_campaign_as_a_draft_request(text):
     scores = agent.score_intents(text)
     assert scores and scores[0][0] == "create_draft"

@@ -742,7 +742,7 @@ intent("prepare_strategy", "Prepare the campaign strategy", [(r"strateg", 3), (r
 intent("status", "Show what is known and what is out of date", [(r"\bstatus\b", 3), (r"what (do we|is) (know|stale|out of date)", 3), (r"out of date|up to date|stale", 3),
                                                                 (r"summary of (the )?research", 2), (r"what do we know", 3)], plan_status, example="What is out of date?")
 intent("create_draft", "Create a campaign draft for approval", [(r"(create|build|generate|draft|make|prepare) (me )?(a |the )?(new )?(campaign )?draft", 4),
-                                                                (r"(create|build|make|launch|set up) (a |the |me a )?(new )?((search|google( ads)?|ppc|local) )?campaign", 4)],
+                                                                (r"(create|build|make|launch|set up) (a |the |me a )?(new )?((search|google( ads)?|ppc|local) )*campaign", 4)],
        plan_draft, example="Create a campaign draft", permission="tasks.run", confirm=True)
 
 
