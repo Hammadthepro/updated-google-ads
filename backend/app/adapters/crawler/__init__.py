@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import ipaddress
 import socket
+import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from urllib.parse import urljoin, urlparse
@@ -39,6 +40,9 @@ class SSRFBlocked(Exception):
     pass
 
 
+DNS_RETRY_PAUSES = (0.5, 2.0)  # seconds between DNS attempts
+
+
 def check_url_safe(url: str, resolver=socket.getaddrinfo) -> None:
     """Block non-http(s) schemes, odd ports, credentials in URL and any private/loopback/link-local/metadata IP."""
     p = urlparse(url)
@@ -64,10 +68,15 @@ def check_url_safe(url: str, resolver=socket.getaddrinfo) -> None:
         if _bad(literal):
             raise SSRFBlocked(f"IP address not allowed: {literal}")
         return
-    try:
-        infos = resolver(host, p.port or (443 if p.scheme == "https" else 80))
-    except socket.gaierror as exc:
-        raise SSRFBlocked(f"DNS resolution failed for {host}") from exc
+    port = p.port or (443 if p.scheme == "https" else 80)
+    for attempt, pause in enumerate(DNS_RETRY_PAUSES + (None,)):
+        try:
+            infos = resolver(host, port)
+            break
+        except socket.gaierror as exc:  # a resolver hiccup must not fail every page of a site: ask again before giving up
+            if pause is None:
+                raise SSRFBlocked(f"DNS resolution failed for {host} ({attempt + 1} attempts)") from exc
+            time.sleep(pause)
     for info in infos:
         ip = ipaddress.ip_address(info[4][0])
         if (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved

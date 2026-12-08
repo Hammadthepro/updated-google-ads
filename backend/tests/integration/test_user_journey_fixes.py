@@ -83,3 +83,24 @@ def test_a_customer_without_an_ai_model_is_told_what_to_do_not_sent_to_the_integ
         ai_roles.build_provider("main")
     assert exc.value.message == "No AI model is available on your plan yet; contact support."
     assert "Integrations page" not in exc.value.message and exc.value.details["path"] == "/ai-model"
+
+
+def test_a_dns_hiccup_is_retried_and_only_a_lasting_failure_blocks_the_page(monkeypatch):
+    import socket
+
+    from app.adapters import crawler
+    monkeypatch.setattr(crawler.time, "sleep", lambda _s: None)
+    calls = []
+
+    def flaky(host, port):
+        calls.append(host)
+        if len(calls) == 1:
+            raise socket.gaierror(-3, "Temporary failure in name resolution")
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.215.14", port))]
+    crawler.check_url_safe("https://www.example.com/page", resolver=flaky)  # recovered on the second attempt
+    assert len(calls) == 2
+
+    def down(host, port):
+        raise socket.gaierror(-2, "Name or service not known")
+    with pytest.raises(crawler.SSRFBlocked, match="DNS resolution failed for www.example.com"):
+        crawler.check_url_safe("https://www.example.com/page", resolver=down)
