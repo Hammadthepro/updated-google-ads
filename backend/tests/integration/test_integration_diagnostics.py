@@ -85,6 +85,23 @@ def test_google_invalid_client_is_invalid_credentials_not_invalid_input():
     assert isinstance(err, AuthError) and "Client ID or Client Secret" in err.message
 
 
+def test_google_daily_operations_quota_is_not_reported_as_an_access_level_refusal():
+    """The 429 for Explorer access's daily quota names "explorer access" too; it was shown as a permission refusal (apply for access)."""
+    from app.adapters.base import QuotaExceeded
+    from app.adapters.google_ads.real import RealGoogleAdsAdapter
+
+    class ResourceExhausted(Exception):
+        pass
+
+    a = RealGoogleAdsAdapter.__new__(RealGoogleAdsAdapter)
+    err = a._map_error_inner(ResourceExhausted('429 Resource has been exhausted (e.g. check quota). Too many requests. Retry in 50138 seconds. '
+                                               'Number of operations for explorer access'))
+    assert isinstance(err, QuotaExceeded) and not err.retryable
+    assert "about 14 hour(s)" in err.message and err.details["retry_after_seconds"] == 50138
+    refused = a._map_error_inner(Exception("DEVELOPER_TOKEN_NOT_APPROVED: method not allowed for explorer access"))
+    assert refused.details["reason"] == "DEVELOPER_TOKEN_NOT_APPROVED"
+
+
 # ------------------------------------------------------------------ API error responses keep the real cause
 def test_adapter_errors_reach_the_api_with_their_specific_message_and_category(monkeypatch):
     from app.services import mcc_service

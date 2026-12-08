@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable
 
 from app.adapters.base import AdapterError, AdapterTimeout, AuthError, InvalidInput, PermissionDenied, \
-    RateLimited, ServiceUnavailable, WritesDisabled
+    QuotaExceeded, RateLimited, ServiceUnavailable, WritesDisabled
 from app.adapters.google_ads.base import RESOURCE_COLLECTIONS, GoogleAdsAdapter
 from app.core.config import get_settings
 
@@ -299,6 +299,15 @@ class RealGoogleAdsAdapter(GoogleAdsAdapter):
             return PermissionDenied("Your Google Cloud project has Test access to the Google Ads API, which only works with test accounts, and this account is not a test "
                                     "account. Use a test account ID, or apply for a higher API access level to read real accounts.", adapter=self.name,
                                     details={"reason": "CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION"})
+        if "Number of operations for" in text or (name == "ResourceExhausted" and "Retry in" in text):
+            # a daily operations quota (Explorer access: a small number of operations per day). Checked before the access-level rule: its
+            # text says "explorer access" too. Retrying soon cannot help, so this is not a short-term rate limit.
+            m = re.search(r"Retry in (\d+) seconds", text)
+            wait = int(m.group(1)) if m else None
+            when = f"in about {max(1, round(wait / 3600))} hour(s)" if wait else "tomorrow"
+            return QuotaExceeded(f"Google Ads refused the request: the developer token's daily operations quota is used up. Try again {when}, or apply "
+                                 "for Basic access in the Google Ads API Center for a higher quota. Nothing was changed in the account.", adapter=self.name,
+                                 details={"reason": "RESOURCE_EXHAUSTED", "retry_after_seconds": wait, "cause": "project_quota"})
         if "DEVELOPER_TOKEN_NOT_APPROVED" in text or "explorer access" in text.lower():
             return PermissionDenied("Google refused this method for the Cloud project's Explorer API access level. Keyword Planner and some other methods need "
                                     "Basic or Standard access: apply in the Google Ads API Center. The account and OAuth are not the problem.", adapter=self.name,
