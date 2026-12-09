@@ -255,8 +255,36 @@ def restore_version(db: Session, actor: User, approval_id: str, version_plan_id:
                         original=src.original or src.draft, evidence=src.evidence or {})
 
 
+def prepare_again(db: Session, actor: User, approval_id: str, note: str = "") -> dict:
+    """After Google refused a publish as a whole (a quota, a temporary refusal): the same plan as a NEW version, validated again and
+    needing a fresh countersignature. Only when provably nothing was created: a publish is one atomic request, so a FAILED or
+    NOT_APPLIED operation with no resource names changed nothing. An outcome still UNKNOWN is never prepared again."""
+    from app.models import Operation
+    auth_service.require(actor, "approvals.submit")
+    old = approvals.get(db, approval_id)
+    auth_service.require_client_access(db, actor, old.client_id)
+    if old.status != "EXECUTION_FAILED":
+        raise Conflict(f"Approval is {old.status}; only a failed publish can be prepared again")
+    if old.superseded_by_id:
+        raise Conflict("This failed publish was already prepared again", details={"approval_id": old.superseded_by_id})
+    op = db.scalar(select(Operation).where(Operation.approval_id == old.id).order_by(Operation.created_at.desc()))
+    if not op or op.state not in ("FAILED", "NOT_APPLIED") or op.external_resource_names:
+        raise Conflict("It is not certain that nothing was created in Google Ads, so this publish cannot be prepared again. "
+                       "Check the account first.", details={"operation_state": op.state if op else None})
+    plan = db.get(CampaignPlan, (old.context or {}).get("plan_id") or "")
+    task = db.get(Task, old.task_id) if old.task_id else None
+    if not plan or not task:
+        raise NotFound("The plan behind this approval was not found")
+    out = _new_version(db, actor, old, plan, task, plan.draft, ["Prepared again after a failed publish (nothing was created)"], note,
+                       status="RESTORED", event="plan.prepared_again", original=plan.original or plan.draft, evidence=plan.evidence or {},
+                       after_failed_publish=True)
+    task.status = "AWAITING_APPROVAL" if out["validation_passed"] else "VALIDATION_FAILED"
+    task.error = ""
+    return out
+
+
 def _new_version(db: Session, actor: User, old, plan: CampaignPlan, task: Task, new_draft: dict, log: list[str], note: str, *,
-                 status: str, event: str, original: dict | None = None, evidence: dict | None = None) -> dict:
+                 status: str, event: str, original: dict | None = None, evidence: dict | None = None, after_failed_publish: bool = False) -> dict:
     from app.services.tasks_service import Runner
     top = max([v.version for v in versions(db, plan)] + [plan.version])
     new_plan = CampaignPlan(task_id=plan.task_id, client_id=plan.client_id, business_id=plan.business_id, scope=plan.scope,
@@ -272,7 +300,8 @@ def _new_version(db: Session, actor: User, old, plan: CampaignPlan, task: Task, 
     runner = Runner(db, task)
     runner.ctx["plan"] = new_plan
     payload, _atype, _title, _cur, proposed = runner.build_payload()
-    new = approvals.edit_payload(db, actor, old.id, payload, lambda p, b: validation.validate(db, p, b, task_id=task.id))
+    new = approvals.edit_payload(db, actor, old.id, payload, lambda p, b: validation.validate(db, p, b, task_id=task.id),
+                                 after_failed_publish=after_failed_publish)
     d = diff(new_plan.original, new_plan.draft, new_plan.scope)
     new.proposed_state = proposed
     new.context = {**(old.context or {}), "draft": new_plan.draft, "plan_id": new_plan.id, "plan_version": new_plan.version,

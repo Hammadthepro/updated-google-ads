@@ -117,14 +117,17 @@ def reject(db: Session, actor: User, approval_id: str, reason: str, *, changes_r
     return a
 
 
-def edit_payload(db: Session, actor: User, approval_id: str, new_payload: dict, revalidate) -> Approval:
-    """Inline edit = new version. The old approval is INVALIDATED; the new one must be validated and approved."""
+def edit_payload(db: Session, actor: User, approval_id: str, new_payload: dict, revalidate, *, after_failed_publish: bool = False) -> Approval:
+    """Inline edit = new version. The old approval is INVALIDATED; the new one must be validated and approved.
+    `after_failed_publish`: a publish Google refused as a whole (nothing created) is prepared again as a new version with the same
+    content; the failed approval keeps its EXECUTION_FAILED status as the record, and the new version needs a fresh countersignature."""
     auth_service.require(actor, "approvals.submit")
     old = get(db, approval_id)
     auth_service.require_client_access(db, actor, old.client_id)
-    if old.status not in ("PENDING_APPROVAL", "VALIDATION_FAILED", "CHANGES_REQUESTED", "APPROVED"):
+    allowed = ("EXECUTION_FAILED",) if after_failed_publish else ("PENDING_APPROVAL", "VALIDATION_FAILED", "CHANGES_REQUESTED", "APPROVED")
+    if old.status not in allowed:
         raise Conflict(f"Approval is {old.status} and cannot be edited")
-    if payload_hash(new_payload) == old.payload_hash:
+    if payload_hash(new_payload) == old.payload_hash and not after_failed_publish:
         raise ValidationFailed("No change in payload")
     business = db.get(Business, old.business_id) if old.business_id else None
     validation = revalidate(new_payload, business) if business else None
@@ -135,10 +138,15 @@ def edit_payload(db: Session, actor: User, approval_id: str, new_payload: dict, 
                  context=old.context, parent_operation_id=old.parent_operation_id, version=old.payload_version + 1,
                  supersedes_id=old.id)
     before = old.status
-    old.status, old.superseded_by_id = "INVALIDATED", new.id
-    _event(db, old, "INVALIDATED", actor, "Payload edited; superseded by new version", before={"status": before},
-           after={"superseded_by": new.id})
-    _event(db, new, "EDITED", actor, "New version from inline edit", before={"payload": old.payload}, after={"payload": new_payload})
+    if after_failed_publish:
+        old.superseded_by_id = new.id  # stays EXECUTION_FAILED: that is what happened to it
+        _event(db, new, "EDITED", actor, "Prepared again after Google refused the publish (nothing was created)",
+               before={"failed_approval": old.id}, after={"payload_hash": new.payload_hash})
+    else:
+        old.status, old.superseded_by_id = "INVALIDATED", new.id
+        _event(db, old, "INVALIDATED", actor, "Payload edited; superseded by new version", before={"status": before},
+               after={"superseded_by": new.id})
+        _event(db, new, "EDITED", actor, "New version from inline edit", before={"payload": old.payload}, after={"payload": new_payload})
     activity.log(db, "approval.edited", actor=actor, entity="approval", entity_id=new.id, client_id=old.client_id,
                  details={"old": old.id, "old_hash": old.payload_hash, "new_hash": new.payload_hash})
     return new

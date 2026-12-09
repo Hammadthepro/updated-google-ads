@@ -381,6 +381,18 @@ def restore_version(approval_id: str, body: RestoreIn, user: User = Depends(curr
     return out
 
 
+class PrepareAgainIn(BaseModel):
+    note: str = ""
+
+
+@router.post("/approvals/{approval_id}/prepare-again", tags=["approvals"])
+def prepare_again(approval_id: str, body: PrepareAgainIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from app.services import plan_editor
+    out = plan_editor.prepare_again(db, user, approval_id, body.note)
+    db.commit()
+    return out
+
+
 @router.get("/ai-runs", tags=["planner"])
 def ai_runs(task_id: str | None = None, user: User = Depends(require("reports.view")), db: Session = Depends(get_db)):
     q = select(AIRun).order_by(AIRun.created_at.desc()).limit(100)

@@ -259,3 +259,42 @@ def test_campaign_created_paused_in_db_mirror(db):
     created = [c for c in db.scalars(select(Campaign).where(Campaign.created_by_app.is_(True)))]
     assert created
     assert all(c.integration_mode == "MOCK" for c in created)
+
+
+def test_a_publish_google_refused_as_a_whole_can_be_prepared_again_and_needs_a_new_countersignature(db):
+    """Found publishing live: Google's daily quota refused an approved build, nothing was created, and the approval was a dead end."""
+    admin, mgr = Api(ADMIN), Api(MANAGER)
+    appr = _approved_build(admin, mgr, "Water Heater Repair", 940)
+    name = appr["payload"]["operations"][1]["fields"]["name"]
+    inject("google_ads", "quota_exceeded", method="mutate", entity=":write", times=1)
+    op = admin.post(f"/approvals/{appr['id']}/execute").json()
+    assert op["state"] == "FAILED" and _count_campaigns(db, name) == 0
+    assert admin.post(f"/approvals/{appr['id']}/execute").status_code != 200 or _count_campaigns(db, name) == 0  # still no way around a new signature
+
+    r = mgr.post(f"/approvals/{appr['id']}/prepare-again", {"note": ""})
+    assert r.status_code == 200, r.text
+    new_id = r.json()["approval_id"]
+    db.expire_all()
+    old, new = db.get(Approval, appr["id"]), db.get(Approval, new_id)
+    assert old.status == "EXECUTION_FAILED" and old.superseded_by_id == new_id  # the record of what happened stays
+    assert new.status == "PENDING_APPROVAL" and new.payload_hash == old.payload_hash  # same plan, fresh approval
+    assert mgr.post(f"/approvals/{appr['id']}/prepare-again", {"note": ""}).status_code == 409  # only once
+
+    assert admin.post(f"/approvals/{new_id}/approve", {"payload_hash": new.payload_hash}).status_code == 200
+    done = admin.post(f"/approvals/{new_id}/execute").json()
+    assert done["state"] == "SUCCEEDED" and _count_campaigns(db, name) == 1
+
+
+def test_only_a_failed_publish_that_provably_changed_nothing_can_be_prepared_again(db):
+    admin, mgr = Api(ADMIN), Api(MANAGER)
+    appr = _approved_build(admin, mgr, "Drain Cleaning", 950)
+    assert mgr.post(f"/approvals/{appr['id']}/prepare-again", {"note": ""}).status_code == 409  # approved, not failed
+    from app.models import Operation
+    inject("google_ads", "quota_exceeded", method="mutate", entity=":write", times=1)
+    admin.post(f"/approvals/{appr['id']}/execute")
+    db.expire_all()
+    op = db.scalar(select(Operation).where(Operation.approval_id == appr["id"]))
+    op.external_resource_names = ["customers/1/campaigns/2"]  # something was created after all
+    db.commit()
+    r = mgr.post(f"/approvals/{appr['id']}/prepare-again", {"note": ""})
+    assert r.status_code == 409 and "not certain" in r.text

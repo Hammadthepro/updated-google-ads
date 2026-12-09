@@ -65,6 +65,7 @@ export function ApprovalDetail() {
   const changes = useAction((r) => api.post(`/approvals/${id}/request-changes`, { reason: r }), inv);
   const execute = useAction(() => api.post(`/approvals/${id}/execute`), inv);
   const edit = useAction((p) => api.put(`/approvals/${id}/payload`, { payload: p }), inv);
+  const again = useAction(() => api.post<any>(`/approvals/${id}/prepare-again`, { note: "" }), inv);
   const setBudget = useAction((monthly: number) => api.post<any>(`/approvals/${id}/plan-edit`, { note: "Budget set from the budget recommendation step",
     edits: [{ op: "set_budget", monthly_budget: monthly }] }), inv);
   const [dialog, setDialog] = useState<"" | "approve" | "reject" | "changes" | "execute" | "edit">("");
@@ -79,7 +80,11 @@ export function ApprovalDetail() {
   const selfBlocked = pending && !!user?.id && user.id === a.requested_by_id && !!a.requires_other_approver;  // server-computed rule
   const blockedReason = a.status === "VALIDATION_FAILED" ? "Deterministic validation failed. Fix the failing checks before this can be countersigned."
     : selfBlocked ? "You requested this change. Another approver must countersign." : undefined;
-  const err = approve.error || reject.error || changes.error || execute.error || edit.error || setBudget.error;
+  const err = approve.error || reject.error || changes.error || execute.error || edit.error || setBudget.error || again.error;
+  // A publish is one all-or-nothing request: if Google refused it and nothing was created, the same plan can be prepared again (new version, new countersignature).
+  const lastOp = [...(a.operations ?? [])].sort((x: any, y: any) => String(y.created_at).localeCompare(String(x.created_at)))[0];
+  const canPrepareAgain = a.status === "EXECUTION_FAILED" && !a.superseded_by_id && can("approvals.submit") && !!lastOp &&
+    ["FAILED", "NOT_APPLIED"].includes(lastOp.state) && !(lastOp.external_resource_names ?? []).length;
   const close = () => { setDialog(""); setReason(""); qc.invalidateQueries({ queryKey: ["approval", id] }); };
   return (
     <div className="space-y-6">
@@ -88,6 +93,7 @@ export function ApprovalDetail() {
           {a.supersedes_id && <p className="meta">Supersedes <Link className="underline" to={`/approvals/${a.supersedes_id}`}>previous version</Link></p>}
           {a.integration_mode === "MOCK" && <Notice tone="violet">Test fixture — executing this approval changes only a test double, never Google Ads.</Notice>}
           {a.superseded_by_id && <Notice tone="hold">This version was superseded. <Link className="font-medium underline" to={`/approvals/${a.superseded_by_id}`}>Open the current version →</Link></Notice>}
+          {canPrepareAgain && <Notice tone="hold">Google refused this publish and nothing was created in the account{lastOp?.error ? <>: <span className="text-muted">{lastOp.error}</span></> : "."} You can prepare the same plan again; it is checked again and needs a new countersignature.</Notice>}
           {ctx.requires_super_admin && <Notice tone="hold">Budget increase above threshold — only a Super Admin can approve.</Notice>}
         </>}
         actions={<>
@@ -95,6 +101,7 @@ export function ApprovalDetail() {
           {pending && can("approvals.decide") && <Button onClick={() => setDialog("changes")}>Request changes</Button>}
           {(pending || a.status === "VALIDATION_FAILED") && can("approvals.decide") && <Button variant="sign" disabled={!!blockedReason} title={blockedReason} onClick={() => setDialog("approve")}>Countersign &amp; queue</Button>}
           {a.status === "APPROVED" && can("execution.run") && <Button variant="primary" onClick={() => setDialog("execute")}>Execute approved change</Button>}
+          {canPrepareAgain && <Button variant="primary" disabled={again.isPending} onClick={() => again.mutate({}, { onSuccess: (r: any) => nav(`/approvals/${r.approval_id}`) })}>{again.isPending ? "Preparing…" : "Prepare again for approval"}</Button>}
           {!pending && a.status !== "APPROVED" && a.status !== "VALIDATION_FAILED" && <span className="text-sm text-muted">Status: {a.status.replace(/_/g, " ").toLowerCase()}.</span>}
         </>} />
       <ErrorBox error={err} />
