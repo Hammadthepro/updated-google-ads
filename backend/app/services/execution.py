@@ -279,7 +279,7 @@ def execute(db: Session, actor: User, approval_id: str) -> Operation:
     business = db.get(Business, a.business_id) if a.business_id else None
     if business and payload.get("operations"):
         v = validation.validate(db, payload, business, approval_id=a.id, run_adapter=True,
-                                check_landing_pages=a.approval_type != "PAUSE")
+                                check_landing_pages=a.approval_type != "PAUSE", reuse_google_pass=True)
         if not v.passed:
             a.status = "EXECUTION_BLOCKED"
             activity.log(db, "execution.revalidation_failed", actor=actor, entity="approval", entity_id=a.id,

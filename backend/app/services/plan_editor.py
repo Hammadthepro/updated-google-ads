@@ -300,7 +300,8 @@ def _new_version(db: Session, actor: User, old, plan: CampaignPlan, task: Task, 
     runner = Runner(db, task)
     runner.ctx["plan"] = new_plan
     payload, _atype, _title, _cur, proposed = runner.build_payload()
-    new = approvals.edit_payload(db, actor, old.id, payload, lambda p, b: validation.validate(db, p, b, task_id=task.id),
+    new = approvals.edit_payload(db, actor, old.id, payload,
+                                 lambda p, b: validation.validate(db, p, b, task_id=task.id, reuse_google_pass=after_failed_publish),
                                  after_failed_publish=after_failed_publish)
     d = diff(new_plan.original, new_plan.draft, new_plan.scope)
     new.proposed_state = proposed

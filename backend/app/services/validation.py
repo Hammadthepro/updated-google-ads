@@ -255,7 +255,11 @@ def _verified_pages(db: Session, business) -> set[str]:
 
 def validate(db: Session, payload: dict, business: Business, *, existing_keywords: dict[str, list[str]] | None = None,
              task_id: str | None = None, approval_id: str | None = None, check_landing_pages: bool = True,
-             run_adapter: bool = True, budget_context: dict | None = None) -> ValidationRun:
+             run_adapter: bool = True, budget_context: dict | None = None, reuse_google_pass: bool = False) -> ValidationRun:
+    """`reuse_google_pass`: when Google's validate-only dry run already passed this exact payload (same hash) recently, reuse that result
+    instead of sending it again. Google counts dry-run operations against the developer token's daily quota (Explorer access: ~2,880),
+    so re-preparing and re-checking a large build used it up before the real publish. All local checks still run; the publish itself is
+    one atomic request, so anything Google would refuse then creates nothing."""
     errors, warnings = [], []
     ops = payload.get("operations", [])
     kind = payload.get("kind", "")
@@ -460,7 +464,11 @@ def validate(db: Session, payload: dict, business: Business, *, existing_keyword
                                  severity="warning"))
     # Google-side validate-only (validate_only=true asks Google to validate and creates nothing)
     adapter_result: dict = {}
-    if run_adapter and ops and not errors and not unbound_draft and ads is not None:
+    prior = _recent_google_pass(db, payload) if (reuse_google_pass and run_adapter and ops and not errors and not unbound_draft) else None
+    if prior is not None:
+        adapter_result = {"validate_only": True, "reused_from_validation": prior.id, "google_validated_at": prior.created_at.isoformat(),
+                          "note": "Google's dry run already passed this exact payload; not sent again (it counts against the daily quota)."}
+    elif run_adapter and ops and not errors and not unbound_draft and ads is not None:
         try:
             adapter_result = ads.mutate(payload["customer_id"], ops, validate_only=True)
         except AdapterError as exc:
@@ -471,6 +479,23 @@ def validate(db: Session, payload: dict, business: Business, *, existing_keyword
     db.add(run)
     db.flush()
     return run
+
+
+GOOGLE_PASS_REUSE_DAYS = 14
+
+
+def _recent_google_pass(db: Session, payload: dict) -> ValidationRun | None:
+    """The latest passed validation of this exact payload in which Google itself ran the validate-only dry run (not a reuse of one)."""
+    from datetime import timedelta
+
+    from app.core import clock
+    since = clock.now() - timedelta(days=GOOGLE_PASS_REUSE_DAYS)
+    for run in db.scalars(select(ValidationRun).where(ValidationRun.payload_hash == payload_hash(payload), ValidationRun.passed.is_(True),
+                                                      ValidationRun.created_at >= since).order_by(ValidationRun.created_at.desc())):
+        r = run.adapter_result or {}
+        if r.get("validate_only") is True and not r.get("reused_from_validation") and not r.get("error") and not r.get("kind"):
+            return run
+    return None
 
 
 def serialize(v: ValidationRun | None) -> dict | None:

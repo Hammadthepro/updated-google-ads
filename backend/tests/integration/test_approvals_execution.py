@@ -298,3 +298,30 @@ def test_only_a_failed_publish_that_provably_changed_nothing_can_be_prepared_aga
     db.commit()
     r = mgr.post(f"/approvals/{appr['id']}/prepare-again", {"note": ""})
     assert r.status_code == 409 and "not certain" in r.text
+
+
+def test_an_identical_payload_google_already_dry_ran_is_not_sent_for_a_dry_run_again(db, monkeypatch):
+    """Explorer access allows ~2,880 operations a day and Google counts dry runs: a 1,284-operation build was dry-run when prepared,
+    dry-run again before publishing and then sent for real (3 x 1,284), so the publish was refused. Each exact payload is dry-run once."""
+    admin, mgr = Api(ADMIN), Api(MANAGER)
+    appr = _approved_build(admin, mgr, "Emergency Plumbing", 960)  # dry-run by Google once, when it was prepared
+    ads = registry.get("google_ads")
+    orig = ads.mutate
+    calls: list[bool] = []
+
+    def counting(cid, ops, **kw):
+        calls.append(bool(kw.get("validate_only")))
+        return orig(cid, ops, **kw)
+    monkeypatch.setattr(ads, "mutate", counting)
+
+    inject("google_ads", "quota_exceeded", method="mutate", entity=":write", times=1)
+    assert admin.post(f"/approvals/{appr['id']}/execute").json()["state"] == "FAILED"
+    assert calls == [False]  # no second dry run before publishing: only the real (refused) request
+    new_id = mgr.post(f"/approvals/{appr['id']}/prepare-again", {"note": ""}).json()["approval_id"]
+    assert calls == [False]  # preparing the same plan again reuses Google's pass
+    db.expire_all()
+    new = db.get(Approval, new_id)
+    assert new.status == "PENDING_APPROVAL"
+    assert admin.post(f"/approvals/{new_id}/approve", {"payload_hash": new.payload_hash}).status_code == 200
+    assert admin.post(f"/approvals/{new_id}/execute").json()["state"] == "SUCCEEDED"
+    assert calls == [False, False]  # one real request per attempt, no dry runs
