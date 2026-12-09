@@ -53,11 +53,11 @@ export function IntakeReport({ report, clar, setClar }: { report: any; clar: Rec
   );
 }
 
-function BudgetDecision({ task }: { task: any }) {
+export function BudgetDecision({ task }: { task: any }) {
   const qc = useQueryClient();
   const feas = useQuery({ queryKey: ["feas-task", task.id], queryFn: () => api.get(`/feasibility?business_id=${task.business_id}`) });
   const f = (feas.data ?? []).find((x: any) => x.task_id === task.id);
-  const [budget, setBudget] = useState("");
+  const [budget, setBudget] = useState<string | null>(null);  // null until the team edits it
   const [target, setTarget] = useState("");
   const [note, setNote] = useState("");
   const decide = useAction((body) => api.post(`/tasks/${task.id}/budget-decision`, body), [["tasks"]]);
@@ -66,14 +66,16 @@ function BudgetDecision({ task }: { task: any }) {
   const s = f.summary;
   if (s.forecast_status === "unavailable") {  // nothing measured: no recommendation exists, only the team's own budget
     const pd = s.post_draft ?? {};
+    const agreed = Number(s.monthly_budget) > 0 ? String(s.monthly_budget) : "";  // the client's agreed budget, already entered on the client
+    const chosen = budget ?? agreed;
     return (
       <Card title="Budget needed — forecast unavailable">
         {task.plan_id && <div className="mb-4"><BudgetBreakdown taskId={task.id} defaultOpen /></div>}
         <Notice tone="red"><b>Forecast unavailable — research incomplete.</b> No selected keyword has a measured search volume or CPC, so no budget is recommended and no results are estimated.</Notice>
         {(pd.provider_failures ?? []).length > 0 && <ul className="mt-2 list-disc pl-5 text-sm text-fg" aria-label="Why metrics are missing">{pd.provider_failures.map((x: string) => <li key={x}>{x}</li>)}</ul>}
         <div className="mt-3 flex flex-wrap items-end gap-2">
-          <div className="w-48"><Input type="number" aria-label="Client's monthly budget" placeholder="Client's monthly budget $" value={budget} onChange={(e) => setBudget(e.target.value)} /></div>
-          <Button variant="primary" disabled={!(Number(budget) > 0) || decide.isPending} onClick={() => decide.mutate({ decision: "ADJUST", monthly_budget: Number(budget), note: note || "Client budget entered; no measured forecast" }, done)}>Use this budget and continue</Button>
+          <div className="w-48"><Input type="number" aria-label="Client's monthly budget" placeholder="Client's monthly budget $" value={chosen} onChange={(e) => setBudget(e.target.value)} /></div>
+          <Button variant="primary" disabled={!(Number(chosen) > 0) || decide.isPending} onClick={() => decide.mutate({ decision: "ADJUST", monthly_budget: Number(chosen), note: note || "Client budget entered; no measured forecast" }, done)}>Use this budget and continue</Button>
         </div>
         <p className="mt-2 text-xs text-muted">Or fix the data providers (Integrations: Keyword Planner, DataForSEO) and run the research again for a measured forecast.</p>
         <div className="mt-2"><ErrorBox error={decide.error} /></div>
@@ -93,7 +95,7 @@ function BudgetDecision({ task }: { task: any }) {
         <div className="rounded-lg border border-rule p-3 text-sm">
           <div className="font-semibold">Adjust budget and/or target</div>
           <div className="mt-2 grid gap-2">
-            <Input type="number" aria-label="New monthly budget" placeholder={`Monthly budget (now ${s.monthly_budget})`} value={budget} onChange={(e) => setBudget(e.target.value)} />
+            <Input type="number" aria-label="New monthly budget" placeholder={`Monthly budget (now ${s.monthly_budget})`} value={budget ?? ""} onChange={(e) => setBudget(e.target.value)} />
             <Input type="number" aria-label="New weekly target" placeholder={`Weekly target (now ${s.weekly_target}; ~${s.achievable_weekly_target} achievable)`} value={target} onChange={(e) => setTarget(e.target.value)} />
           </div>
           <div className="mt-3"><Button disabled={(!budget && !target) || decide.isPending} onClick={() => decide.mutate({ decision: "ADJUST", monthly_budget: budget ? Number(budget) : undefined, weekly_target: target ? Number(target) : undefined, note }, done)}>Apply and continue</Button></div>

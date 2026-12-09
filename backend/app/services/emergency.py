@@ -49,14 +49,21 @@ def _record(db, client: Client, account, campaign_id, rule, severity, observed, 
 def hourly_check(db: Session) -> list[dict]:
     if settings_service.kill_switch_on(db, "GLOBAL", ""):
         return [{"skipped": "global kill switch on — automation already halted"}]
-    ads = registry.get("google_ads")
+    accounts = list(db.scalars(select(GoogleAdsAccount).where(GoogleAdsAccount.client_id.is_not(None), GoogleAdsAccount.is_manager.is_(False))))
+    if not accounts:  # nothing linked to a client in this workspace: nothing to watch (most new workspaces)
+        return []
+    from app.core.errors import IntegrationNotConfigured
+    try:
+        ads = registry.get("google_ads")
+    except IntegrationNotConfigured as exc:  # accounts exist but the connection was removed: say so once, don't fail every hour
+        return [{"skipped": f"Google Ads is not connected: {exc}"}]
     alert_mult = float(settings_service.get_value("emergency.alert_multiple", 1.5, db))
     freeze_mult = float(settings_service.get_value("emergency.freeze_multiple", 2.0, db))
     drop_pct = float(settings_service.get_value("emergency.conversion_drop_pct", 70, db))
     now = clock.now()
     frac = max((now.hour + now.minute / 60) / 24, 0.01)
     events = []
-    for account in db.scalars(select(GoogleAdsAccount).where(GoogleAdsAccount.client_id.is_not(None), GoogleAdsAccount.is_manager.is_(False))):
+    for account in accounts:
         client = db.get(Client, account.client_id)
         camps = {c.external_id: c for c in db.scalars(select(Campaign).where(Campaign.google_ads_account_id == account.id))}
         # 1. spend / spikes

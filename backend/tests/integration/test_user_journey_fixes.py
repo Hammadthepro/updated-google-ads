@@ -166,3 +166,33 @@ def test_only_a_successful_ai_run_counts_against_the_plan_allowance():
         with pytest.raises(ai_service.AIOutputInvalid):
             ai_service.generate(db, "EXPLAIN", {"headline": f"always bad {uuid.uuid4().hex}", "facts": {}}, provider=p)
         assert len(p.sent) == 2 and usage.used(db, wid, "ai_runs", ent.period_key) == 1  # nothing added for two failed attempts
+
+
+def test_the_hourly_emergency_check_skips_a_workspace_without_google_ads_instead_of_failing(monkeypatch):
+    """Found in the worker log: every new customer workspace (no Google Ads connected yet) logged a failed job with a traceback each hour."""
+    import uuid
+
+    from app.adapters import registry
+    from app.models import GoogleAdsAccount
+    from app.services import emergency
+
+    _, wid = _customer()
+    asked: list[str] = []
+
+    def not_connected(name):
+        asked.append(name)
+        raise IntegrationNotConfigured(name, "Google Ads API")
+    monkeypatch.setattr(registry, "get", not_connected)
+    with tenancy.scope(wid), session_scope() as db:
+        assert emergency.hourly_check(db) == [] and asked == []  # no accounts: the connection is not even asked for
+
+        client = Client(name="Hourly check client")
+        db.add(client)
+        db.flush()
+        # not ENABLED, so other tests that pick "any enabled account" never land on this customer-workspace row
+        acct = GoogleAdsAccount(customer_id=str(uuid.uuid4().int)[:10], descriptive_name="Disconnected", is_manager=False, status="CANCELED", client_id=client.id)
+        db.add(acct)
+        db.flush()
+        out = emergency.hourly_check(db)
+        assert len(out) == 1 and "not connected" in out[0]["skipped"]
+        db.delete(acct)
