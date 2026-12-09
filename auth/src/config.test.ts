@@ -26,9 +26,18 @@ test("Google sign-in is off unless both client id and secret are set; the dev ma
   assert.equal(c.google, null);
   assert.equal(c.mail?.host, "mailpit");
   process.env.APP_ENV = "production";
+  process.env.APP_URL = "https://app.example.com";
+  process.env.SMTP_HOST = "smtp.example.com";
   c = loadConfig();
-  assert.equal(c.mail, null);
   assert.equal(c.secureCookies, true);
+  assert.equal(c.mail?.host, "smtp.example.com");
+  delete process.env.SMTP_HOST;
+  assert.throws(() => loadConfig(), /SMTP_HOST/);  // production without a mail server is refused at startup
+  process.env.SMTP_HOST = "smtp.example.com";
+  process.env.APP_URL = "http://localhost:5173";
+  assert.throws(() => loadConfig(), /APP_URL/);
+  delete process.env.APP_URL;
+  process.env.APP_ENV = "development";
 });
 
 test("email bodies escape HTML and always carry the plain link", () => {

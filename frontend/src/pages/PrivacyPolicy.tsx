@@ -1,172 +1,119 @@
+import { LegalDoc, LegalSection } from "./LegalDoc";
 
-const sections = [
+const sections: LegalSection[] = [
   {
-    title: "1. Information We Collect",
+    title: "Information we collect",
     content: [
-      "We may collect and process the following information depending on how you use the Service:",
+      "Depending on how you use the Service, we may collect and process the following information.",
       "Account information: name, email address, authentication identifiers, and account-related records.",
-      "Business information: business name, website URL, business description, location, industry, and information you submit for advertising research.",
-      "Campaign information: advertising objectives, budgets, target locations, keywords, search terms, campaign structures, advertisements, performance metrics, and conversion information made available through connected accounts.",
-      "Integration information: API keys, OAuth access tokens, refresh tokens, and configuration details required to connect external services.",
+      "Business information: business name, website URL, business description, location, industry, and anything else you submit for advertising research.",
+      "Website content: when you give us a website address, the Service crawls publicly available pages of that site to understand the business and its offers.",
+      "Campaign and performance information: advertising objectives, budgets, target locations, keywords, search terms, campaign structures, advertisements, performance metrics, and conversion information made available through accounts you connect.",
+      "Integration information: OAuth access and refresh tokens, API keys, and configuration details needed to connect external services.",
       "Technical information: IP address, browser and device information, timestamps, application logs, and error records used for security and troubleshooting."
     ]
   },
   {
-    title: "2. Google Ads Account Information",
+    title: "Google connections",
     content: [
-      "If you connect a Google Ads account, the Service accesses Google Ads information within the permissions you authorize.",
-      "Depending on the features you use, this may include account identifiers, campaigns, ad groups, advertisements, keywords, campaign settings, and advertising performance information such as impressions, clicks, costs, and conversions.",
-      "We use this information to provide campaign research, planning, management, monitoring, and reporting features requested by you.",
-      "You can revoke the Service's Google account access through your Google Account security settings. Revoking access may prevent features that depend on Google Ads data from working."
+      "If you connect a Google Ads account, you sign in with Google (OAuth) and choose what to allow. The Service then reads Google Ads information within the permissions you grant, such as account identifiers, campaigns, ad groups, advertisements, keywords, settings, and performance figures like impressions, clicks, costs, and conversions.",
+      "You may also optionally connect Google Analytics 4 and Google Search Console. These are requested as read-only, and you can decline either one. The Service uses them to inform research, measurement, and reporting.",
+      "The Service does not make a change to your Google Ads account until a person has reviewed and approved it inside the product.",
+      "You can revoke the Service's access at any time in your Google Account security settings. Revoking access stops the features that depend on that data."
     ]
   },
   {
-    title: "3. How We Use Information",
+    title: "How we use information",
     content: [
-      "We use collected information to operate and maintain the Service, authenticate users, connect authorized accounts, research businesses and advertising opportunities, generate campaign plans and recommendations, support campaign management and monitoring, provide reporting, troubleshoot issues, maintain security, and respond to support requests.",
+      "We use information to operate the Service, authenticate users, connect the accounts you authorize, research businesses and advertising opportunities, draft campaign plans and recommendations, support monitoring and reporting, troubleshoot problems, maintain security, and respond to support requests.",
       "We do not sell personal information or Google user data."
     ]
   },
   {
-    title: "4. Google API Data and Limited Use",
+    title: "Google API data and Limited Use",
     content: [
-      "Our use and transfer of information received from Google APIs complies with the Google API Services User Data Policy, including its Limited Use requirements.",
-      "Google user data is used only to provide or improve user-facing features that are relevant to the functionality you request.",
+      "Countersign's use and transfer of information received from Google APIs adheres to the Google API Services User Data Policy, including its Limited Use requirements.",
+      "Google user data is used only to provide or improve user-facing features that you request.",
       "We do not sell Google user data, use it for advertising or retargeting, or use it to train generalized artificial intelligence or machine-learning models.",
-      "We do not transfer Google user data to third parties except as permitted by Google's policies, such as when necessary to provide a requested feature, comply with applicable law, or protect the Service and its users."
+      "We do not transfer Google user data to third parties except as needed to provide a feature you requested, to comply with law, or to protect the Service and its users, and as Google's policies permit. The next section explains how data reaches our AI provider."
     ]
   },
   {
-    title: "5. Artificial Intelligence and External Providers",
+    title: "Artificial intelligence and external providers",
     content: [
-      "The Service uses artificial intelligence to support research, campaign planning, analysis, recommendations, and related features.",
-      "Depending on the feature and provider configuration, information you submit or authorize for processing may be sent to an AI provider. This may include business information, website content, campaign instructions, and other information needed to generate a requested result.",
-      "External AI providers and other service providers may process information under their own terms, privacy policies, and data-processing practices. Their retention and processing practices may differ.",
-      "Google user data is subject to the additional restrictions described in the Google API Data and Limited Use section above.",
-      "AI-generated results may be inaccurate, incomplete, or unsuitable for your business. You are responsible for reviewing generated content before relying on it."
+      "The Service uses artificial intelligence to draft research, campaign plans, keywords, advertisements, and recommendations.",
+      "To do this, the Service sends information to an AI provider. We use OpenRouter, which routes requests to the AI model configured for the workspace. What is sent depends on the feature, and may include business details, website content, keywords and search terms, campaign data and performance summaries, and your instructions.",
+      "OpenRouter and the model providers behind it process that information under their own terms and privacy policies, and their retention practices may differ from ours.",
+      "AI output may be inaccurate, incomplete, or unsuitable for your business. A person reviews and approves it before anything is applied to a Google Ads account."
     ]
   },
   {
-    title: "6. Sharing of Information",
+    title: "Sharing of information",
     content: [
-      "We may share information with service providers that help us operate the Service, including hosting, database, infrastructure, security, AI, analytics, and research providers.",
-      "Information may also be exchanged with Google and other integrations when you authorize and use those features.",
+      "We share information with service providers that help us run the Service, such as hosting, database, email, and AI providers, only as needed for them to do so.",
+      "Information is exchanged with Google when you authorize and use Google features.",
       "We may disclose information where required by law, in response to valid legal requests, to protect our rights or users, or to investigate security incidents.",
-      "We do not sell personal information or Google user data to third parties."
+      "We do not sell personal information or Google user data."
     ]
   },
   {
-    title: "7. Data Storage and Security",
+    title: "Data storage and security",
     content: [
-      "We use technical and organizational safeguards designed to protect information against unauthorized access, loss, misuse, alteration, or disclosure.",
-      "Integration credentials and tokens stored by the Service are encrypted at rest using application-level encryption.",
-      "Access to stored information is subject to application and infrastructure security controls.",
-      "No method of electronic storage or internet transmission is completely secure. We cannot guarantee absolute security."
+      "Account, business, campaign, and report data is stored in a PostgreSQL database.",
+      "OAuth tokens and other integration credentials are encrypted at rest using application-level encryption.",
+      "We use technical and organizational safeguards designed to protect information against unauthorized access, loss, misuse, alteration, or disclosure. No method of storage or transmission is completely secure, and we cannot guarantee absolute security."
     ]
   },
   {
-    title: "8. Data Retention and Deletion",
+    title: "Data retention and deletion",
     content: [
-      "We retain information for as long as reasonably necessary to provide the Service, maintain account functionality, meet operational requirements, resolve disputes, enforce agreements, and comply with applicable law.",
-      "Retention periods may vary depending on the type of information, system requirements, backups, and third-party provider practices.",
-      "You may contact us to request access to, correction of, or deletion of information associated with your account, subject to applicable law and legitimate retention requirements.",
-      "Disconnecting an integration stops future access through that authorization but does not automatically delete information previously stored in the Service or by external providers."
+      "We keep information for as long as reasonably necessary to provide the Service, meet operational requirements, resolve disputes, enforce agreements, and comply with law. Retention can vary by type of information and by backups and provider practices.",
+      "You can ask us to access, correct, or delete information associated with your account, subject to applicable law and legitimate retention needs.",
+      "Disconnecting an integration stops future access through that authorization. It does not automatically delete data already stored in the Service or held by external providers."
     ]
   },
   {
-    title: "9. Your Choices and Rights",
+    title: "Your choices and rights",
     content: [
-      "Depending on applicable law, you may have rights to request access to, correction of, or deletion of your personal information, or to object to or restrict certain processing.",
-      "You may disconnect integrations, revoke Google authorization, and stop using the Service.",
-      "To make a privacy request, contact us using the contact details below. We may need to verify your identity before processing a request."
+      "Depending on where you live, you may have rights to access, correct, or delete your personal information, or to object to or restrict certain processing.",
+      "You can disconnect integrations, revoke Google authorization, and stop using the Service at any time.",
+      "To make a privacy request, contact us using the details below. We may need to verify your identity first."
     ]
   },
   {
-    title: "10. Cookies and Technical Data",
+    title: "Cookies and technical data",
     content: [
-      "The Service and its infrastructure may use cookies or similar technologies necessary for authentication, session management, security, and application functionality.",
-      "You can manage cookies through your browser settings. Disabling certain cookies may affect the operation of the Service."
+      "The Service uses cookies or similar technologies that are necessary for sign-in, session management, security, and basic functionality. You can manage cookies in your browser settings, but disabling them may stop the Service from working."
     ]
   },
   {
-    title: "11. Children's Privacy",
+    title: "Children's privacy",
     content: [
-      "The Service is not intended for children under the age of 13, and we do not knowingly collect personal information from children under 13."
+      "The Service is not intended for children under 13, and we do not knowingly collect personal information from them."
     ]
   },
   {
-    title: "12. International Processing",
+    title: "International processing",
     content: [
-      "Your information may be processed or stored in countries other than the country where you live, depending on the location of our hosting and service providers. Those countries may have different data protection laws."
+      "Your information may be processed or stored in countries other than your own, depending on where our hosting and service providers operate. Those countries may have different data protection laws."
     ]
   },
   {
-    title: "13. Changes to This Policy",
+    title: "Changes to this policy",
     content: [
-      "We may update this Privacy Policy from time to time. Changes will be published on this page with an updated revision date. Your continued use of the Service after changes take effect constitutes acceptance of the updated policy, where permitted by law."
+      "We may update this Privacy Policy from time to time. Changes are published on this page with a new \"Last updated\" date. Where required by law, we will give notice of material changes."
     ]
   }
 ];
 
 export default function PrivacyPolicy() {
   return (
-    <main className="min-h-screen bg-white px-5 py-12 text-gray-800">
-      <article className="mx-auto max-w-4xl">
-        <header className="mb-10 border-b border-gray-200 pb-8">
-          <p className="mb-3 text-sm font-semibold uppercase tracking-wider text-blue-600">
-            Google Ads AI Agent
-          </p>
-          <h1 className="text-4xl font-bold tracking-tight text-gray-900">
-            Privacy Policy
-          </h1>
-          <p className="mt-4 text-sm text-gray-500">
-            Effective date: December 8, 2026
-          </p>
-          <p className="mt-5 leading-7">
-            This Privacy Policy explains how Google Ads AI Agent ("we", "us",
-            or "our") collects, uses, stores, and shares information when you
-            access or use our website, application, and related services
-            (collectively, the "Service").
-          </p>
-          <p className="mt-4 text-sm text-gray-600">
-            Service operator: [Your full legal name or registered business name]
-            <br />
-            Contact: [Your official contact email]
-          </p>
-        </header>
-
-        <div className="space-y-9">
-          {sections.map((section) => (
-            <section key={section.title}>
-              <h2 className="mb-3 text-xl font-semibold text-gray-900">
-                {section.title}
-              </h2>
-              <div className="space-y-3 leading-7 text-gray-700">
-                {section.content.map((paragraph, index) => (
-                  <p key={index}>{paragraph}</p>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
-
-        <section className="mt-10 border-t border-gray-200 pt-8">
-          <h2 className="mb-3 text-xl font-semibold text-gray-900">
-            14. Contact Us
-          </h2>
-          <p className="leading-7">
-            For questions, concerns, or requests relating to this Privacy
-            Policy or your personal information, contact:
-          </p>
-          <p className="mt-3 font-medium text-gray-900">
-            [Your official contact email]
-          </p>
-        </section>
-
-        <footer className="mt-12 border-t border-gray-200 pt-6 text-sm text-gray-500">
-          © {new Date().getFullYear()} Google Ads AI Agent. All rights reserved.
-        </footer>
-      </article>
-    </main>
+    <LegalDoc
+      title="Privacy Policy"
+      intro={'This Privacy Policy explains how Countersign ("we", "us", or "our") collects, uses, stores, and shares information when you use our website, application, and related services (the "Service").'}
+      sections={sections}
+      contactTitle="Contact us"
+      contactIntro="For questions or requests about this Privacy Policy or your personal information, contact:"
+    />
   );
 }

@@ -6,6 +6,7 @@ import { useAuth } from "../lib/auth";
 import { clientOptions, useAction, useClients } from "../lib/hooks";
 import { MccMonitor } from "../components/MccMonitor";
 import { Badge, Button, Card, DataSourceBadge, DataStatusNotice, dt, ErrorBox, money, Notice, PageHeader, pct, Select, Spinner, MetricStrip, StatusBadge, Table, Tabs } from "../components/ui";
+import { SectionTabs } from "../components/SectionTabs";
 
 function Spark({ points }: { points: number[] }) {
   if (points.length < 2) return null;
@@ -23,6 +24,7 @@ export default function Monitor() {
   const [view, setView] = useState<"accounts" | "client">("accounts");
   return (
     <div className="space-y-6">
+      <SectionTabs section="results" />
       <PageHeader title="Monitoring" subtitle="Read-only Google Ads data for every advertiser account of the connected manager. The daily sync re-downloads the last 30 days because leads are recorded days after the click." />
       <div role="tablist" aria-label="Monitoring view" className="flex gap-1 border-b border-rule">
         {([["accounts", "All Google Ads accounts"], ["client", "By client"]] as const).map(([k, l]) => (

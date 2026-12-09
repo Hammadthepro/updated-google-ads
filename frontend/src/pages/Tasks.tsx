@@ -7,8 +7,10 @@ import { api } from "../api/client";
 import { useAuth } from "../lib/auth";
 import { clientOptions, useAction, useClients } from "../lib/hooks";
 import { Badge, Button, Card, DataSourceBadge, dt, ErrorBox, Field, FieldGroup, Input, money, Notice, PageHeader, Select, Spinner, StatusBadge, Table, Textarea } from "../components/ui";
+import { SectionTabs } from "../components/SectionTabs";
 import { BuildWorkspace } from "../components/campaignBuild/BuildWorkspace";
 import { DraftFailure } from "../components/campaignBuild/DraftRetry";
+import { AiErrorText } from "../lib/aiErrors";
 import { AccountBinding } from "../components/campaignBuild/AccountBinding";
 import { DraftRevision } from "../components/campaignBuild/DraftRevision";
 import { RowActions, TaskActions } from "../components/campaignBuild/TaskActions";
@@ -269,6 +271,7 @@ export function Tasks() {
   const tasks = useQuery({ queryKey: ["tasks"], queryFn: () => api.get("/tasks"), refetchInterval: 5000 });
   return (
     <div className="space-y-6">
+      <SectionTabs section="campaigns" />
       <PageHeader title="Work queue" subtitle="One form, one Run button. Results and proposals appear on Approvals, Monitor and the Weekly Review." />
       {can("tasks.run") || can("audits.run") ? <TaskForm /> : <Notice>Your role is read-only.</Notice>}
       <Card title="Recent tasks">
@@ -305,7 +308,7 @@ export function TaskDetail() {
       {TERMINAL.includes(t.status) && t.plan_id && <ScheduleChoice task={t} />}
       {(t.draft_retry?.available || (t.status === "RETRYING_DRAFT" && t.draft_attempts?.at(-1)?.kind !== "revision") || (t.status === "RUNNING" && t.draft_attempts?.at(-1)?.kind === "retry")
         || (t.status === "FAILED" && t.draft_attempts?.at(-1)?.status === "failed")) ? <DraftFailure task={t} />
-        : t.status === "FAILED" && <Notice tone="red">{t.error}</Notice>}
+        : t.status === "FAILED" && <Notice tone="red"><AiErrorText text={t.error} className="break-words" /></Notice>}
       {TERMINAL.includes(t.status) && <AccountBinding task={t} />}
       {(t.revision?.available || t.revision?.reason || t.draft_attempts?.at(-1)?.kind === "revision") && <DraftRevision task={t} />}
       {t.status === "AWAITING_BUDGET_DECISION" && <BudgetDecision task={t} />}
@@ -319,7 +322,7 @@ export function TaskDetail() {
                 {s.status === "DONE" ? "✓" : s.status === "RUNNING" ? "…" : "!"}</span>
               <div className="min-w-0">
                 <div className="text-sm font-medium text-fg">{s.name} <span className="ml-1 text-xs font-normal text-muted">{s.status}</span></div>
-                {s.summary && <div className="whitespace-pre-wrap break-words text-sm text-muted">{s.summary}</div>}
+                {s.summary && <AiErrorText text={s.summary} className="whitespace-pre-wrap break-words text-sm text-muted" />}
               </div>
             </li>
           ))}

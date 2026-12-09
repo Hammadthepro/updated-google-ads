@@ -1,0 +1,71 @@
+# Production override. Use together with docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# What it changes compared with local development:
+#   - APP_ENV=production is forced for every app container (the app then refuses unsafe settings at startup)
+#   - nothing is published except Caddy (80/443, automatic HTTPS); backend, auth, redis and the frontend are reachable only inside Docker
+#   - the bundled Postgres and the Mailpit mail catcher are NOT started (production uses Supabase and real SMTP). To use the bundled
+#     Postgres instead: add `--profile local-db` and set COMPOSE_DATABASE_URL to it
+#   - restart policies, health checks, log rotation, and a Redis append-only file so queued tasks survive a restart
+# Needs in .env: the variables listed in docs/DEPLOYMENT_GUIDE.md (APP_URL is also Caddy's site address).
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-prod-app: &prod-app
+  logging: *logging
+  environment:
+    APP_ENV: production
+    DATABASE_URL: ${COMPOSE_DATABASE_URL:?COMPOSE_DATABASE_URL must be set to the production database URL}
+    REDIS_URL: redis://redis:6379/0
+  depends_on: !override
+    redis: { condition: service_healthy }
+
+services:
+  postgres:
+    profiles: ["local-db"]
+  mailpit:
+    profiles: ["dev"]
+  redis:
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    logging: *logging
+  backend:
+    <<: *prod-app
+    ports: !reset []
+    expose: ["8000"]
+  worker:
+    <<: *prod-app
+  beat:
+    <<: *prod-app
+  auth:
+    logging: *logging
+    environment:
+      APP_ENV: production
+      DATABASE_URL: ${COMPOSE_DATABASE_URL:?COMPOSE_DATABASE_URL must be set to the production database URL}
+      MAIL_DEV_HOST: ""
+    depends_on: !override
+      backend: { condition: service_healthy }
+  frontend:
+    ports: !reset []
+    expose: ["80"]
+    restart: unless-stopped
+    logging: *logging
+    depends_on: !override
+      backend: { condition: service_healthy }
+      auth: { condition: service_healthy }
+    healthcheck: { test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/nginx-health"], interval: 30s, timeout: 5s, retries: 3 }
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      APP_URL: ${APP_URL:?APP_URL must be set to the public https:// address}
+    volumes: ["./deploy/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy_data:/data", "caddy_config:/config"]
+    depends_on: [frontend]
+    logging: *logging
+
+volumes:
+  redisdata:
+  caddy_data:
+  caddy_config:

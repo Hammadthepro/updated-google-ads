@@ -6,6 +6,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlparse
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -101,6 +102,9 @@ class Settings(BaseSettings):
     AI_DRAFT_MAX_OUTPUT_TOTAL: int = 120000     # hard cap on output tokens spent on one campaign draft
     AI_OUTPUT_TOKENS_BASE: int = 1500           # campaign-level fields + reasoning, per request
     AI_OUTPUT_TOKENS_PER_AD_GROUP: int = 800    # keywords, negatives and one responsive search ad
+    AI_EXTRACT_MAX_OUTPUT_TOKENS: int = 3000    # answer budget of a services extraction (reasoning room is added on top)
+    AI_LABEL_TOKENS_PER_KEYWORD: int = 70       # answer budget per keyword of a keyword-labelling request (+ AI_LABEL_BASE_TOKENS)
+    AI_LABEL_BASE_TOKENS: int = 400
     AI_CHARS_PER_TOKEN: float = 3.3             # conservative: measured 3.4-3.9 chars/token for these prompts
     AI_TOKEN_SAFETY_MARGIN: float = 0.08        # keep this share of a per-minute limit unused
 
@@ -150,10 +154,29 @@ class Settings(BaseSettings):
             problems = []
             if self.APP_SECRET_KEY.startswith("dev-") or len(self.APP_SECRET_KEY) < 32:
                 problems.append("APP_SECRET_KEY must be a strong secret in production")
-            if self.BETTER_AUTH_SECRET and len(self.BETTER_AUTH_SECRET) < 32:
-                problems.append("BETTER_AUTH_SECRET must be at least 32 characters")
+            if self.BETTER_AUTH_SECRET and (len(self.BETTER_AUTH_SECRET) < 32 or self.BETTER_AUTH_SECRET.startswith("dev-")):
+                problems.append("BETTER_AUTH_SECRET must be a strong secret of at least 32 characters")
             if not self.SESSION_COOKIE_SECURE:
                 problems.append("SESSION_COOKIE_SECURE must be true in production (HTTPS-only session cookie)")
+            app_url = urlparse(self.APP_URL)
+            if app_url.scheme != "https" or not app_url.hostname or app_url.hostname in ("localhost", "127.0.0.1", "::1"):
+                problems.append("APP_URL must be the public https:// address of the app in production (it builds OAuth callbacks, email links and payment redirects)")
+            if not self.TOKEN_ENCRYPTION_KEY:
+                problems.append("TOKEN_ENCRYPTION_KEY (a Fernet key) is required in production: it encrypts the saved Google, OpenRouter and other credentials")
+            else:
+                try:
+                    from cryptography.fernet import Fernet
+                    Fernet(self.TOKEN_ENCRYPTION_KEY.encode())
+                except Exception:  # noqa: BLE001 - never echo the key
+                    problems.append("TOKEN_ENCRYPTION_KEY is not a valid Fernet key")
+            origins = self.cors_origins
+            if not origins or all(urlparse(o).hostname in ("localhost", "127.0.0.1", "::1") for o in origins):
+                problems.append("CORS_ORIGINS must list the app's public origin in production (not only localhost)")
+            db_host = urlparse(self.DATABASE_URL.replace("+psycopg", "")).hostname or ""
+            if db_host in ("localhost", "127.0.0.1", "::1") or ":app@" in self.DATABASE_URL:
+                problems.append("DATABASE_URL still points at the local development database (app:app / localhost); set the production database URL")
+            if self.CELERY_TASK_ALWAYS_EAGER:
+                problems.append("CELERY_TASK_ALWAYS_EAGER must be false in production (tasks belong on the Celery worker)")
             if problems:
                 raise ValueError("; ".join(problems))
         return self

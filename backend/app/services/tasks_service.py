@@ -618,7 +618,7 @@ class Runner:
         before = set(self.db.scalars(select(AIRun.id).where(AIRun.task_id == self.task.id)))
         self._record_attempt(attempt, status="running", started_at=clock.now().isoformat(), error="")
         self.db.commit()  # visible while the providers are working
-        status, error = "failed", ""
+        status, error, limit_hit = "failed", "", None
         self.db.info["commit_draft_stages"] = True  # each validated drafting stage is committed: a checkpoint a retry reuses
         try:
             summary = self._draft()
@@ -626,6 +626,12 @@ class Runner:
             return summary
         except Exception as exc:
             error = f"{getattr(exc, 'message', str(exc))[:1200]}"
+            cause, hops = exc, 0
+            while cause is not None and hops < 6:  # the plan limit may sit under a wrapper such as "The Main AI did not produce a valid draft"
+                if getattr(cause, "code", "") == "limit_reached":  # structured, so the UI never has to match message text
+                    limit_hit = {k: v for k, v in (getattr(cause, "details", None) or {}).items() if k in ("metric", "limit", "resets_at")}
+                    break
+                cause, hops = cause.__cause__ or cause.__context__, hops + 1
             raise
         finally:
             try:
@@ -640,7 +646,7 @@ class Runner:
                          for r in runs]
                 plan = self.ctx.get("plan")
                 self._record_attempt(attempt, status=status, error=error, finished_at=clock.now().isoformat(), calls=calls,
-                                     plan_id=plan.id if plan and status == "succeeded" else None)
+                                     plan_id=plan.id if plan and status == "succeeded" else None, limit=limit_hit)
             except Exception:  # noqa: BLE001 - bookkeeping must never mask the drafting error itself
                 import logging
                 logging.getLogger(__name__).exception("draft attempt not recorded")
@@ -1218,6 +1224,21 @@ def research_for_retry(db: Session, t: Task) -> dict:
             "researched_at": min(times).isoformat() if times else None}
 
 
+def _ai_runs_used_up(db: Session, t: Task) -> dict | None:
+    """When this task's last drafting attempt stopped on the plan's AI-run allowance AND that allowance is still used up now
+    (a plan change or the new period clears it): {metric, limit, resets_at}."""
+    attempts = (t.fields or {}).get("draft_attempts") or []
+    hit = (attempts[-1].get("limit") if attempts else None) or {}
+    if hit.get("metric") != "ai_runs" or not t.workspace_id:
+        return None
+    from app.services.saas import entitlements, usage
+    ent = entitlements.for_workspace(db, t.workspace_id)
+    cap = None if ent.unlimited else entitlements.allowance(db, ent, "ai_runs")
+    if cap is None or usage.used(db, t.workspace_id, "ai_runs", ent.period_key) < cap:
+        return None
+    return {"metric": "ai_runs", "limit": cap, "resets_at": usage.period_bounds(ent.period)[1].isoformat()}
+
+
 def draft_retry_state(db: Session, t: Task) -> dict:
     """Whether the failed AI drafting stage of this task can be retried, and if not, why."""
     if "draft" not in FLOWS.get(t.task_type, []):
@@ -1230,6 +1251,10 @@ def draft_retry_state(db: Session, t: Task) -> dict:
     if not failed or not failed[-1]["name"].startswith(STEP_NAMES["draft"]) or t.plan_id:
         where = failed[-1]["name"] if failed else "an earlier stage"
         return {"available": False, "reason": f"Only a failed AI drafting stage can be retried; this task stopped at \u201c{where}\u201d. Run the build again."}
+    used_up = _ai_runs_used_up(db, t)
+    if used_up:  # a retry would be refused before anything is sent: say why instead of offering it
+        return {"available": False, "limit_reached": used_up,
+                "reason": f"All {used_up['limit']} AI runs included in your plan are used up for now, so a retry would be refused. Upgrade on the Billing page or wait for the allowance to reset."}
     info = research_for_retry(db, t)
     if info["problems"]:
         return {"available": False, "stale": info["stale"], "reason": " ".join(info["problems"])}

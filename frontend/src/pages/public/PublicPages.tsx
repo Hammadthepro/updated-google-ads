@@ -12,7 +12,7 @@ const NAV: [string, string][] = [["Product", "/welcome#gates"], ["Safety", "/wel
 const navLink = "rounded-ctrl px-3 py-2 text-sm text-ink-muted hover:bg-ink-2 hover:text-ink-fg";
 
 /** Shared public chrome: ink header with the lockup, paper body, ink footer. */
-function PublicFrame({ children }: { children: ReactNode }) {
+export function PublicFrame({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const { hash } = useLocation();
   useEffect(() => { if (hash) document.getElementById(hash.slice(1))?.scrollIntoView(); }, [hash]);
@@ -33,8 +33,10 @@ function PublicFrame({ children }: { children: ReactNode }) {
       <footer className="on-ink border-t border-ink-line py-10 text-[13px]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6">
           <span className="text-ink-muted">© 2026 {BRAND.name} · {BRAND.tagline}</span>
-          <span className="flex gap-5">
+          <span className="flex flex-wrap gap-x-5 gap-y-2">
             {NAV.map(([l, to]) => <Link key={l} to={to} className="text-ink-muted hover:text-ink-fg">{l}</Link>)}
+            <Link to="/privacy" className="text-ink-muted hover:text-ink-fg">Privacy</Link>
+            <Link to="/terms" className="text-ink-muted hover:text-ink-fg">Terms</Link>
             {!user && <Link to="/login" className="text-ink-muted hover:text-ink-fg">Sign in</Link>}
           </span>
         </div>

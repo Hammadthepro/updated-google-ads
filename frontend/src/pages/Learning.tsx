@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { useAuth } from "../lib/auth";
 import { useAction } from "../lib/hooks";
 import { Badge, Button, Card, dt, ErrorBox, Field, Notice, PageHeader, Select, Spinner, StatusBadge, Table, Textarea } from "../components/ui";
+import { SectionTabs } from "../components/SectionTabs";
 
 export default function Learning() {
   const { can } = useAuth();
@@ -18,6 +19,7 @@ export default function Learning() {
   const run = useAction(() => api.post("/learning/regression-cases/run"), [["cases"]]);
   return (
     <div className="space-y-6">
+      <SectionTabs section="results" />
       <PageHeader title="Playbook" subtitle="People turn repeated edits and rejections into plain-language rules. AI never rewrites production rules." />
       <Card title="Playbook rules" actions={<span className="text-xs text-muted">Used by the drafting AI on every new plan</span>}>
         {rules.isLoading ? <Spinner /> : <Table rows={rules.data ?? []} columns={[{ key: "text", label: "Rule" }, { key: "scope", label: "Scope" }, { key: "version", label: "Ver." },

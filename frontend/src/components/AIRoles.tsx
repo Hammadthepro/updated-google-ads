@@ -114,9 +114,9 @@ export function AIRoleRow({ role, data, providers, canManage, open, onToggle }: 
         <span className="hidden w-24 shrink-0 text-right text-2xs text-muted lg:block" title={data.last_test?.at ? dt(data.last_test.at) : undefined}>{data.last_test?.at ? `tested ${since(data.last_test.at)}` : "never tested"}</span>
         {canQuickTest && !open && <Button size="sm" disabled={test.isPending} onClick={() => test.mutate({})}>{test.isPending ? "Testing…" : "Test Connection"}</Button>}
       </div>
-      <div id={`panel-${id}`} role="region" aria-label={`${t.title} settings`} className={cx("grid transition-[grid-template-rows] duration-200 ease-out", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}
+      <div id={`panel-${id}`} role="region" aria-label={`${t.title} settings`} className={open ? "block" : "hidden"}  /* display:none when collapsed: no animated height that can stall at 0 and leave an open panel's buttons sitting under the next card */
         {...(open ? {} : { inert: "" as any, "aria-hidden": true })}>
-      <div className="min-h-0 overflow-hidden"><div className="border-t border-rule px-4 pb-5 pt-3 sm:px-5 sm:pl-[52px]">
+      <div><div className="border-t border-rule px-4 pb-5 pt-3 sm:px-5 sm:pl-[52px]">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-2xl">
           <p className="text-[13px] leading-5 text-muted">{t.text}</p>

@@ -19,6 +19,8 @@ const ResetPassword = page(auth, (m) => m.ResetPassword, "password reset");
 const pub = () => import("./pages/public/PublicPages");
 const Landing = page(pub, (m) => m.Landing, "home");
 const Pricing = page(pub, (m) => m.Pricing, "pricing");
+const PrivacyPolicy = page(() => import("./pages/PrivacyPolicy"), (m) => m.default, "privacy policy");
+const TermsOfService = page(() => import("./pages/TermsOfService"), (m) => m.default, "terms of service");
 const ws = () => import("./pages/saas/Workspace");
 const GetStarted = page(ws, (m) => m.GetStarted, "get started");
 const GoogleIntegrationsPage = page(ws, (m) => m.GoogleIntegrationsPage, "Google connections");
@@ -60,6 +62,7 @@ const Users = page(() => import("./pages/Users"), (m) => m.default, "users");
 const Integrations = page(() => import("./pages/Integrations"), (m) => m.default, "integrations");
 const Settings = page(() => import("./pages/Settings"), (m) => m.default, "settings");
 const Activity = page(() => import("./pages/Activity"), (m) => m.default, "activity");
+const WorkspaceHub = page(() => import("./pages/WorkspaceHub"), (m) => m.default, "settings");
 
 const Loading = () => <div className="p-10"><Spinner /></div>;
 
@@ -105,6 +108,8 @@ export default function App() {
         <Routes>
           <Route path="/welcome" element={<Landing />} />
           <Route path="/pricing" element={<Pricing />} />
+          <Route path="/privacy" element={<PrivacyPolicy />} />
+          <Route path="/terms" element={<TermsOfService />} />
           <Route path="/login" element={<GuestOnly><SignIn /></GuestOnly>} />
           <Route path="/signup" element={<GuestOnly><SignUp /></GuestOnly>} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -139,6 +144,7 @@ export default function App() {
             <Route path="integrations" element={<PlatformOnly><Integrations /></PlatformOnly>} />
             <Route path="integrations/google" element={<GoogleIntegrationsPage />} />
             <Route path="settings" element={<PlatformOnly><Settings /></PlatformOnly>} />
+            <Route path="workspace" element={<WorkspaceHub />} />
             <Route path="activity" element={<Activity />} />
             <Route path="ai-model" element={<ModelsAndUsage />} />
             <Route path="billing" element={<Billing />} />

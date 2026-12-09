@@ -48,6 +48,16 @@ export function loadConfig(): AuthConfig {
   if (secret.length < 32) {
     throw new Error("BETTER_AUTH_SECRET (or APP_SECRET_KEY) must be at least 32 characters; run scripts/create-env.sh");
   }
+  if (production) {
+    const problems: string[] = [];
+    let host = "";
+    try { host = new URL(appUrl).hostname; } catch { /* reported below */ }
+    if (!appUrl.startsWith("https://") || !host || ["localhost", "127.0.0.1", "[::1]"].includes(host)) problems.push("APP_URL must be the public https:// address of the app");
+    if (secret.startsWith("dev-")) problems.push("BETTER_AUTH_SECRET / APP_SECRET_KEY must not be a development default");
+    if (env("SESSION_COOKIE_SECURE", "true") !== "true") problems.push("SESSION_COOKIE_SECURE must be true");
+    if (!env("SMTP_HOST")) problems.push("SMTP_HOST is required (sign-up verification and password-reset emails)");
+    if (problems.length) throw new Error(`Production configuration is not safe: ${problems.join("; ")}`);
+  }
   const databaseUrl = toPgUrl(env("COMPOSE_DATABASE_URL") || env("DATABASE_URL"));
   if (!databaseUrl) throw new Error("DATABASE_URL is not set");
   const origins = env("CORS_ORIGINS").split(",").map((o) => o.trim()).filter(Boolean);

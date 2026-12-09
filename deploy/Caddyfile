@@ -1,0 +1,6 @@
+# TLS front door for the production stack (docker-compose.prod.yml). Caddy obtains and renews the certificate automatically.
+# The site address is APP_URL from .env (https://app.example.com, no trailing slash); its DNS A record must point at the VM, ports 80/443 open.
+{$APP_URL} {
+	encode gzip
+	reverse_proxy frontend:80
+}

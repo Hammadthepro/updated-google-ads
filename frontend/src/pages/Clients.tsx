@@ -6,6 +6,7 @@ import { useAuth } from "../lib/auth";
 import { useAction, useClients } from "../lib/hooks";
 import { IntelligencePanel } from "../components/IntelligencePanel";
 import { Badge, Button, Card, dt, EmptyState, ErrorBox, Field, Input, PageHeader, Spinner, StatusBadge, Table } from "../components/ui";
+import { SectionTabs } from "../components/SectionTabs";
 
 export function Clients() {
   const { data, isLoading } = useClients();
@@ -13,6 +14,7 @@ export function Clients() {
   const nav = useNavigate();
   return (
     <div className="space-y-6">
+      <SectionTabs section="clients" />
       <PageHeader title="Clients" subtitle="Every client has a unique ID. A business with its own Google Ads account is a separate client."
         actions={can("clients.create") && <Link to="/clients/new"><Button variant="primary">New client</Button></Link>} />
       <Card title="All clients">

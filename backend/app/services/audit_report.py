@@ -173,7 +173,7 @@ def audit_client(biz: Business, client: Client, ctx: dict, kw: dict, website: di
               source="Keyword Planner top-of-page bids", weight=3, sim=(kw or {}).get("source") == "MOCK",
               rec="Below ~100 clicks/month, learning and optimisation are unreliable: raise the budget or narrow services/areas.")
     else:
-        c.unavailable("budget_realism", "B. Business economics", "Budget realistic for the market (estimate)", "No keyword bid data was returned.", needs="manual")
+        c.unavailable("budget_realism", "B. Business economics", "Budget realistic for the market (estimate)", "No keyword bid data was returned (Keyword Planner is unavailable until the API access level is Basic or Standard; it is used automatically once it is). Enter the budget manually.", needs="manual")
     c.add("note_volume", "B. Business economics", "High search volume is not the same as value", "INFO", "VERIFIED",
           "Keywords are prioritised by service relevance and intent first; volume is only a tie-breaker. Per-service profitability is unknown until the client provides it.",
           source="Audit method", sim=False)

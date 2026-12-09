@@ -79,14 +79,19 @@ def test_secrets_never_returned_by_api(monkeypatch):
 
 
 def test_production_config_guards():
+    from cryptography.fernet import Fernet
     from app.core.config import Settings
-    with pytest.raises(ValueError):
-        Settings(APP_ENV="production", APP_SECRET_KEY="dev-short", SESSION_COOKIE_SECURE=True)
-    with pytest.raises(ValueError):
-        Settings(APP_ENV="production", APP_SECRET_KEY="x" * 40, SESSION_COOKIE_SECURE=False)
-    with pytest.raises(ValueError):
-        Settings(APP_ENV="production", APP_SECRET_KEY="x" * 40, SESSION_COOKIE_SECURE=True, BETTER_AUTH_SECRET="short")
-    assert Settings(APP_ENV="production", APP_SECRET_KEY="x" * 40, SESSION_COOKIE_SECURE=True).APP_ENV == "production"
+    good = dict(APP_ENV="production", CELERY_TASK_ALWAYS_EAGER=False, APP_SECRET_KEY="x" * 40, SESSION_COOKIE_SECURE=True, APP_URL="https://app.example.com",
+                TOKEN_ENCRYPTION_KEY=Fernet.generate_key().decode(), CORS_ORIGINS="https://app.example.com",
+                DATABASE_URL="postgresql+psycopg://postgres.ref:pw@db.example.com:5432/postgres?sslmode=require")
+    assert Settings(**good).APP_ENV == "production"
+    for bad in ({"APP_SECRET_KEY": "dev-short"}, {"SESSION_COOKIE_SECURE": False}, {"BETTER_AUTH_SECRET": "short"},
+                {"APP_URL": "http://app.example.com"}, {"APP_URL": "https://localhost"}, {"TOKEN_ENCRYPTION_KEY": ""},
+                {"TOKEN_ENCRYPTION_KEY": "not-a-key"}, {"CORS_ORIGINS": "http://localhost:5173"},
+                {"DATABASE_URL": "postgresql+psycopg://app:app@postgres:5432/google_ads_agent"}, {"CELERY_TASK_ALWAYS_EAGER": True}):
+        with pytest.raises(ValueError):
+            Settings(**{**good, **bad})
+    assert Settings(**{**good, "APP_ENV": "development", "APP_URL": "http://localhost:5173"}).APP_ENV == "development"  # dev is unaffected
 
 
 def test_security_headers_and_no_store():

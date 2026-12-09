@@ -178,3 +178,56 @@ def test_openrouter_paces_from_its_own_rate_headers():
 def test_the_system_prompt_schema_is_compact_and_complete():
     sp = ai_service.system_prompt("DRAFT_CAMPAIGN")
     assert '"title":"Campaign Name"' not in sp and '"title":"CampaignDraft"' not in sp and '"required"' in sp and "MAXIMIZE_CLICKS" in sp and '"maxItems":15' in sp
+
+
+# ------------------------------------------------------------------ first-attempt budgets of extraction / labelling
+def _meta_reasoning():
+    return {"capabilities": {"tools": True, "reasoning": True, "structured_output": True}, "max_output": 131072}
+
+
+def _openrouter_capture(monkeypatch, answer):
+    """An OpenRouter adapter for a reasoning model whose HTTP calls are captured instead of sent."""
+    import httpx
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json={"model": "a/b:free", "choices": [{"message": {"content": json.dumps(answer)}, "finish_reason": "stop"}],
+                                         "usage": {"prompt_tokens": 100, "completion_tokens": 300}})
+    p = OpenRouterProvider("sk-or-test-0123456789", "a/b:free", http=httpx.Client(transport=httpx.MockTransport(handler)),
+                           model_meta=_meta_reasoning())
+    return p, bodies
+
+
+def test_label_keywords_first_attempt_is_sized_from_the_keywords_plus_reasoning_room(monkeypatch):
+    s = get_settings()
+    kws = [f"emergency plumber {i}" for i in range(80)]
+    labels = {"labels": [{"keyword": k, "label": "GENERIC", "service": None, "reason": ""} for k in kws]}
+    p, bodies = _openrouter_capture(monkeypatch, labels)
+    with session_scope() as db:
+        ai_service.generate(db, "LABEL_KEYWORDS", {"keywords": kws, "services": ["Drain cleaning"], "excluded_services": []}, provider=p)
+    answer = s.AI_LABEL_BASE_TOKENS + s.AI_LABEL_TOKENS_PER_KEYWORD * 80
+    assert len(bodies) == 1
+    assert bodies[0]["max_tokens"] == answer + s.AI_REASONING_MAX_TOKENS
+    assert bodies[0]["reasoning"] == {"max_tokens": s.AI_REASONING_MAX_TOKENS, "exclude": True}
+    # a small request asks for less than a large one
+    assert ai_service.purpose_output_budget("LABEL_KEYWORDS", {"keywords": kws[:10]}) < ai_service.purpose_output_budget("LABEL_KEYWORDS", {"keywords": kws})
+
+
+def test_extract_services_first_attempt_budget_is_bounded_and_prompts_ask_for_short_answers(monkeypatch):
+    s = get_settings()
+    p, bodies = _openrouter_capture(monkeypatch, {"services": [{"name": "Drain cleaning", "page_url": ""}]})
+    with session_scope() as db:
+        ai_service.generate(db, "EXTRACT_SERVICES", {"business_name": "Acme", "known_services": [], "pages": [{"url": "https://a.example", "text": "x"}]}, provider=p)
+    assert bodies[0]["max_tokens"] == s.AI_EXTRACT_MAX_OUTPUT_TOKENS + s.AI_REASONING_MAX_TOKENS
+    assert bodies[0]["reasoning"]["max_tokens"] == s.AI_REASONING_MAX_TOKENS
+    assert "at most 25 services" in ai_service.system_prompt("EXTRACT_SERVICES")
+    assert "at most 6 words" in ai_service.system_prompt("LABEL_KEYWORDS")
+
+
+def test_other_purposes_keep_their_default_budget_and_an_explicit_budget_wins():
+    assert ai_service.purpose_output_budget("EXPLAIN", {}) is None
+    p = Budgeted()
+    with session_scope() as db:
+        ai_service.generate(db, "LABEL_KEYWORDS", {"keywords": ["a b"], "services": ["S"], "excluded_services": []}, provider=p, max_output_tokens=1234)
+    assert p.sent[0]["max_tokens"] == 1234

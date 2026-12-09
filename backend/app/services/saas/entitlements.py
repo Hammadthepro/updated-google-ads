@@ -193,8 +193,24 @@ def check_ai_call(db: Session, estimate_tokens: int, model_id: str | None) -> En
                                details={"metric": "tokens", "model_id": model_id, "limit": access.token_limit})
     runs_cap = allowance(db, ent, "ai_runs")
     if not usage.try_consume(db, ent.workspace_id, "ai_runs", ent.period_key, 1, runs_cap):
-        raise LimitReached(f"You have used all {runs_cap} AI runs included this {ent.period}.", details={"metric": "ai_runs", "limit": runs_cap})
+        raise LimitReached(f"You have used all {runs_cap} AI runs included this {ent.period}.", details={"metric": "ai_runs", "limit": runs_cap,
+                                   "resets_at": usage.period_bounds(ent.period)[1].isoformat()})
     return ent
+
+
+def release_ai_run(db: Session, ent: Entitlements | None) -> None:
+    """A call that failed or whose answer was rejected does not count as an AI run (owner's rule: only successful runs count).
+    Its tokens still count: they were really spent."""
+    if ent is None or ent.unlimited:
+        return
+    from sqlalchemy import func, update
+
+    from app.models import UsageCounter
+    # one atomic UPDATE, like try_consume's INSERT .. ON CONFLICT (an ORM read-modify-write could see a stale counter)
+    db.execute(update(UsageCounter).where(
+        UsageCounter.workspace_id == ent.workspace_id, UsageCounter.metric == "ai_runs", UsageCounter.period_key == ent.period_key,
+        UsageCounter.model_id == usage.ALL_MODELS).values(used=func.greatest(UsageCounter.used - 1, 0), updated_at=func.now())
+        .execution_options(tenant_unscoped=True, synchronize_session=False))
 
 
 def record_ai_usage(db: Session, ent: Entitlements | None, tokens: int, model_id: str | None, cost_usd: float) -> None:

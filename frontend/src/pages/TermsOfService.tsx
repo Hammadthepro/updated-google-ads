@@ -1,197 +1,147 @@
+import { LegalDoc, LegalSection } from "./LegalDoc";
 
-const sections = [
+const sections: LegalSection[] = [
   {
-    title: "1. Acceptance of Terms",
+    title: "Acceptance of terms",
     content: [
-      "These Terms of Service (" +
-        '"Terms") govern your access to and use of Google Ads AI Agent ("the Service"). By accessing or using the Service, you agree to these Terms.',
-      "If you do not agree to these Terms, you must not access or use the Service.",
-      "You represent that you have the legal authority to accept these Terms on your own behalf or on behalf of the business or organization you represent."
+      "By accessing or using Countersign (the \"Service\"), you agree to these Terms of Service (\"Terms\"). If you do not agree, do not use the Service.",
+      "You represent that you have the legal authority to accept these Terms for yourself or for the business or organization you represent."
     ]
   },
   {
-    title: "2. Description of the Service",
+    title: "Description of the Service",
     content: [
-      "Google Ads AI Agent is an AI-assisted platform designed to support Google Ads research, campaign planning, keyword research, campaign creation, advertising content generation, campaign monitoring, optimisation, and reporting.",
+      "Countersign is an AI-assisted platform for Google Ads research, campaign planning, keyword research, advertising content drafting, monitoring, and reporting. Its core rule is that nothing goes live unsigned: the Service drafts changes, and a person approves them before they are made in a Google Ads account.",
       "Features and integrations may change, be added, suspended, or discontinued as the Service develops.",
-      "The Service does not guarantee advertising approval, campaign performance, leads, sales, conversions, revenue, or a particular return on advertising spend."
+      "The Service does not guarantee advertising approval, campaign performance, leads, sales, conversions, revenue, or any return on advertising spend."
     ]
   },
   {
-    title: "3. Account and Access",
+    title: "Account and access",
     content: [
-      "You are responsible for maintaining the confidentiality of your account credentials and for activities performed through your account.",
-      "You must provide accurate information and promptly update information that becomes inaccurate.",
-      "You must notify us if you suspect unauthorized access to your account.",
+      "You are responsible for keeping your account credentials confidential and for activity under your account.",
+      "You must provide accurate information and keep it up to date.",
+      "Tell us promptly if you suspect unauthorized access to your account.",
       "You must not share access in a way that violates these Terms or applicable law."
     ]
   },
   {
-    title: "4. Google Ads Authorization",
+    title: "Google authorization",
     content: [
-      "Certain features require you to connect a Google Ads account and authorize access through Google's authorization process.",
-      "You are responsible for selecting the correct account, reviewing the requested permissions, and ensuring that you have authority to authorize access to the account.",
-      "Your use of Google Ads remains subject to Google's applicable terms, policies, and advertising requirements.",
-      "You may revoke the Service's access through your Google Account. Some Service features may stop functioning after authorization is revoked."
+      "Some features require you to connect a Google Ads account, and optionally Google Analytics 4 and Google Search Console, through Google's authorization process.",
+      "You are responsible for choosing the correct account, reviewing the permissions requested, and having the authority to grant access.",
+      "Your use of Google products remains subject to Google's terms, policies, and advertising requirements.",
+      "You can revoke the Service's access in your Google Account. Features that depend on that access will stop working."
     ]
   },
   {
-    title: "5. AI-Generated Content and Recommendations",
+    title: "AI-generated content and recommendations",
     content: [
-      "The Service may generate keywords, campaign structures, advertisements, budget suggestions, targeting recommendations, research summaries, and other outputs using artificial intelligence.",
-      "AI-generated outputs may contain inaccurate, incomplete, outdated, or unsuitable information. They are provided as decision-support material and are not a guarantee of results.",
-      "You must independently review and verify campaign settings, keywords, advertisements, targeting, budgets, landing pages, and other outputs before using them.",
-      "You remain responsible for deciding whether to approve, publish, modify, or discontinue any campaign or recommendation."
+      "The Service uses artificial intelligence, through a third-party AI provider, to generate keywords, campaign structures, advertisements, budget suggestions, targeting recommendations, research summaries, and other output.",
+      "AI output may be inaccurate, incomplete, outdated, or unsuitable. It is decision-support material, not a guarantee of results.",
+      "You must review and verify settings, keywords, advertisements, targeting, budgets, landing pages, and other output before approving it.",
+      "You remain responsible for deciding whether to approve, modify, or discontinue any campaign or recommendation."
     ]
   },
   {
-    title: "6. Campaign Approval and Advertising Activity",
+    title: "Approval and advertising activity",
     content: [
-      "Where the Service provides approval or confirmation workflows, you are responsible for reviewing the relevant campaign details before authorizing changes.",
-      "You are responsible for the advertising activity conducted through your Google Ads account, including campaign budgets, bids, targeting, advertisements, landing pages, and account settings.",
-      "You must monitor your advertising accounts and spending independently. The Service may not detect every error, policy issue, performance change, or unexpected charge.",
-      "Google may review, restrict, reject, suspend, or modify advertising accounts and campaigns under its own policies. We do not control Google's decisions."
+      "The Service is designed so that changes to your Google Ads account are made only after a person approves them. By approving a change you authorize the Service to apply it through your connected account.",
+      "You are responsible for the advertising activity in your Google Ads account, including budgets, bids, targeting, advertisements, landing pages, and settings.",
+      "You must monitor your accounts and spending yourself. The Service may not detect every error, policy issue, performance change, or unexpected charge.",
+      "Google may review, restrict, reject, suspend, or change advertising accounts and campaigns under its own policies. We do not control Google's decisions."
     ]
   },
   {
-    title: "7. User Responsibilities and Prohibited Use",
+    title: "Your responsibilities and prohibited use",
     content: [
-      "You agree to use the Service lawfully and in accordance with these Terms and applicable third-party policies.",
+      "You agree to use the Service lawfully and in line with these Terms and applicable third-party policies.",
       "You must not use the Service to create or distribute unlawful, misleading, fraudulent, infringing, or harmful content.",
       "You must not attempt unauthorized access, interfere with the Service, introduce malicious code, reverse engineer restricted components, or abuse integrations or infrastructure.",
-      "You must not use the Service in a way that violates Google's terms, advertising policies, API policies, or the rights of another person or organization."
+      "You must not use the Service in a way that violates Google's terms, advertising policies, or API policies, or the rights of any person or organization."
     ]
   },
   {
-    title: "8. Third-Party Services",
+    title: "Third-party services",
     content: [
-      "The Service may integrate with Google and other external providers, including AI, hosting, analytics, research, and data services.",
-      "Third-party services are operated independently and may be subject to separate terms, privacy policies, availability conditions, and charges.",
-      "We are not responsible for the independent operation, decisions, policies, or availability of third-party services."
+      "The Service integrates with Google and other providers, including AI (OpenRouter), hosting, and data services.",
+      "Third-party services are run independently and may have their own terms, privacy policies, availability, and charges.",
+      "We are not responsible for the operation, decisions, policies, or availability of third-party services."
     ]
   },
   {
-    title: "9. Fees and Payments",
+    title: "Fees and payments",
     content: [
-      "If paid plans or features are offered, applicable prices, billing periods, usage limits, and payment terms will be presented before purchase.",
-      "You are responsible for applicable subscription charges and any separate fees charged by Google or other third-party providers.",
-      "Unless otherwise stated or required by applicable law, fees already paid are non-refundable."
+      "If paid plans are offered, prices, billing periods, usage limits, and payment terms are shown before you buy.",
+      "You are responsible for subscription charges and for any separate fees charged by Google or other third parties, including your Google Ads spend.",
+      "Unless stated otherwise or required by law, fees already paid are non-refundable."
     ]
   },
   {
-    title: "10. Intellectual Property",
+    title: "Intellectual property",
     content: [
-      "The Service, including its software, design, branding, and underlying materials, is owned by or licensed to the Service operator and is protected by applicable intellectual property laws.",
-      "You retain rights to information and materials you provide, subject to the permissions needed to operate the Service.",
-      "You are responsible for ensuring that materials you submit or use in advertisements do not violate another party's intellectual property or other legal rights.",
-      "Subject to applicable law and third-party terms, you may use outputs generated for your account in connection with your business activities."
+      "The Service, including its software, design, and branding, is owned by or licensed to the Service operator and protected by intellectual property law.",
+      "You keep your rights in the information and materials you provide, and you give us the permissions needed to operate the Service for you.",
+      "You are responsible for making sure materials you submit or use in advertisements do not infringe anyone else's rights.",
+      "Subject to applicable law and third-party terms, you may use output generated for your account in your business."
     ]
   },
   {
-    title: "11. Availability and Changes",
+    title: "Availability and changes",
     content: [
-      "We aim to maintain the availability of the Service but do not guarantee uninterrupted, error-free, or continuous operation.",
-      "Features may be updated, modified, temporarily suspended, or discontinued for maintenance, security, technical, or business reasons.",
+      "We aim to keep the Service available but do not guarantee uninterrupted or error-free operation.",
+      "Features may be updated, suspended, or discontinued for maintenance, security, technical, or business reasons.",
       "We may restrict access where reasonably necessary to protect the Service, users, or third parties."
     ]
   },
   {
-    title: "12. Disclaimer of Warranties",
+    title: "Disclaimer of warranties",
     content: [
-      'To the maximum extent permitted by applicable law, the Service is provided "as is" and "as available".',
-      "We disclaim warranties not expressly stated in these Terms, including implied warranties of merchantability, fitness for a particular purpose, availability, and non-infringement, to the extent such disclaimers are permitted by law.",
-      "We do not warrant that AI outputs will be accurate, that campaigns will be approved, or that the Service will achieve a particular advertising or business result."
+      "To the maximum extent permitted by law, the Service is provided \"as is\" and \"as available\".",
+      "We disclaim warranties not expressly stated in these Terms, including implied warranties of merchantability, fitness for a particular purpose, and non-infringement, to the extent the law allows.",
+      "We do not warrant that AI output will be accurate, that campaigns will be approved, or that the Service will achieve a particular advertising or business result."
     ]
   },
   {
-    title: "13. Limitation of Liability",
+    title: "Limitation of liability",
     content: [
-      "To the maximum extent permitted by applicable law, the Service operator will not be liable for indirect, incidental, special, consequential, exemplary, or punitive damages, loss of profits, loss of revenue, loss of data, or business interruption arising from or related to your use of the Service.",
+      "To the maximum extent permitted by law, the Service operator is not liable for indirect, incidental, special, consequential, exemplary, or punitive damages, or for loss of profits, revenue, or data, or business interruption, arising from your use of the Service.",
       "We are not responsible for advertising spend, campaign performance, Google account suspensions, rejected advertisements, third-party outages, or decisions made using AI-generated recommendations.",
-      "Nothing in these Terms excludes or limits liability that cannot legally be excluded or limited under applicable law."
+      "Nothing in these Terms excludes or limits liability that cannot legally be excluded or limited."
     ]
   },
   {
-    title: "14. Suspension and Termination",
+    title: "Suspension and termination",
     content: [
-      "You may stop using the Service at any time and disconnect integrations you have authorized.",
-      "We may suspend or terminate access where you materially violate these Terms, create a security risk, misuse the Service, or where suspension is reasonably necessary to comply with law.",
-      "Termination does not automatically delete information already stored or retained under our Privacy Policy or by third-party providers."
+      "You may stop using the Service at any time and disconnect the integrations you authorized.",
+      "We may suspend or terminate access if you materially violate these Terms, create a security risk, misuse the Service, or where needed to comply with law.",
+      "Termination does not automatically delete information already stored or retained as described in our Privacy Policy or held by third-party providers."
     ]
   },
   {
-    title: "15. Changes to These Terms",
+    title: "Changes to these Terms",
     content: [
-      "We may revise these Terms from time to time. Updated Terms will be published on this page with a revised date.",
-      "Where required by law, we will provide notice of material changes. Continued use of the Service after updated Terms take effect constitutes acceptance of those changes where permitted by law."
+      "We may revise these Terms from time to time. Updated Terms are published on this page with a new \"Last updated\" date.",
+      "Where required by law, we will give notice of material changes. Continuing to use the Service after updated Terms take effect means you accept them, where the law allows."
     ]
   },
   {
-    title: "16. Governing Law",
+    title: "Governing law",
     content: [
-      "These Terms are subject to applicable laws. Any governing law and dispute resolution provisions will be determined by the Service operator's place of establishment and applicable legal requirements.",
-      "Nothing in these Terms removes any rights you may have under mandatory consumer protection laws."
+      "These Terms are governed by applicable law. [Governing law and dispute resolution: to be completed by the Service operator.]",
+      "Nothing in these Terms removes rights you have under mandatory consumer protection laws."
     ]
   }
 ];
 
 export default function TermsOfService() {
   return (
-    <main className="min-h-screen bg-white px-5 py-12 text-gray-800">
-      <article className="mx-auto max-w-4xl">
-        <header className="mb-10 border-b border-gray-200 pb-8">
-          <p className="mb-3 text-sm font-semibold uppercase tracking-wider text-blue-600">
-            Google Ads AI Agent
-          </p>
-          <h1 className="text-4xl font-bold tracking-tight text-gray-900">
-            Terms of Service
-          </h1>
-          <p className="mt-4 text-sm text-gray-500">
-            Effective date: December 8, 2026
-          </p>
-          <p className="mt-5 leading-7">
-            These Terms of Service ("Terms") govern your access to and use of
-            Google Ads AI Agent, including its website, application, and
-            related services ("Service").
-          </p>
-          <p className="mt-4 text-sm text-gray-600">
-            Service operator: [Your full legal name or registered business name]
-            <br />
-            Contact: [Your official contact email]
-          </p>
-        </header>
-
-        <div className="space-y-9">
-          {sections.map((section) => (
-            <section key={section.title}>
-              <h2 className="mb-3 text-xl font-semibold text-gray-900">
-                {section.title}
-              </h2>
-              <div className="space-y-3 leading-7 text-gray-700">
-                {section.content.map((paragraph, index) => (
-                  <p key={index}>{paragraph}</p>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
-
-        <section className="mt-10 border-t border-gray-200 pt-8">
-          <h2 className="mb-3 text-xl font-semibold text-gray-900">
-            17. Contact
-          </h2>
-          <p className="leading-7">
-            If you have questions about these Terms, contact us at:
-          </p>
-          <p className="mt-3 font-medium text-gray-900">
-            [Your official contact email]
-          </p>
-        </section>
-
-        <footer className="mt-12 border-t border-gray-200 pt-6 text-sm text-gray-500">
-          © {new Date().getFullYear()} Google Ads AI Agent. All rights reserved.
-        </footer>
-      </article>
-    </main>
+    <LegalDoc
+      title="Terms of Service"
+      intro={'These Terms of Service ("Terms") govern your access to and use of Countersign, including its website, application, and related services (the "Service").'}
+      sections={sections}
+      contactTitle="Contact"
+      contactIntro="If you have questions about these Terms, contact:"
+    />
   );
 }

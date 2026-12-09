@@ -6,6 +6,7 @@ import { useAuth } from "../lib/auth";
 import { clientOptions, useAction, useClients } from "../lib/hooks";
 import { ReportingPreferences, WeeklyIntelligence } from "../components/WeeklyIntelligence";
 import { Badge, Button, Card, DataSourceBadge, ErrorBox, money, Notice, PageHeader, Select, Spinner, MetricStrip, StatusBadge, Table } from "../components/ui";
+import { SectionTabs } from "../components/SectionTabs";
 
 export default function Weekly() {
   const clients = useClients();
@@ -23,6 +24,7 @@ export default function Weekly() {
   const s = r?.sections;
   return (
     <div className="space-y-6">
+      <SectionTabs section="results" />
       <PageHeader title="Reports" subtitle="One report per completed reporting week, from Google Ads data. Numbers come from application calculations; the AI only writes the summary."
         actions={<><div className="w-64"><Select value={clientId} onChange={(e) => setClientId(e.target.value)} options={clientOptions(clients.data)} /></div>
           {list.data?.length > 0 && <div className="w-56"><Select value={reportId} onChange={(e) => setReportId(e.target.value)} options={list.data.map((x: any) => ({ value: x.id, label: `Week ending ${x.week_end}${x.scheduled ? "" : " (on demand)"}` }))} /></div>}

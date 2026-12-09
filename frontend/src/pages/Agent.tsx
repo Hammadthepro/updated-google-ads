@@ -92,6 +92,30 @@ function Result({ r, onSay, canAct }: { r: any; onSay: (t: string) => void; canA
   );
 }
 
+const FAILED_TASK = ["FAILED", "VALIDATION_FAILED", "EXECUTION_FAILED", "EXECUTION_BLOCKED", "BLOCKED"];
+/** What needs a person, in one line. Reads the same lists the Approvals and Work queue pages use; shows nothing it cannot count. */
+function AttentionStrip({ clientId }: { clientId: string }) {
+  const approvals = useQuery<any>({ queryKey: ["approvals", "PENDING_APPROVAL"], queryFn: () => api.get("/approvals?status=PENDING_APPROVAL"), staleTime: 30_000, retry: false });
+  const tasks = useQuery<any>({ queryKey: ["tasks"], queryFn: () => api.get("/tasks"), staleTime: 30_000, retry: false });
+  const intel = useQuery<any>({ queryKey: ["intelligence", clientId], enabled: !!clientId, queryFn: () => api.get(`/clients/${clientId}/intelligence`), retry: false });
+  const pending = Array.isArray(approvals.data) ? approvals.data.length : 0;
+  const failed = Array.isArray(tasks.data) ? tasks.data.filter((t: any) => FAILED_TASK.includes(t.status)).length : 0;
+  const stale = Array.isArray(intel.data?.modules) ? intel.data.modules.filter((m: any) => m.stale).length : 0;
+  const items = [
+    pending > 0 && { to: "/approvals", text: `${pending} ${pending === 1 ? "approval" : "approvals"} waiting for you`, tone: "bg-sign" },
+    failed > 0 && { to: "/tasks", text: `${failed} failed or blocked ${failed === 1 ? "task" : "tasks"}`, tone: "bg-brake" },
+    stale > 0 && { to: `/clients/${clientId}`, text: `${stale} research ${stale === 1 ? "area" : "areas"} out of date`, tone: "bg-hold" },
+  ].filter(Boolean) as { to: string; text: string; tone: string }[];
+  return (
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-b border-rule bg-sheet px-4 py-2 text-[13px] sm:px-6" aria-label="Needs your attention">
+      <span className="text-xs font-medium text-muted">Needs your attention</span>
+      {items.length === 0 ? <span className="text-muted">Nothing right now.</span> : items.map((i) => (
+        <Link key={i.to} to={i.to} className="inline-flex items-center gap-2 text-fg hover:underline"><span aria-hidden className={cx("h-1.5 w-1.5 rounded-full", i.tone)} />{i.text}</Link>))}
+      <Link to="/overview" className="ml-auto text-xs font-medium text-muted hover:text-fg">See overview</Link>
+    </div>
+  );
+}
+
 /** What the agent is working with: the client, its account, readiness and what is out of date. All read from the shared record. */
 function ContextPanel({ clientId }: { clientId: string }) {
   const q = useQuery<any>({ queryKey: ["intelligence", clientId], enabled: !!clientId, queryFn: () => api.get(`/clients/${clientId}/intelligence`) });
@@ -188,7 +212,9 @@ export function Agent() {
   const newConversation = () => { setConvId(""); setDraft(true); setText(""); requestId.current = newRequestId(); };  // saved only when the first message is sent
   const submit = () => say(text.trim());
   return (
-    <div className="flex h-[calc(100vh-52px)] bg-sheet">
+    <div className="flex h-[calc(100vh-52px)] flex-col bg-sheet">
+    <AttentionStrip clientId={clientId} />
+    <div className="flex min-h-0 flex-1">
       {/* history */}
       <aside className="hidden w-[248px] shrink-0 flex-col border-r border-rule bg-subtle/60 xl:flex" aria-label="Conversations">
         <div className="flex items-center justify-between px-4 pb-2 pt-4">
@@ -264,6 +290,7 @@ export function Agent() {
       </section>
       {/* context */}
       <aside className="pane-scroll hidden w-[300px] shrink-0 overflow-y-auto border-l border-rule bg-subtle/60 lg:block" aria-label="Client context"><ContextPanel clientId={clientId} /></aside>
+    </div>
     </div>
   );
 }

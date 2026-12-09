@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import { useAuth } from "../lib/auth";
 import { useAction, useClients } from "../lib/hooks";
 import { Badge, Button, Card, DataSourceBadge, ErrorBox, Field, Input, money, Notice, PageHeader, Select, Spinner, StatusBadge, Table } from "../components/ui";
+import { SectionTabs } from "../components/SectionTabs";
 
 function Results({ id }: { id: string }) {
   const { can } = useAuth();
@@ -39,6 +40,7 @@ export default function Experiments() {
   const [open, setOpen] = useState("");
   return (
     <div className="space-y-6">
+      <SectionTabs section="results" />
       <PageHeader title="Experiments" subtitle="One variable per test · approval to start · 50/50 split · a person picks the winner." />
       {can("plans.create") && (
         <Card title="Propose an experiment">

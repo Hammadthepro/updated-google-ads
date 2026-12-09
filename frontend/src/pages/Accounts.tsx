@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { clientOptions, useClients } from "../lib/hooks";
 import AccountManager from "../components/AccountManager";
 import { Badge, Card, DataSourceBadge, Notice, PageHeader, Select, Spinner, StatusBadge, Table } from "../components/ui";
+import { SectionTabs } from "../components/SectionTabs";
 
 export default function Accounts() {
   const clients = useClients();
@@ -11,6 +12,7 @@ export default function Accounts() {
   const structure = useQuery({ queryKey: ["structure", clientId], enabled: !!clientId, queryFn: () => api.get(`/clients/${clientId}/structure`) });
   return (
     <div className="space-y-6">
+      <SectionTabs section="clients" />
       <PageHeader title="Google Ads accounts" subtitle="Every advertiser account discovered below your manager (MCC), in one place. Selecting, linking, monitoring or associating GA4 never changes anything in Google Ads."
         />
       <Notice tone="blue">Accounts come from your connected Google Ads login (configure it on the <a className="underline" href="/integrations">Integrations page</a>). The app stays read-only until real writes are explicitly authorized.</Notice>

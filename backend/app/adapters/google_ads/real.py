@@ -333,6 +333,11 @@ class RealGoogleAdsAdapter(GoogleAdsAdapter):
             return AdapterTimeout("Google Ads did not answer in time.", adapter=self.name)
         if "UNAVAILABLE" in text:
             return ServiceUnavailable("Google Ads is temporarily unavailable.", adapter=self.name)
+        if name in ("TransportError", "ConnectionError", "ConnectTimeout", "NewConnectionError", "MaxRetryError") or any(
+                m in text for m in ("Max retries exceeded", "Failed to resolve", "Name or service not known", "Temporary failure in name resolution")):
+            # the network, not Google, failed (DNS / connection): transient, retried for reads and never an "invalid request"
+            return ServiceUnavailable("Could not reach Google (a network or DNS problem on the server). Nothing was changed; try again shortly.", adapter=self.name,
+                                      details={"reason": "network_unreachable"})
         g = failure_details(exc)
         if g["errors"]:  # say what Google said: code, message, field path, request id
             e0 = g["errors"][0]

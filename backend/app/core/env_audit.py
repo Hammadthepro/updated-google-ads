@@ -86,6 +86,9 @@ REGISTRY: list[dict] = [
     _v("AI_DRAFT_MAX_OUTPUT_TOTAL", "AI", "optional", "Hard cap on output tokens spent on one campaign draft. Default 120000.", "services/drafting.py"),
     _v("AI_OUTPUT_TOKENS_BASE", "AI", "optional", "Expected campaign-level output (including reasoning) per draft request, used to size requests. Default 1500.", "services/drafting.py"),
     _v("AI_OUTPUT_TOKENS_PER_AD_GROUP", "AI", "optional", "Expected output per ad group (keywords, negatives, one ad), used to size requests. Default 800.", "services/drafting.py"),
+    _v("AI_EXTRACT_MAX_OUTPUT_TOKENS", "AI", "optional", "Answer budget of a services extraction request (the capped reasoning is added on top). Default 3000.", "services/ai_service.py"),
+    _v("AI_LABEL_TOKENS_PER_KEYWORD", "AI", "optional", "Answer budget per keyword of a keyword-labelling request. Default 70.", "services/ai_service.py"),
+    _v("AI_LABEL_BASE_TOKENS", "AI", "optional", "Fixed answer budget added to every keyword-labelling request. Default 400.", "services/ai_service.py"),
     _v("AI_CHARS_PER_TOKEN", "AI", "optional", "Characters per token for the conservative prompt-size estimate. Default 3.3.", "services/ai_service.py"),
     _v("AI_TOKEN_SAFETY_MARGIN", "AI", "optional", "Share of a per-minute token limit kept unused. Default 0.08.", "services/ai_service.py"),
     # ---- email
@@ -262,6 +265,13 @@ def audit(values: dict[str, str], *, files: list[str] | None = None, duplicates:
             add("warn", "CREEM_API_KEY", "A Creem TEST key is configured in production: payments go to the sandbox.", "Use the live key.")
         if not flag("SESSION_COOKIE_SECURE"):
             add("error", "SESSION_COOKIE_SECURE", "Must be true in production (HTTPS-only cookie).", "Set true.")
+        au = urlparse(g("APP_URL"))
+        if au.scheme != "https" or not au.hostname or au.hostname in ("localhost", "127.0.0.1", "::1"):
+            add("error", "APP_URL", "Production needs the public https:// address of the app (OAuth callbacks, email links, payment redirects are built from it).", "Set APP_URL=https://your-domain.")
+        if flag("CELERY_TASK_ALWAYS_EAGER"):
+            add("error", "CELERY_TASK_ALWAYS_EAGER", "Must be false in production: background tasks belong on the Celery worker.", "Set false.")
+        if not g("CORS_ORIGINS"):
+            add("error", "CORS_ORIGINS", "Production needs the app's public origin (the default is localhost).", "Set CORS_ORIGINS to the same value as APP_URL.")
     elif weak and not tek:
         add("warn", "APP_SECRET_KEY", "Blank or development default: the app runs, but the Integrations page will REFUSE to save credentials (the default key is public).", "Set TOKEN_ENCRYPTION_KEY, or a random APP_SECRET_KEY, before saving real credentials.")
     if g("CORS_ORIGINS"):

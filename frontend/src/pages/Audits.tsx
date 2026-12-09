@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import { useAuth } from "../lib/auth";
 import { useAction, useBusinesses } from "../lib/hooks";
 import { Badge, Button, Card, cx, DataSourceBadge, dt, EmptyState, ErrorBox, JsonBlock, MetricStrip, Notice, PageHeader, Select, since, Skeleton, Spinner, StatusBadge, Table, useDialogKeys } from "../components/ui";
+import { SectionTabs } from "../components/SectionTabs";
 import { Icon } from "../components/icons";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { LiveFindings } from "../components/research/LiveFindings";
@@ -100,6 +101,7 @@ export function Audits() {
   const bizName = (id: string) => businesses.data?.find((b: any) => b.id === id)?.name ?? "—";
   return (
     <div className="space-y-8">
+      <SectionTabs section="clients" />
       <PageHeader title="Research & audits" subtitle="Run website, business presence and competitor audits, or keyword research on the research you already have." />
       {can("audits.run") && (
         <section aria-label="Run an audit" className="rounded-lg border border-rule bg-sheet">

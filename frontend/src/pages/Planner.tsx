@@ -4,12 +4,14 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/client";
 import { ResearchAppendix } from "../components/ResearchAppendix";
 import { Badge, Card, DataSourceBadge, dt, KV, Notice, PageHeader, Spinner, StatusBadge, Table } from "../components/ui";
+import { SectionTabs } from "../components/SectionTabs";
 
 export function Planner() {
   const nav = useNavigate();
   const q = useQuery({ queryKey: ["plans"], queryFn: () => api.get("/plans") });
   return (
     <div className="space-y-6">
+      <SectionTabs section="campaigns" />
       <PageHeader title="Campaign plans" subtitle="AI drafts and comparisons with the team's own plan. Start a plan from Tasks."
         actions={<Link to="/tasks" className="text-sm font-medium text-fg">New plan → Tasks</Link>} />
       <Card>

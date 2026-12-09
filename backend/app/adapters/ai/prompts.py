@@ -13,10 +13,10 @@ BASE_RULES = (
 )
 
 PROMPTS: dict[str, dict] = {
-    "EXTRACT_SERVICES": {"id": "extract_services", "version": "1.0",
-                         "task": "Extract the services offered (with page URL), service areas, claims made on the site and brand words."},
-    "LABEL_KEYWORDS": {"id": "label_keywords", "version": "1.0",
-                       "task": "Label each keyword SERVICE (map to one of the given services), GENERIC (category-level, e.g. 'plumber near me') or IRRELEVANT (jobs, DIY, free, education, salary). Excluded services are IRRELEVANT."},
+    "EXTRACT_SERVICES": {"id": "extract_services", "version": "1.1",
+                         "task": "Extract the services offered (with page URL), service areas, claims made on the site and brand words. Keep the answer short: at most 25 services (no duplicates; name only, page_url only when a listed page shows it), 10 service areas, 10 claims (each at most 15 words, quoted or paraphrased from the pages) and 10 brand words. Think briefly; do not repeat the input."},
+    "LABEL_KEYWORDS": {"id": "label_keywords", "version": "1.1",
+                       "task": "Label each keyword SERVICE (map to one of the given services), GENERIC (category-level, e.g. 'plumber near me') or IRRELEVANT (jobs, DIY, free, education, salary). Excluded services are IRRELEVANT. Return exactly one label per keyword, in the order given. Leave `reason` empty (\"\") unless the label is IRRELEVANT, where give at most 6 words, and set `service` to null unless the label is SERVICE. Write no text outside the JSON."},
     "EXTRACT_COMPETITOR_ADS": {"id": "competitor_ads", "version": "1.0",
                                "task": "From pasted competitor ad text, list offers, messaging angles and claims. Do not claim the ads are currently running."},
     "DRAFT_CAMPAIGN": {"id": "draft_campaign", "version": "1.8",

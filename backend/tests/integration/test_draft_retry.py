@@ -238,3 +238,30 @@ def test_a_failed_draft_is_shown_as_failed_with_the_provider_reason(flaky, busin
     assert ev[-1]["kind"] == "audit_failed"
     r = Api(ADMIN).get(f"/tasks/{t['id']}/events?after={ev[-1]['seq']}").json()
     assert r["events"] == [] and r["done"] is True and r["last_seq"] == ev[-1]["seq"]
+
+
+def test_used_up_ai_run_allowance_is_reported_as_a_structured_field_and_blocks_retry(flaky, business, monkeypatch):
+    from app.core.errors import AppError
+    from app.services.saas import entitlements, usage
+
+    class LimitReached(AppError):
+        code = "limit_reached"
+
+    def complete(self, purpose, system, user):
+        if purpose.startswith("DRAFT"):
+            raise LimitReached("You have used all 40 AI runs included this month.",
+                               details={"metric": "ai_runs", "limit": 40, "resets_at": "2027-01-01T00:00:00+00:00"})
+        return MockAIProvider.complete(self, purpose, system, user)
+
+    monkeypatch.setattr(Flaky, "complete", complete)
+    t = _failed_build(business)
+    assert t["draft_attempts"][0]["limit"] == {"metric": "ai_runs", "limit": 40, "resets_at": "2027-01-01T00:00:00+00:00"}
+    # the platform workspace is unlimited: the live check clears the flag, so a retry is still offered here
+    assert Api(ADMIN).get(f"/tasks/{t['id']}").json()["draft_retry"].get("limit_reached") is None
+    # a customer workspace whose allowance is still used up: no retry, with the structured reason
+    ent = entitlements.Entitlements("w", False, None, None, "active", limits={"ai_runs": 40}, period="month", period_key="2026-12")
+    monkeypatch.setattr(entitlements, "for_workspace", lambda db, wid: ent)
+    monkeypatch.setattr(usage, "used", lambda *a, **k: 40)
+    st = Api(ADMIN).get(f"/tasks/{t['id']}").json()["draft_retry"]
+    assert st["available"] is False and st["limit_reached"]["metric"] == "ai_runs" and st["limit_reached"]["limit"] == 40
+    assert st["limit_reached"]["resets_at"]

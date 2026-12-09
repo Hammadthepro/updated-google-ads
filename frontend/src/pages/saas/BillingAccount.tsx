@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import { cents, Interval, IntervalToggle, PlanCards } from "../../components/saas/PlanCards";
 import { Badge, Button, Card, ConfirmDialog, ErrorBox, Field, Input, KV, Notice, PageHeader, Skeleton, Table, dt } from "../../components/ui";
@@ -152,6 +152,9 @@ export function AccountSettings() {
       <Card title="Sessions">
         <Button onClick={() => run(() => authClient.revokeOtherSessions(), "Signed out of every other device.")}>Sign out of other devices</Button>
       </Card>
+      <p className="text-2xs text-muted">
+        <Link className="underline underline-offset-2 hover:decoration-2" to="/terms">Terms of Service</Link> · <Link className="underline underline-offset-2 hover:decoration-2" to="/privacy">Privacy Policy</Link>
+      </p>
     </div>
   );
 }

@@ -127,10 +127,10 @@ def test_ai_variables_of_the_removed_providers_are_flagged_as_retired():
 def test_rules_safety_and_production():
     assert lv(run({"GOOGLE_ADS_WRITES_ENABLED": "true"}), "GOOGLE_ADS_WRITES_ENABLED", "warn")
     prod = run({"APP_ENV": "production"})
-    assert {p["var"] for p in prod["problems"] if p["level"] == "error"} >= {"APP_SECRET_KEY", "TOKEN_ENCRYPTION_KEY", "SMTP_HOST", "SESSION_COOKIE_SECURE"}
+    assert {p["var"] for p in prod["problems"] if p["level"] == "error"} >= {"APP_SECRET_KEY", "TOKEN_ENCRYPTION_KEY", "SMTP_HOST", "SESSION_COOKIE_SECURE", "APP_URL", "CORS_ORIGINS"}
     hardened = run({"APP_ENV": "production", "APP_SECRET_KEY": "k" * 48, "TOKEN_ENCRYPTION_KEY": "9ZKj5vNq0y3uW8cFhB2tXsL1mP6dRaQe4oYiTnVgHwE=", "SMTP_HOST": "smtp.example.com",
                     "BETTER_AUTH_SECRET": "b" * 40, "BOOTSTRAP_ADMIN_EMAIL": "a@b.co", "SESSION_COOKIE_SECURE": "true",
-                    "CORS_ORIGINS": "https://app.example.com"})
+                    "CORS_ORIGINS": "https://app.example.com", "APP_URL": "https://app.example.com"})
     assert hardened["counts"]["error"] == 0
     assert lv(run({"TOKEN_ENCRYPTION_KEY": "not-a-key"}), "TOKEN_ENCRYPTION_KEY", "error")
     assert lv(run({"CORS_ORIGINS": "https://app.example.com/"}), "CORS_ORIGINS", "error")

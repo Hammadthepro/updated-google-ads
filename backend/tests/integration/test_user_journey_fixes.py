@@ -141,3 +141,28 @@ def test_a_catalogue_model_added_before_the_model_list_was_read_gets_its_reasoni
         assert m.model_meta["capabilities"]["reasoning"] is True and m.max_output_tokens == 32000
         db.delete(m)
         p.secrets_ciphertext, p.models_cache = saved
+
+
+def test_only_a_successful_ai_run_counts_against_the_plan_allowance():
+    """Owner's rule: failed or rejected AI attempts give their run back; their tokens still count (they were spent)."""
+    import uuid
+
+    from app.adapters.ai import RawCompletion
+    from app.services import ai_service
+    from app.services.saas import entitlements, usage
+    from tests.integration.test_token_budget import Budgeted
+
+    _, wid = _customer()
+    p = Budgeted()
+    p.hooks["EXPLAIN"] = lambda u, n: RawCompletion(text="not json", model="m", tokens_in=10, tokens_out=5, finish_reason="stop") if n == 1 else None
+    with tenancy.scope(wid), session_scope() as db:
+        ent = entitlements.current(db)
+        ai_service.generate(db, "EXPLAIN", {"headline": f"retry-then-ok {uuid.uuid4().hex}", "facts": {}}, provider=p)
+        assert len(p.sent) == 2 and usage.used(db, wid, "ai_runs", ent.period_key) == 1
+        assert usage.used(db, wid, "tokens", ent.period_key) > 0  # the failed attempt's tokens are still recorded
+
+        p.sent.clear()
+        p.hooks["EXPLAIN"] = lambda u, n: RawCompletion(text="not json", model="m", tokens_out=5, finish_reason="stop")
+        with pytest.raises(ai_service.AIOutputInvalid):
+            ai_service.generate(db, "EXPLAIN", {"headline": f"always bad {uuid.uuid4().hex}", "facts": {}}, provider=p)
+        assert len(p.sent) == 2 and usage.used(db, wid, "ai_runs", ent.period_key) == 1  # nothing added for two failed attempts

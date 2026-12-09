@@ -130,6 +130,9 @@ The Main AI is **OpenRouter only**. Enter the OpenRouter API key and choose a mo
 | `AI_DRAFT_MAX_OUTPUT_TOTAL` | optional | — | Hard cap on output tokens spent on one campaign draft. Default 120000. | services/drafting.py |
 | `AI_OUTPUT_TOKENS_BASE` | optional | — | Expected campaign-level output (including reasoning) per draft request, used to size requests. Default 1500. | services/drafting.py |
 | `AI_OUTPUT_TOKENS_PER_AD_GROUP` | optional | — | Expected output per ad group (keywords, negatives, one ad), used to size requests. Default 800. | services/drafting.py |
+| `AI_EXTRACT_MAX_OUTPUT_TOKENS` | optional | — | Answer budget of a services extraction request (the capped reasoning is added on top). Default 3000. | services/ai_service.py |
+| `AI_LABEL_TOKENS_PER_KEYWORD` | optional | — | Answer budget per keyword of a keyword-labelling request. Default 70. | services/ai_service.py |
+| `AI_LABEL_BASE_TOKENS` | optional | — | Fixed answer budget added to every keyword-labelling request. Default 400. | services/ai_service.py |
 | `AI_CHARS_PER_TOKEN` | optional | — | Characters per token for the conservative prompt-size estimate. Default 3.3. | services/ai_service.py |
 | `AI_TOKEN_SAFETY_MARGIN` | optional | — | Share of a per-minute token limit kept unused. Default 0.08. | services/ai_service.py |
 

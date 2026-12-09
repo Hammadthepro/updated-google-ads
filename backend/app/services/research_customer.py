@@ -14,6 +14,8 @@ Choosing an account does not grant Keyword Planner access: the API access level 
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -132,6 +134,32 @@ def subject(db: Session, user, business: Business | None = None, customer_id: st
             "source": "first_discovered", "basis": "the first discovered active advertiser"}
 
 
+RECHECK_AFTER = timedelta(hours=6)  # a stored "API access level" refusal is shown as stale after this; research re-tries it on every run anyway
+
+
+def note_live_success(db: Session, customer_id: str, login_customer_id: str | None = None) -> bool:
+    """A real Keyword Planner request just succeeded during research (e.g. the project moved from Explorer to Basic access). Clear any stored
+    refusal, so the capability panel and the Google Ads access level stop saying "restricted" without anyone pressing Test. Idempotent."""
+    from app.services import integrations_service as isvc
+    row = isvc._row(db, "keyword_planner", create=True)
+    disc = dict(row.discovered or {})
+    if row.last_test_ok and disc.get("keyword_planner_access") == "available":
+        return False
+    now = datetime.now(timezone.utc)
+    row.last_test_at, row.last_test_ok = now, True
+    row.last_test_steps = [{"name": "Generate keyword ideas", "status": "PASSED", "detail": (
+        f"Keyword Planner answered a real research request for advertiser {customer_id} (manager {login_customer_id or '(none)'}); "
+        "the API access level allows it.")}]
+    row.discovered = {**disc, "keyword_planner_access": "available", "observed_by": "research_run",
+                      "tested": {"customer_id": customer_id, "login_customer_id": login_customer_id}}
+    ads = isvc._row(db, "google_ads")
+    if ads is not None and ((ads.discovered or {}).get("cloud_access") or {}).get("level") in ("test", "explorer"):
+        ads.discovered = {**ads.discovered, "cloud_access": {**ads.discovered["cloud_access"], "level": "unknown",
+                          "basis": "Keyword Planner answered a real request, so the access level is no longer Test or Explorer."}}
+    db.flush()
+    return True
+
+
 def capability(db: Session, user, business: Business | None = None) -> dict:
     """Keyword Planner status derived from the existing Google Ads connection and the last real test (never assumed):
     available / restricted (API access level or account access) / failed / not_tested / unavailable (Google Ads not connected)."""
@@ -157,6 +185,11 @@ def capability(db: Session, user, business: Business | None = None) -> dict:
         status, reason = "restricted", f"API access level: {failed.get('detail')}. {failed.get('hint') or ''}".strip()
     else:
         status, reason = "failed", (f"{failed.get('name')}: {failed.get('detail')}. {failed.get('hint') or ''}".strip() if failed else row.last_error or "")
+    recheck_due = bool(status == "restricted" and row.last_test_at and datetime.now(timezone.utc) - (
+        row.last_test_at if row.last_test_at.tzinfo else row.last_test_at.replace(tzinfo=timezone.utc)) > RECHECK_AFTER and not (failed and failed.get("name") == "Account access"))
+    if recheck_due:
+        reason += (" This result is old: when Google grants Basic access, Keyword Planner switches on by itself on the next research run "
+                   "(or press Test Keyword Planner to check now).")
     stale = bool(sub.get("customer_id") and tested.get("customer_id") and tested["customer_id"] != sub["customer_id"])
     return {**base, "status": status, "reason": reason, "tested": tested, "tested_at": row.last_test_at.isoformat(),
-            "tested_other_account": stale, "steps": row.last_test_steps or []}
+            "tested_other_account": stale, "recheck_due": recheck_due, "steps": row.last_test_steps or []}

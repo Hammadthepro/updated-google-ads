@@ -112,9 +112,9 @@ export function IntegrationCard({ item, canManage, resultOf, open, onToggle, qui
         {quickTest && canManage && testable && !open && (
           <Button size="sm" disabled={testing} onClick={() => quickTest.run(p)}>{testing ? "Testing…" : "Test Connection"}</Button>)}
       </div>
-      <div id={`panel-${p}`} role="region" aria-labelledby={`h-${p}`} className={cx("grid transition-[grid-template-rows] duration-200 ease-out", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}
+      <div id={`panel-${p}`} role="region" aria-labelledby={`h-${p}`} className={open ? "block" : "hidden"}  /* display:none when collapsed: no animated height that can stall at 0 and leave an open panel's buttons sitting under the next card */
         {...(open ? {} : { inert: "" as any, "aria-hidden": true })}>
-      <div className="min-h-0 overflow-hidden"><div className="border-t border-rule px-4 pb-5 pt-3 sm:px-5 sm:pl-[52px]">
+      <div><div className="border-t border-rule px-4 pb-5 pt-3 sm:px-5 sm:pl-[52px]">
       <p className="text-[13px] leading-5 text-muted">{item.description}</p>
       <TestFacts item={item} />
       {d.failure && d.failure.code !== "credentials_unreadable" ? <FailureNotice failure={d.failure} />

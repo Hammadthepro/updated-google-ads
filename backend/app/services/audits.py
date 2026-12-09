@@ -453,13 +453,21 @@ def keyword_research(db: Session, ctx: dict, website: dict, competitors: dict, t
                     planner.update(access_problem="api_access_level", access_level="explorer",
                                    access_note="The Google Cloud project's Google Ads API access level does not include Keyword Planner "
                                                "(Explorer access). Apply for Basic or Standard access in the Google Ads API Center; until then "
-                                               "no Keyword Planner volume or bids exist for this run.")
+                                               "no Keyword Planner volume or bids exist for this run, and the monthly budget is the figure the team "
+                                               "enters. Nothing needs changing when Basic access is granted: the next research run calls "
+                                               "Keyword Planner automatically.")
                 research_events.emit("provider_failed", f"Keyword Planner failed for “{s['name']}”: {exc.message} Other sources continue.",
                                      stage=stage, level="warn", provider="keyword_planner", error_kind=exc.kind)
-                if exc.details.get("requires_approval") or exc.kind in ("auth_failure", "permission_denied"):
+                if exc.details.get("requires_approval") or exc.kind in ("auth_failure", "permission_denied", "quota_exceeded"):
                     break  # the same refusal would repeat for every service
                 continue
             rows += ideas
+            if not planner.get("recorded_live"):  # Basic access arrived (or never left): stop reporting a stale Explorer refusal
+                try:
+                    research_customer.note_live_success(db, rc["customer_id"], rc.get("login_customer_id"))
+                    planner["recorded_live"] = True
+                except Exception:  # noqa: BLE001 - bookkeeping must never break research
+                    pass
             research_events.emit("keyword_discovery", f"{len(ideas)} Keyword Planner idea(s) for “{s['name']}”", stage=stage,
                                  provider="keyword_planner", count=len(ideas), examples=[i["keyword"] for i in ideas[:5]])
         planner["failed_services"] = [e["service"] for e in errors]

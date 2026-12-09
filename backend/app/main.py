@@ -64,7 +64,7 @@ def create_app() -> FastAPI:
     if (key_problem := encryption_key_problem()):
         log.error("CONFIGURATION: %s", key_problem)
     app = FastAPI(title="Countersign API", version="1.0.0",
-                  docs_url="/api/docs" if s.APP_ENV != "production" else None, openapi_url="/api/openapi.json")
+                  docs_url="/api/docs" if s.APP_ENV != "production" else None, openapi_url="/api/openapi.json" if s.APP_ENV != "production" else None)
     app.add_middleware(CORSMiddleware, allow_origins=s.cors_origins, allow_credentials=True,
                        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type"])
     limiter = RateLimiter(limit=s.RATE_LIMIT_PER_MINUTE)

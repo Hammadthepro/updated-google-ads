@@ -17,7 +17,7 @@ class CutOnce(AIProvider):
     name, source, model = "Test", "TEST", "m"
     supports_max_tokens = True
     MAX_TOKENS = 1000
-    model_meta = {"max_output": 3000}
+    model_meta = {"max_output": 5000}
 
     def __init__(self):
         self.sent: list[int | None] = []
@@ -37,7 +37,8 @@ def test_a_cut_off_answer_is_retried_with_more_output_room_up_to_the_model_maxim
     with session_scope() as db:
         parsed, run = ai_service.generate(db, "EXTRACT_SERVICES", {"business_name": "X", "pages": []}, provider=p)
     assert parsed.services[0].name == "Drain Cleaning" and run.attempt == 2
-    assert p.sent[1] == 2000 and p.sent[1] <= p.model_meta["max_output"]
+    # first attempt: the purpose budget (3000); the retry doubles it, capped at the model maximum (5000)
+    assert p.sent[0] == 3000 and p.sent[1] == 5000 == p.model_meta["max_output"]
 
 
 def test_reasoning_is_capped_on_top_of_the_answer_budget_and_plain_models_get_nothing(monkeypatch):

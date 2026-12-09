@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import { Me, ROLE_LABEL, useAuth } from "../lib/auth";
 import { Lockup, Mark } from "./brand/Brand";
 import { Icon } from "./icons";
+import { SECTIONS } from "./SectionTabs";
 import { cx } from "./ui";
 
 type Item = { to: string; label: string; icon: string; perm?: string; platform?: boolean; admin?: boolean };
@@ -23,6 +24,20 @@ const NAV: { group: string; items: Item[] }[] = [
     { to: "/settings", label: "Settings", icon: "settings", perm: "settings.view", platform: true }] },
 ];
 
+/** The default menu: seven everyday places. `match` lists every path prefix that belongs to the entry, so sub-pages keep it highlighted. */
+type Simple = { to: string; label: string; icon: string; match: string[]; badge?: boolean; admin?: boolean };
+const prefixes = (k: keyof typeof SECTIONS) => SECTIONS[k].tabs.map((t) => t.to);
+const SIMPLE: Simple[] = [
+  { to: "/", label: "Home", icon: "agent", match: ["/", "/overview"] },
+  { to: "/clients", label: "Clients", icon: "clients", match: [...prefixes("clients"), "/audit-reports", "/businesses"] },
+  { to: "/planner", label: "Campaigns", icon: "campaigns", match: prefixes("campaigns") },
+  { to: "/approvals", label: "Approvals", icon: "approvals", match: ["/approvals"], badge: true },
+  { to: "/monitor", label: "Results", icon: "monitoring", match: prefixes("results") },
+  { to: "/workspace", label: "Settings", icon: "settings", match: ["/workspace", "/integrations", "/ai-model", "/billing", "/users", "/activity", "/account", "/settings"] },
+  { to: "/admin", label: "Admin", icon: "shield", match: ["/admin"], admin: true },
+];
+export const onPath = (path: string, match: string[]) => match.some((m) => (m === "/" ? path === "/" : path === m || path.startsWith(m + "/")));
+
 /** Where a route lives in the product, for the header trail. Detail pages name their parent list. */
 const TRAIL: [RegExp, string, string?][] = [
   [/^\/overview/, "Overview"], [/^\/clients\/new/, "New client", "/clients"], [/^\/clients\/[^/]+\/edit/, "Edit client", "/clients"], [/^\/clients\/./, "Client", "/clients"], [/^\/clients/, "Clients"],
@@ -30,7 +45,7 @@ const TRAIL: [RegExp, string, string?][] = [
   [/^\/tasks\/./, "Task", "/tasks"], [/^\/tasks/, "Work queue"], [/^\/audits\/./, "Audit", "/audits"], [/^\/audits/, "Research & audits"],
   [/^\/planner\/./, "Plan", "/planner"], [/^\/planner/, "Campaign plans"], [/^\/approvals\/./, "Approval", "/approvals"], [/^\/approvals/, "Approvals"],
   [/^\/monitor/, "Monitoring"], [/^\/weekly/, "Reports"], [/^\/experiments/, "Experiments"], [/^\/learning/, "Playbook"], [/^\/users/, "Users & roles"],
-  [/^\/integrations\/google/, "Google connections"], [/^\/integrations/, "Integrations"], [/^\/settings/, "Settings"], [/^\/activity/, "Activity log"],
+  [/^\/integrations\/google/, "Google connections"], [/^\/integrations/, "Integrations"], [/^\/settings/, "Settings"], [/^\/activity/, "Activity log"], [/^\/workspace/, "Settings"],
   [/^\/ai-model/, "AI model & usage"], [/^\/billing/, "Billing"], [/^\/account/, "Account settings"], [/^\/admin/, "Admin"],
 ];
 const PARENT_LABEL: Record<string, string> = { "/clients": "Clients", "/audits": "Research & audits", "/businesses": "Businesses", "/tasks": "Work queue",
@@ -43,7 +58,7 @@ function visible(i: Item, can: (p: string) => boolean, me: Me | null) {
 
 function Trail() {
   const { pathname } = useLocation();
-  if (pathname === "/") return <span className="text-[13px] font-semibold text-fg">Agent</span>;
+  if (pathname === "/") return <span className="text-[13px] font-semibold text-fg">Home</span>;
   const hit = TRAIL.find(([re]) => re.test(pathname));
   if (!hit) return null;
   const [, label, parent] = hit;
@@ -101,33 +116,79 @@ function SelectedAccountChip({ rail }: { rail?: boolean }) {
   );
 }
 
-function Nav({ onNavigate, rail }: { onNavigate?: () => void; rail?: boolean }) {
+/** Items waiting for the signed-in person. Shares its cache key with the Approvals page default filter. */
+function usePendingApprovals() {
+  const q = useQuery({ queryKey: ["approvals", "PENDING_APPROVAL"], queryFn: () => api.get("/approvals?status=PENDING_APPROVAL"), staleTime: 30_000, refetchInterval: 60_000, retry: false });
+  return Array.isArray(q.data) ? q.data.length : 0;
+}
+
+const itemClass = (isActive: boolean, rail?: boolean) => cx("group relative flex items-center rounded-ctrl text-[13px] transition-colors",
+  rail ? "h-9 justify-center" : "h-9 gap-2.5 px-2.5", isActive ? "bg-ink-3 font-medium text-ink-fg" : "text-ink-muted hover:bg-ink-2 hover:text-ink-fg");
+
+function SimpleNav({ onNavigate, rail }: { onNavigate?: () => void; rail?: boolean }) {
+  const { me } = useAuth();
+  const { pathname } = useLocation();
+  const pending = usePendingApprovals();
+  return (
+    <ul className="space-y-px">
+      {SIMPLE.filter((i) => !i.admin || !!me?.is_platform_admin).map((n) => {
+        const isActive = onPath(pathname, n.match);
+        const count = n.badge ? pending : 0;
+        return (
+          <li key={n.to}>
+            <Link to={n.to} onClick={onNavigate} title={rail ? n.label : undefined} aria-current={isActive ? "page" : undefined} className={itemClass(isActive, rail)}>
+              <Icon name={n.icon} className={cx("h-4 w-4 shrink-0", isActive ? "text-sign" : "text-ink-muted group-hover:text-ink-fg")} />
+              <span className={rail ? "sr-only" : "flex-1 truncate"}>{n.label}</span>
+              {count > 0 && (rail
+                ? <><span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-sign" /><span className="sr-only">{count} waiting</span></>
+                : <span data-testid="approvals-badge" aria-label={`${count} waiting for you`} className="ml-auto rounded-stamp bg-sign px-1.5 font-mono text-[11px] font-medium leading-5 text-ink">{count > 99 ? "99+" : count}</span>)}
+            </Link>
+          </li>);
+      })}
+    </ul>
+  );
+}
+
+function AdvancedSwitch({ on, onChange, rail }: { on: boolean; onChange: (v: boolean) => void; rail?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label="Show advanced menu" onClick={() => onChange(!on)} title={rail ? "Show advanced menu" : undefined}
+      className={cx("flex w-full items-center rounded-ctrl text-xs text-ink-muted transition-colors hover:bg-ink-2 hover:text-ink-fg", rail ? "h-9 justify-center" : "h-9 justify-between gap-2 px-2.5")}>
+      {rail ? <Icon name="layers" className={cx("h-4 w-4", on && "text-sign")} /> : (<>
+        <span>Show advanced menu</span>
+        <span aria-hidden className={cx("relative h-4 w-7 shrink-0 rounded-full transition-colors", on ? "bg-sign" : "bg-ink-3")}>
+          <span className={cx("absolute top-0.5 h-3 w-3 rounded-full bg-ink-fg transition-all", on ? "left-3.5 !bg-ink" : "left-0.5")} /></span></>)}
+    </button>
+  );
+}
+
+function Nav({ onNavigate, rail, advanced, onAdvanced }: { onNavigate?: () => void; rail?: boolean; advanced: boolean; onAdvanced: (v: boolean) => void }) {
   const { can, me } = useAuth();
   return (
-    <nav aria-label="Main" className={cx("pane-scroll-dark flex-1 overflow-y-auto py-3", rail ? "px-2" : "px-3")}>
-      {NAV.map((g, gi) => {
-        const items = g.items.filter((i) => visible(i, can, me));
-        if (!items.length) return null;
-        return (
-          <div key={g.group} className={gi ? (rail ? "mt-3 border-t border-ink-line pt-3" : "mt-5") : ""}>
-            {!rail && <div className="eyebrow px-2.5 pb-1.5 !text-ink-muted">{g.group}</div>}
-            <ul className="space-y-px">
-              {items.map((n) => (
-                <li key={n.to}>
-                  <NavLink to={n.to} end={n.to === "/"} onClick={onNavigate} title={rail ? n.label : undefined}
-                    className={({ isActive }) => cx("group relative flex items-center rounded-ctrl text-[13px] transition-colors",
-                      rail ? "h-9 justify-center" : "h-9 gap-2.5 px-2.5",
-                      isActive ? "bg-ink-3 font-medium text-ink-fg" : "text-ink-muted hover:bg-ink-2 hover:text-ink-fg")}>
-                    {({ isActive }) => (<>
-                      <Icon name={n.icon} className={cx("h-4 w-4 shrink-0", isActive ? "text-sign" : "text-ink-muted group-hover:text-ink-fg")} />
-                      <span className={rail ? "sr-only" : "truncate"}>{n.label}</span>
-                    </>)}
-                  </NavLink>
-                </li>))}
-            </ul>
-          </div>);
-      })}
-    </nav>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <nav aria-label="Main" className={cx("pane-scroll flex-1 overflow-y-auto py-3", rail ? "px-2" : "px-3")}>
+        {!advanced ? <SimpleNav onNavigate={onNavigate} rail={rail} /> : NAV.map((g, gi) => {
+          const items = g.items.filter((i) => visible(i, can, me));
+          if (!items.length) return null;
+          return (
+            <div key={g.group} className={gi ? (rail ? "mt-3 border-t border-ink-line pt-3" : "mt-5") : ""}>
+              {!rail && <div className="eyebrow px-2.5 pb-1.5 !text-ink-muted">{g.group}</div>}
+              <ul className="space-y-px">
+                {items.map((n) => (
+                  <li key={n.to}>
+                    <NavLink to={n.to} end={n.to === "/"} onClick={onNavigate} title={rail ? n.label : undefined}
+                      className={({ isActive }) => itemClass(isActive, rail)}>
+                      {({ isActive }) => (<>
+                        <Icon name={n.icon} className={cx("h-4 w-4 shrink-0", isActive ? "text-sign" : "text-ink-muted group-hover:text-ink-fg")} />
+                        <span className={rail ? "sr-only" : "truncate"}>{n.label}</span>
+                      </>)}
+                    </NavLink>
+                  </li>))}
+              </ul>
+            </div>);
+        })}
+      </nav>
+      <div className={cx("shrink-0 pb-2", rail ? "px-2" : "px-3")}><AdvancedSwitch on={advanced} onChange={onAdvanced} rail={rail} /></div>
+    </div>
   );
 }
 
@@ -167,7 +228,14 @@ function UserBox({ rail }: { rail?: boolean }) {
 const RAIL_KEY = "gaa.sidebar.rail";
 function readRail() { try { return window.localStorage.getItem(RAIL_KEY) === "1"; } catch { return false; } }
 
+const advancedKey = (userId?: string) => `gaa.nav.advanced.${userId ?? "anon"}`;
+function readAdvanced(userId?: string) { try { return window.localStorage.getItem(advancedKey(userId)) === "1"; } catch { return false; } }
+
 export default function Layout() {
+  const { user } = useAuth();
+  const [advanced, setAdvancedState] = useState(() => readAdvanced(user?.id));
+  useEffect(() => setAdvancedState(readAdvanced(user?.id)), [user?.id]);
+  const setAdvanced = (v: boolean) => { setAdvancedState(v); try { window.localStorage.setItem(advancedKey(user?.id), v ? "1" : "0"); } catch { /* storage unavailable: keep in memory */ } };
   const [open, setOpen] = useState(false);
   const [rail, setRail] = useState(readRail);
   const loc = useLocation();
@@ -184,7 +252,7 @@ export default function Layout() {
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-sheet focus:px-3 focus:py-2 focus:text-sm">Skip to content</a>
       <aside className={cx("sticky top-0 hidden h-screen shrink-0 flex-col bg-ink text-ink-fg transition-[width] duration-200 lg:flex", rail ? "w-[60px]" : "w-[236px]")}>
         <Brand rail={rail} onToggle={() => setRail(true)} />
-        <Nav rail={rail} />
+        <Nav rail={rail} advanced={advanced} onAdvanced={setAdvanced} />
         {rail && (
           <button type="button" onClick={() => setRail(false)} className="mx-auto mb-2 flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-ink-3 hover:text-ink-fg" aria-label="Expand sidebar" title="Expand sidebar">
             <Icon name="expand" />
@@ -195,7 +263,7 @@ export default function Layout() {
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
           <div className="absolute inset-0 bg-ink/50" onClick={() => setOpen(false)} />
           <aside className="absolute inset-y-0 left-0 flex w-[272px] animate-fade-in flex-col bg-ink text-ink-fg shadow-pop">
-            <Brand /><Nav onNavigate={() => setOpen(false)} /><SelectedAccountChip /><UserBox />
+            <Brand /><Nav onNavigate={() => setOpen(false)} advanced={advanced} onAdvanced={setAdvanced} /><SelectedAccountChip /><UserBox />
           </aside>
         </div>)}
       <div className="flex min-w-0 flex-1 flex-col">

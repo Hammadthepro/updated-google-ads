@@ -2,6 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { useAuth } from "../../lib/auth";
 import { useAction } from "../../lib/hooks";
+import { Link } from "react-router-dom";
+import { AiErrorText } from "../../lib/aiErrors";
 import { Badge, Button, dt, ErrorBox } from "../ui";
 import { providerName } from "./buildModel";
 
@@ -28,9 +30,28 @@ export function DraftFailure({ task }: { task: any }) {
   const attempts: Attempt[] = task.draft_attempts ?? [];
   const last = attempts[attempts.length - 1];
   const st = task.draft_retry ?? {};
+  const limit = st.limit_reached && st.limit_reached.metric === "ai_runs" ? st.limit_reached : null;  // structured: the plan's AI-run allowance is used up
   const busy = retry.isPending || task.status === "RETRYING_DRAFT" || (task.status === "RUNNING" && last?.kind === "retry");
   if (!attempts.length && !st.available) return null;
   const failedCalls = (last?.calls ?? []).filter((c) => !c.ok);
+  if (limit && !busy) {
+    const resets = limit.resets_at ? new Date(limit.resets_at) : null;
+    return (
+      <section aria-label="AI drafting" className="rounded-lg border border-hold-text/30 bg-sheet">
+        <header className="flex flex-wrap items-start justify-between gap-3 border-b border-hold-text/30 px-5 py-3.5">
+          <div className="min-w-0">
+            <h2 className="text-[13px] font-semibold text-fg">Your plan's AI allowance is used up</h2>
+            <p className="mt-0.5 text-xs text-muted">
+              You have used all {Number(limit.limit).toLocaleString()} AI runs included in your plan{resets && !isNaN(resets.getTime()) ? `. The allowance resets on ${dt(limit.resets_at)}` : ""}.
+              The research for this campaign is stored; nothing was created in Google Ads. Once more AI runs are available, retry the draft.
+            </p>
+          </div>
+          <Link to="/billing"><Button variant="primary">Upgrade or buy more AI runs</Button></Link>
+        </header>
+        <div className="px-5 py-3 text-xs text-muted">Retry draft is switched off until the allowance is available again, because it would be refused straight away.</div>
+      </section>
+    );
+  }
   return (
     <section aria-label="AI drafting" className="rounded-lg border border-brake/30 bg-sheet">
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-brake/30 px-5 py-3.5">
@@ -55,11 +76,11 @@ export function DraftFailure({ task }: { task: any }) {
                 {c.model && <span className="ml-1 font-mono text-2xs text-muted">{c.model}</span>}
                 <span className="ml-1 text-2xs text-muted">{c.stage ? `${c.stage} · ` : ""}call {c.attempt}</span>
                 {c.error_kind && <Badge tone={c.error_kind === "rate_limited" ? "amber" : "red"}>{KIND_LABEL[c.error_kind] ?? c.error_kind.replace(/_/g, " ")}</Badge>}
-                <div className="break-words text-fg">{c.error.replace(/^[a-z_]+: /, "")}</div>
+                <AiErrorText text={c.error.replace(/^[a-z_]+: /, "")} />
                 {(c.tokens_in || c.prompt_estimate) ? <div className="tabular text-2xs text-muted">{c.tokens_in ? `${c.tokens_in.toLocaleString()} prompt + ${(c.tokens_out ?? 0).toLocaleString()} completion tokens` : `~${c.prompt_estimate?.toLocaleString()} tokens estimated, not sent`}{c.finish_reason ? ` · finish: ${c.finish_reason}` : ""}</div> : null}
               </li>))}
           </ul>)}
-        {!busy && !failedCalls.length && task.error && <p className="break-words text-fg">{task.error}</p>}
+        {!busy && !failedCalls.length && task.error && <AiErrorText text={task.error} />}
         {!st.available && !busy && st.reason && <p className="rounded-md bg-hold-soft px-3 py-2 text-hold-text">{st.reason}</p>}
         <ErrorBox error={retry.error} />
         {attempts.length > 0 && (

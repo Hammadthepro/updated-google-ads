@@ -192,6 +192,21 @@ def provider_display(provider) -> str:
     return (getattr(provider, "display_name", None) or getattr(provider, "name", None) or "AI provider")[:20]
 
 
+def purpose_output_budget(purpose: str, payload: dict) -> int | None:
+    """First-attempt ANSWER budget for a purpose whose output size follows from its input (None: the provider default applies).
+    Measured on a reasoning model: the old default (6,000 + 1,024 reasoning) was cut off because a labelling answer wrote ~65 tokens per
+    keyword (80 keywords = 5,300 tokens) and an extraction could ramble; the prompts now ask for short answers and each request is
+    sized from what its answer needs. Reasoning room is added on top later (_with_reasoning_room)."""
+    from app.core.config import get_settings
+    s = get_settings()
+    if purpose == "EXTRACT_SERVICES":
+        return max(1000, int(s.AI_EXTRACT_MAX_OUTPUT_TOKENS))
+    if purpose == "LABEL_KEYWORDS":
+        n = len((payload or {}).get("keywords") or [])
+        return max(1000, int(s.AI_LABEL_BASE_TOKENS) + int(s.AI_LABEL_TOKENS_PER_KEYWORD) * n)
+    return None
+
+
 def _with_reasoning_room(provider, max_output_tokens):
     """The answer keeps its whole budget: a model's capped hidden reasoning is added on top, within the model's own output limit."""
     room = provider.reasoning_room() if hasattr(provider, "reasoning_room") else 0
@@ -237,11 +252,26 @@ def generate(db: Session, purpose: str, payload: dict, *, provider=None, check=N
         return _generate(db, purpose, payload, provider=registry.get("ai"), check=check, **kw)
 
 
-def _generate(db: Session, purpose: str, payload: dict, *, task_id: str | None = None,
-              max_attempts: int = 2, provider,
-              label: str | None = None, max_output_tokens: int | None = None, stage: str = "",
-              split_on_truncation: bool = False, check=None, role: str | None = None, wait_on_rate_limit: bool = True,
-              client_id: str | None = None) -> tuple[BaseModel, AIRun]:
+def _generate(db: Session, purpose: str, payload: dict, **kw) -> tuple[BaseModel, AIRun]:
+    """Only a successful AI run counts against a plan's AI-run allowance (the owner's rule): each attempt reserves one run before it
+    is sent (so concurrent requests cannot pass the cap); the runs of failed or rejected attempts are given back afterwards."""
+    held: list = []
+    try:
+        result = _generate_attempts(db, purpose, payload, held=held, **kw)
+    except BaseException:
+        for ent in held:
+            entitlements.release_ai_run(db, ent)
+        raise
+    for ent in held[:-1]:  # the last reservation is the attempt whose answer was accepted
+        entitlements.release_ai_run(db, ent)
+    return result
+
+
+def _generate_attempts(db: Session, purpose: str, payload: dict, *, held: list, task_id: str | None = None,
+                       max_attempts: int = 2, provider,
+                       label: str | None = None, max_output_tokens: int | None = None, stage: str = "",
+                       split_on_truncation: bool = False, check=None, role: str | None = None, wait_on_rate_limit: bool = True,
+                       client_id: str | None = None) -> tuple[BaseModel, AIRun]:
     """`provider`/`label` let a caller name the provider that serves the request and how it is shown (label <= 20 chars); default: the Main AI.
     `max_output_tokens` caps the answer; `stage` names a step of a staged draft; `check(parsed) -> [errors]` adds rules the schema
     cannot express (treated exactly like schema errors). With `split_on_truncation`, a cut-off answer or a request over the per-minute
@@ -255,6 +285,8 @@ def _generate(db: Session, purpose: str, payload: dict, *, task_id: str | None =
     user = dict(sent)
     last_error = ""
     attempt = 0
+    if max_output_tokens is None:
+        max_output_tokens = purpose_output_budget(purpose, payload)
     who = label or provider.name
     what = purpose.replace("_", " ").lower() + (f" ({stage})" if stage else "")
     caps = _caps("main")
@@ -288,6 +320,8 @@ def _generate(db: Session, purpose: str, payload: dict, *, task_id: str | None =
         # plan entitlements of a customer workspace (subscription, AI runs, tokens, rate): checked before anything is sent
         catalog_model = getattr(provider, "catalog_model_id", None)
         ent = entitlements.check_ai_call(db, estimate, catalog_model)
+        if ent is not None:
+            held.append(ent)
         send_out = _with_reasoning_room(provider, max_output_tokens)
         taken, reserved = [], 0
         if caps:  # the application's own caps: checked and reserved before anything is sent

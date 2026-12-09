@@ -71,7 +71,7 @@ export function SignIn() {
     });
   };
   return (
-    <AuthShell title="Sign in" subtitle="Welcome back." footer={<>New here? <Link className="font-medium text-fg underline underline-offset-2 hover:decoration-2" to="/signup">Create an account</Link></>}>
+    <AuthShell title="Sign in" subtitle="Welcome back." footer={<>New here? <Link className="font-medium text-fg underline underline-offset-2 hover:decoration-2" to="/signup">Create an account</Link><br /><span className="text-2xs"><Link className="underline underline-offset-2 hover:decoration-2" to="/terms">Terms</Link> · <Link className="underline underline-offset-2 hover:decoration-2" to="/privacy">Privacy</Link></span></>}>
       {params.get("verified") && <div className="mb-4"><Notice tone="green">Your email is confirmed. Sign in to continue.</Notice></div>}
       {params.get("error") && <div className="mb-4"><Notice tone="red">Sign-in with Google did not complete ({params.get("error")}). Try again.</Notice></div>}
       <GoogleOption next={loc.state?.from || "/"} />
@@ -124,7 +124,7 @@ export function SignUp() {
         <Button type="submit" variant="primary" disabled={s.busy}>{s.busy ? "Creating account…" : "Create account"}</Button>
       </form>
       {s.error ? <div className="mt-4"><ErrorBox error={s.error} /></div> : null}
-      <p className="mt-4 text-2xs text-muted">By creating an account you agree to the terms of service. Continue with Google asks once for your Google Ads, Analytics (read-only) and Search Console (read-only); you can untick any of them. With email sign-up you connect Google later, in one step.</p>
+      <p className="mt-4 text-2xs text-muted">By creating an account you agree to the <Link className="underline underline-offset-2 hover:decoration-2" to="/terms">Terms of Service</Link> and <Link className="underline underline-offset-2 hover:decoration-2" to="/privacy">Privacy Policy</Link>. Continue with Google asks once for your Google Ads, Analytics (read-only) and Search Console (read-only); you can untick any of them. With email sign-up you connect Google later, in one step.</p>
     </AuthShell>
   );
 }
