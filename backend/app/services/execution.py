@@ -18,6 +18,7 @@ from app.adapters.base import AdapterError, AdapterTimeout
 from app.core import clock
 from app.core.errors import Conflict, NotFound, SafetyBlocked
 from app.core.util import normalize_term, payload_hash, redact
+from app.models.base import utcnow
 from app.models import Ad, AdGroup, Approval, Business, Campaign, Client, GoogleAdsAccount, Operation, User
 from app.services import accounts_service, activity, approvals, safety, validation
 
@@ -150,8 +151,11 @@ def verify_read_back(op_row: Operation) -> tuple[bool, list]:
     ops = op_row.request_payload["operations"]
     results = (op_row.external_response or {}).get("results", [])
     diffs = []
+    # One read per resource type when the adapter offers it: the real adapter's get_resource lists the whole type to find one
+    # item, so a 1,284-item build meant ~1,284 searches against Google's daily quota.
+    bulk = ads.get_resources(cid, [r["resource_name"] for r in results]) if hasattr(ads, "get_resources") else None
     for o, res in zip(ops, results):
-        actual = ads.get_resource(cid, res["resource_name"])
+        actual = bulk.get(res["resource_name"]) if bulk is not None else ads.get_resource(cid, res["resource_name"])
         if not actual:
             diffs.append({"resource": res["resource_name"], "problem": "not found on read-back"})
             continue
@@ -224,17 +228,31 @@ def _enable_payload(op_row: Operation, payload: dict) -> dict | None:
             "internal": {"business_id": (payload.get("internal") or {}).get("business_id")}}
 
 
+STALE_SEND_MINUTES = 15
+
+
 def execute(db: Session, actor: User, approval_id: str) -> Operation:
     a = db.get(Approval, approval_id)
     if not a:
         raise NotFound("Approval not found")
     existing = db.scalar(select(Operation).where(Operation.approval_id == a.id).order_by(Operation.created_at.desc()))
+    if existing and existing.state in ("PENDING", "SENT") and existing.updated_at < utcnow() - timedelta(minutes=STALE_SEND_MINUTES):  # same clock as updated_at
+        # The process that sent it stopped before recording Google's answer (a restart, a lost connection): whether it was applied is
+        # unknown, so the account is read to decide. Nothing is ever re-sent on a guess.
+        existing.state = "UNKNOWN"
+        existing.error = f"No answer was recorded within {STALE_SEND_MINUTES} minutes of sending; the account is checked to see whether it was applied."
+        db.commit()
     if existing and existing.state in ("SUCCEEDED", "PENDING", "SENT"):
         return existing  # idempotent: never execute an approval twice
     if existing and existing.state == "UNKNOWN":
         reconcile(db, existing)
-        if existing.state != "NOT_APPLIED":
-            db.commit()
+        if existing.state == "SUCCEEDED":  # it was applied: finish it like any publish (read-back, executed, the separate Enable approval)
+            account = db.get(GoogleAdsAccount, a.google_ads_account_id) if a.google_ads_account_id else None
+            return _finish(db, actor, a, account, existing.request_payload, existing)
+        if existing.state == "NOT_APPLIED" and a.status == "EXECUTING":  # the stopped attempt changed nothing: it can be prepared again
+            a.status = "EXECUTION_FAILED"
+        db.commit()
+        if existing.state != "NOT_APPLIED" or a.status == "EXECUTION_FAILED":
             return existing
     client = db.get(Client, a.client_id)
     account = db.get(GoogleAdsAccount, a.google_ads_account_id) if a.google_ads_account_id else None
@@ -324,6 +342,11 @@ def execute(db: Session, actor: User, approval_id: str) -> Operation:
     else:
         op_row.state = "SUCCEEDED"
         op_row.external_response = {"internal": True}
+    return _finish(db, actor, a, account, payload, op_row)
+
+
+def _finish(db: Session, actor: User, a: Approval, account: GoogleAdsAccount | None, payload: dict, op_row: Operation) -> Operation:
+    """After Google answered (or reconciliation proved what happened): read-back, statuses, sync and the separate Enable approval."""
     if op_row.state == "SUCCEEDED":
         if payload.get("operations"):
             ok, diffs = verify_read_back(op_row)

@@ -194,6 +194,9 @@ def real_writes_permitted() -> tuple[bool, str]:
     return True, ""
 
 
+MUTATE_TIMEOUT_SECONDS = 300
+
+
 class RealGoogleAdsAdapter(GoogleAdsAdapter):
     name = "RealGoogleAdsAdapter"
     source = "LIVE"
@@ -513,6 +516,21 @@ class RealGoogleAdsAdapter(GoogleAdsAdapter):
             out.append(d)
         return out
 
+    def get_resources(self, customer_id: str, resource_names: list[str]) -> dict[str, dict]:
+        """Many resources at once: each resource type is listed once (get_resource lists the whole type per call)."""
+        by_type: dict[str, set[str]] = {}
+        for rn in resource_names:
+            collection = rn.split("/")[2] if rn.count("/") >= 3 else ""
+            rtype = next((k for k, v in RESOURCE_COLLECTIONS.items() if v == collection), None)
+            if rtype:
+                by_type.setdefault(rtype, set()).add(rn)
+        out: dict[str, dict] = {}
+        for rtype, wanted in by_type.items():
+            for r in self.list_resources(customer_id, rtype):
+                if r.get("resource_name") in wanted:
+                    out[r["resource_name"]] = r
+        return out
+
     def get_resource(self, customer_id: str, resource_name: str) -> dict | None:
         collection = resource_name.split("/")[2]
         rtype = next((k for k, v in RESOURCE_COLLECTIONS.items() if v == collection), None)
@@ -693,7 +711,9 @@ class RealGoogleAdsAdapter(GoogleAdsAdapter):
             request.mutate_operations.extend(self.build_operations(customer_id, operations))
             request.validate_only = validate_only
             request.partial_failure = False  # atomic
-            response = svc.mutate(request=request)
+            # A deadline, so a stuck connection ends as a timeout (outcome unknown -> the account is read to decide) instead of waiting
+            # forever: a 1,284-operation build once hung with no answer while Google had in fact applied it.
+            response = svc.mutate(request=request, timeout=MUTATE_TIMEOUT_SECONDS)
             results = []
             for op, res in zip(operations, response.mutate_operation_responses):
                 field = res.WhichOneof("response")

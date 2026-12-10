@@ -325,3 +325,73 @@ def test_an_identical_payload_google_already_dry_ran_is_not_sent_for_a_dry_run_a
     assert admin.post(f"/approvals/{new_id}/approve", {"payload_hash": new.payload_hash}).status_code == 200
     assert admin.post(f"/approvals/{new_id}/execute").json()["state"] == "SUCCEEDED"
     assert calls == [False, False]  # one real request per attempt, no dry runs
+
+
+def _crash_after_sending(db, monkeypatch, approval_id, *, applied: bool):
+    """The process stops after the request reached Google but before its answer was recorded (found live: the record stayed SENT)."""
+    from datetime import timedelta
+
+    from app.models import Operation, User
+    from app.models.base import utcnow
+    from app.services import execution
+    ads = registry.get("google_ads")
+    orig = ads.mutate
+
+    def dies(cid, ops, **kw):
+        if applied and not kw.get("validate_only"):
+            orig(cid, ops, **kw)
+        raise RuntimeError("process stopped")
+    monkeypatch.setattr(ads, "mutate", dies)
+    actor = db.scalar(select(User).where(User.email == ADMIN))
+    with pytest.raises(RuntimeError):
+        execution.execute(db, actor, approval_id)
+    db.rollback()
+    monkeypatch.setattr(ads, "mutate", orig)
+    op = db.scalar(select(Operation).where(Operation.approval_id == approval_id))
+    assert op.state == "SENT"
+    assert Api(ADMIN).post(f"/approvals/{approval_id}/execute").json()["state"] == "SENT"  # still in flight: never re-sent
+    op.updated_at = utcnow() - timedelta(minutes=execution.STALE_SEND_MINUTES + 1)
+    db.commit()
+
+
+def test_a_publish_whose_answer_was_never_recorded_is_finished_from_the_account_not_sent_again(db, monkeypatch):
+    admin, mgr = Api(ADMIN), Api(MANAGER)
+    appr = _approved_build(admin, mgr, "Water Heater Repair", 970)
+    name = appr["payload"]["operations"][1]["fields"]["name"]
+    _crash_after_sending(db, monkeypatch, appr["id"], applied=True)
+    assert _count_campaigns(db, name) == 1
+    op = admin.post(f"/approvals/{appr['id']}/execute").json()
+    assert op["state"] == "SUCCEEDED" and op["verification_passed"] is True and op["attempts"] == 1  # reconciled, not re-sent
+    assert _count_campaigns(db, name) == 1
+    db.expire_all()
+    assert db.get(Approval, appr["id"]).status == "EXECUTED"
+    enable = db.scalar(select(Approval).where(Approval.approval_type == "ENABLE", Approval.parent_operation_id == op["id"]))
+    assert enable is not None and enable.status == "PENDING_APPROVAL"  # turning it on is still a separate, signed step
+
+
+def test_a_stopped_publish_that_changed_nothing_can_be_prepared_again(db, monkeypatch):
+    admin, mgr = Api(ADMIN), Api(MANAGER)
+    appr = _approved_build(admin, mgr, "Drain Cleaning", 980)
+    name = appr["payload"]["operations"][1]["fields"]["name"]
+    _crash_after_sending(db, monkeypatch, appr["id"], applied=False)
+    op = admin.post(f"/approvals/{appr['id']}/execute").json()
+    assert op["state"] == "NOT_APPLIED" and _count_campaigns(db, name) == 0
+    db.expire_all()
+    assert db.get(Approval, appr["id"]).status == "EXECUTION_FAILED"
+    assert mgr.post(f"/approvals/{appr['id']}/prepare-again", {"note": ""}).status_code == 200
+
+
+def test_read_back_lists_each_resource_type_once_not_once_per_item(monkeypatch):
+    """get_resource lists a whole resource type to find one item; reading back a 1,284-item build that way cost ~1,284 searches."""
+    ads = object.__new__(RealGoogleAdsAdapter)
+    listed: list[str] = []
+
+    def listing(cid, rtype, *a, **kw):
+        listed.append(rtype)
+        coll = {"campaign": "campaigns", "ad_group": "adGroups", "ad_group_criterion": "adGroupCriteria"}[rtype]
+        return [{"resource_name": f"customers/1/{coll}/{i}", "n": i} for i in range(50)]
+    monkeypatch.setattr(ads, "list_resources", listing)
+    names = ["customers/1/campaigns/3"] + [f"customers/1/adGroups/{i}" for i in range(10)] + [f"customers/1/adGroupCriteria/{i}" for i in range(40)]
+    got = ads.get_resources("1", names)
+    assert sorted(listed) == ["ad_group", "ad_group_criterion", "campaign"]  # three searches for 51 items
+    assert set(got) == set(names) and got["customers/1/adGroups/4"]["n"] == 4
