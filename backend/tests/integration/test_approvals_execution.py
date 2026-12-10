@@ -395,3 +395,27 @@ def test_read_back_lists_each_resource_type_once_not_once_per_item(monkeypatch):
     got = ads.get_resources("1", names)
     assert sorted(listed) == ["ad_group", "ad_group_criterion", "campaign"]  # three searches for 51 items
     assert set(got) == set(names) and got["customers/1/adGroups/4"]["n"] == 4
+
+
+def test_a_publish_flagged_for_review_is_checked_against_the_account_again_never_re_sent(db, monkeypatch):
+    """Live: reconciliation matched 62/1,284 items because of listing bugs; once fixed, the same publish must be re-checkable."""
+    from app.models import Operation
+    admin, mgr = Api(ADMIN), Api(MANAGER)
+    appr = _approved_build(admin, mgr, "Emergency Plumbing", 990)
+    name = appr["payload"]["operations"][1]["fields"]["name"]
+    first = admin.post(f"/approvals/{appr['id']}/execute").json()
+    assert first["state"] == "SUCCEEDED" and _count_campaigns(db, name) == 1
+    db.expire_all()
+    op, a = db.get(Operation, first["id"]), db.get(Approval, appr["id"])
+    op.state, op.external_resource_names, op.verification_passed = "RECONCILE_CONFLICT", [], None
+    a.status = "EXECUTING"
+    db.commit()
+    ads = registry.get("google_ads")
+    sent: list[bool] = []
+    orig = ads.mutate
+    monkeypatch.setattr(ads, "mutate", lambda *x, **kw: sent.append(True) or orig(*x, **kw))
+    again = admin.post(f"/approvals/{appr['id']}/execute").json()
+    assert again["state"] == "SUCCEEDED" and again["verification_passed"] is True and sent == []
+    assert _count_campaigns(db, name) == 1
+    db.expire_all()
+    assert db.get(Approval, appr["id"]).status == "EXECUTED"

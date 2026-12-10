@@ -52,7 +52,7 @@ def _identity(op: dict, temp_map: dict) -> tuple:
     if rt == "campaign_shared_set":
         return (rt, r(f.get("campaign")), r(f.get("shared_set")))
     if rt == "asset":
-        return (rt, str(f.get("call_asset") or f.get("sitelink_asset") or f.get("callout_asset")))
+        return (rt, _asset_key(f))
     return (rt, str(sorted(f.items())))
 
 
@@ -75,8 +75,14 @@ def _existing_identity(res: dict) -> tuple:
     if rt == "campaign_shared_set":
         return (rt, res.get("campaign"), res.get("shared_set"))
     if rt == "asset":
-        return (rt, str(res.get("call_asset") or res.get("sitelink_asset") or res.get("callout_asset")))
+        return (rt, _asset_key(res))
     return (rt, "")
+
+
+def _asset_key(d: dict) -> str:
+    """The asset's own content in a fixed key order (the plan and Google's row list the same fields in different orders)."""
+    import json
+    return json.dumps(d.get("call_asset") or d.get("sitelink_asset") or d.get("callout_asset") or {}, sort_keys=True)
 
 
 def reconcile(db: Session, op_row: Operation) -> Operation:
@@ -244,7 +250,7 @@ def execute(db: Session, actor: User, approval_id: str) -> Operation:
         db.commit()
     if existing and existing.state in ("SUCCEEDED", "PENDING", "SENT"):
         return existing  # idempotent: never execute an approval twice
-    if existing and existing.state == "UNKNOWN":
+    if existing and existing.state in ("UNKNOWN", "RECONCILE_CONFLICT"):  # reading the account again is safe: nothing is re-sent
         reconcile(db, existing)
         if existing.state == "SUCCEEDED":  # it was applied: finish it like any publish (read-back, executed, the separate Enable approval)
             account = db.get(GoogleAdsAccount, a.google_ads_account_id) if a.google_ads_account_id else None

@@ -69,6 +69,16 @@ _GAQL = {
                            "campaign_criterion.campaign, campaign_criterion.type, campaign_criterion.negative, "
                            "campaign_criterion.keyword.text, campaign_criterion.keyword.match_type, "
                            "campaign_criterion.location.geo_target_constant FROM campaign_criterion"),
+    # Reconciliation needs every type a build creates (these four had no query, so they could never be matched).
+    "shared_criterion": ("SELECT shared_criterion.resource_name, shared_criterion.criterion_id, shared_criterion.shared_set, "
+                         "shared_criterion.type, shared_criterion.keyword.text, shared_criterion.keyword.match_type FROM shared_criterion"),
+    "campaign_shared_set": ("SELECT campaign_shared_set.resource_name, campaign_shared_set.campaign, campaign_shared_set.shared_set, "
+                            "campaign_shared_set.status FROM campaign_shared_set WHERE campaign_shared_set.status != 'REMOVED'"),
+    "campaign_asset": ("SELECT campaign_asset.resource_name, campaign_asset.campaign, campaign_asset.asset, campaign_asset.field_type, "
+                       "campaign_asset.status FROM campaign_asset WHERE campaign_asset.status != 'REMOVED'"),
+    "asset": ("SELECT asset.resource_name, asset.id, asset.type, asset.call_asset.country_code, asset.call_asset.phone_number, "
+              "asset.callout_asset.callout_text, asset.sitelink_asset.link_text FROM asset "
+              "WHERE asset.type IN ('CALL', 'CALLOUT', 'SITELINK')"),
     "conversion_action": ("SELECT conversion_action.resource_name, conversion_action.id, conversion_action.name, "
                           "conversion_action.type, conversion_action.origin, conversion_action.category, "
                           "conversion_action.primary_for_goal, conversion_action.counting_type, "
@@ -504,6 +514,10 @@ class RealGoogleAdsAdapter(GoogleAdsAdapter):
         for row in self._search(customer_id, query):
             msg = getattr(row, resource_type)
             d = MessageToDict(msg, preserving_proto_field_name=True)
+            if "type_" in d:  # the protobuf field is `type_` (a Python keyword clash); everything in the app reads `type`
+                d["type"] = d.pop("type_")
+            if "amount_micros" in d:  # int64 arrives as text in JSON form; plans and read-back compare numbers
+                d["amount_micros"] = int(d["amount_micros"])
             d["resource_type"] = resource_type
             d["id"] = str(d.get("id") or d.get("criterion_id") or d.get("ad", {}).get("id", ""))
             d["parent"] = d.get("campaign") or d.get("ad_group") or ""
