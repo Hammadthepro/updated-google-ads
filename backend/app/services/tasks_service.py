@@ -115,6 +115,8 @@ def create(db: Session, actor: User, data: dict) -> Task:
         if not fields.get("weekly_target") and client.weekly_conversion_target:
             fields["weekly_target"] = client.weekly_conversion_target
             fields["weekly_target_source"] = "client"
+        from app.services import currency
+        fields.setdefault("budget_currency", currency.money_currency(db, b))  # a budget typed here is in the account's currency
         fields.setdefault("services", [s.name for s in clients_service.active_services(b)])
         if not fields["services"]:
             raise ValidationFailed("Add at least one service to the business profile")
@@ -145,6 +147,9 @@ def create(db: Session, actor: User, data: dict) -> Task:
                                ("Clarification needed: " + first["message"] + " " + first["question"]),
                                code="intake_blocked" if report["status"] == "BLOCKED" else "clarification_required",
                                details={"intake": report})
+    if b is not None and "budget_currency" not in fields:  # amounts typed for this task are in the account's currency
+        from types import SimpleNamespace
+        fields["budget_currency"] = task_money(db, SimpleNamespace(campaign_id=campaign_id, business_id=b.id))
     if ttype == "BUILD_CAMPAIGN":  # the plan's campaign allowance (overall and for the selected model), reserved atomically
         fields["usage_reservation"] = _reserve_campaign(db)
     t = Task(client_id=client.id, business_id=b.id, task_type=ttype, intake=report, campaign_id=campaign_id, ad_group_id=ad_group_id,
@@ -476,6 +481,7 @@ class Runner:
                             source_type=(registry.optional("google_ads").source if registry.optional("google_ads") else "NONE"),
                             # after drafting: the same planning CPC as the keyword-level breakdown, and never a default CPC
                             planning_cpc=((analysis["average_cpc"], analysis["average_cpc_basis"]) if analysis and analysis.get("average_cpc") else None),
+                            currency_code=self._money(),
                             allow_default_cpc=analysis is None)
         dec = (self.task.fields or {}).get("budget_decision")
         if dec:
@@ -527,7 +533,7 @@ class Runner:
                       len(list(self.db.scalars(select(AdGroup).where(AdGroup.campaign_id == self.campaign.id))))) + 1
             per = monthly / groups
             if per < 300:
-                thin = f" Warning: ${per:,.0f}/month per ad group after adding — the campaign budget may be too thin."
+                thin = f" Warning: {_cs()}{per:,.0f}/month per ad group after adding — the campaign budget may be too thin."
             self.ctx["feasibility"]["budget_thin_warning"] = thin.strip()
         basis = ""
         if analysis is not None:
@@ -540,11 +546,11 @@ class Runner:
                           + (f"; {fm['not_returned']} not returned by Google (missing, not zero)" if fm.get("not_returned") else "")
                           + (f"; Keyword Planner failed: {fm['error']}" if fm.get("error") else "") + ". ")
         if r.status == "INSUFFICIENT_DATA":
-            msg = basis + f"{s.get('explanation')} Budget ${monthly:,.0f}/month as entered by the team; no leads forecast." + thin
+            msg = basis + f"{s.get('explanation')} Budget {_cs()}{monthly:,.0f}/month as entered by the team; no leads forecast." + thin
         else:
             msg = basis + (f"{r.status}: expected {s['expected_weekly_conversions']} leads/week (range {s['realistic_weekly_range']}) "
-                           f"vs target {target}; allowed CPL ${s['allowed_cost_per_lead']}; recommended budget "
-                           f"${s.get('recommended_monthly_budget') or monthly:,.0f}/month. ESTIMATE (CPC basis: {r.inputs.get('basis')})." + thin)
+                           f"vs target {target}; allowed CPL {_cs()}{s['allowed_cost_per_lead']}; recommended budget "
+                           f"{_cs()}{s.get('recommended_monthly_budget') or monthly:,.0f}/month. ESTIMATE (CPC basis: {r.inputs.get('basis')})." + thin)
         if self.task.task_type == "BUILD_CAMPAIGN" and r.status == "UNREALISTIC" and not dec and getattr(self, "_recommended_now", False):
             # The app's own post-draft recommendation is limited by the drafted keywords' traffic: the shortfall is stated with the
             # recommendation, and the team accepts it (approval) or changes it (plan editor) before publishing.
@@ -555,7 +561,7 @@ class Runner:
         elif self.task.task_type == "BUILD_CAMPAIGN" and r.status == "UNREALISTIC" and not dec:
             # The team's budget is kept: the plan is built within it, and the higher budget is an OPTIONAL scenario in the final review.
             # Nothing waits for a decision and no budget is raised by the AI; only an authorized person can change it (plan editor).
-            msg += (f" The team's ${monthly:,.0f}/month budget is kept; the weekly goal is above what it is expected to buy (estimate). "
+            msg += (f" The team's {_cs()}{monthly:,.0f}/month budget is kept; the weekly goal is above what it is expected to buy (estimate). "
                     "A higher-budget scenario is shown in the final review as an option.")
             if self.ctx.get("budget") is not None:
                 self.ctx["budget"]["notes"] = [*self.ctx["budget"]["notes"], "The weekly goal is above what the team's budget is expected to buy; "
@@ -571,7 +577,10 @@ class Runner:
             h = history["conversions"] / history["clicks"]
             cvr, cvr_basis = (h * 0.75, h, h * 1.2), "this account's conversion rate over the last 90 days"
         ctr = tuple(settings_service.get_value("budget.expected_ctr", list(budget_analysis.DEFAULT_CTR), self.db))
-        limit = self.client.monthly_budget_usd or self.business.monthly_budget_usd or None
+        from app.services import currency
+        lim, lim_cur = ((self.client.monthly_budget_usd, self.client.budget_currency) if self.client.monthly_budget_usd
+                        else (self.business.monthly_budget_usd, self.business.budget_currency))
+        limit = currency.amount_in(lim, lim_cur, self._money()) if lim else None  # the client's cap, in this budget's currency
         target_cpl = (float(limit) / (target * budget_analysis.WEEKS_PER_MONTH)) if (limit and target) else None
         plan = self.ctx["plan"]
         loc = ""
@@ -580,7 +589,7 @@ class Runner:
             loc = (campaign_settings.resolve(self.business, self.task.fields or {}).get("location") or {}).get("label") or ""
         except Exception:  # noqa: BLE001 - the label is informational
             loc = ""
-        return budget_analysis.analyse(draft=plan.draft, table=(self.ctx.get("keywords") or {}).get("keywords", []), cvr_range=cvr,
+        return budget_analysis.analyse(draft=plan.draft, table=self._kw_table(), cvr_range=cvr,
                                        cvr_basis=cvr_basis, weekly_target=target, budget_limit=float(limit) if limit else None,
                                        supplied_budget=supplied or None, target_cpl=round(target_cpl, 2) if target_cpl else None,
                                        history=history, ctr_range=ctr, targeting=loc, excluded=_structure_exclusions(plan.draft),
@@ -757,10 +766,11 @@ class Runner:
             p = {"kind": "CHANGE_BUDGET", "customer_id": self.account.customer_id,
                  "operations": [{"resource": "campaign_budget", "op": "update", "resource_name": camp["campaign_budget"],
                                  "fields": {"amount_micros": daily_budget_micros(new_m, self.account.currency_code)}}],
-                 "summary": {"campaign": self.campaign.name, "new_monthly": new_m, "new_daily": round(new_m / 30.4, 2)},
+                 "summary": {"campaign": self.campaign.name, "currency": (self.account.currency_code or "USD").upper(), "new_monthly": new_m,
+                             "new_daily": round(new_m / 30.4, 2)},
                  "internal": {"monthly_budget": new_m}, "target": {"campaign_id": self.campaign.id}}
             cur = self.campaign.monthly_budget_micros / 1e6
-            return (p, "BUDGET", f"Change budget of {self.campaign.name}: ${cur:,.0f} → ${new_m:,.0f}/month",
+            return (p, "BUDGET", f"Change budget of {self.campaign.name}: {_cs()}{cur:,.0f} → {_cs()}{new_m:,.0f}/month",
                     {"monthly_budget": cur, "daily_budget": self.campaign.daily_budget_micros / 1e6},
                     {"monthly_budget": new_m, "daily_budget": round(new_m / 30.4, 2)})
         if tt == "CHANGE_TARGET":
@@ -880,7 +890,7 @@ class Runner:
         if f.get("summary"):
             s = f["summary"]
             expected = (f"ESTIMATE: {s.get('expected_weekly_conversions')} leads/week (range {s.get('realistic_weekly_range')}) "
-                        f"at ~${s.get('daily_budget')}/day. Not a guarantee.")
+                        f"at ~{_cs()}{s.get('daily_budget')}/day. Not a guarantee.")
         explanation = ""
         try:
             ex, _ = ai_service.generate(self.db, "EXPLAIN", {"headline": self.ctx["title"],
@@ -924,7 +934,7 @@ class Runner:
             g["name"] = f"{g['name']} ({len(d['ad_groups']) + 1})"
         d["ad_groups"] = [*d.get("ad_groups", []), g]
         from app.services import budget_analysis
-        alloc = budget_analysis.allocate(d, (self.ctx.get("keywords") or {}).get("keywords", []))
+        alloc = budget_analysis.allocate(d, self._kw_table())
         d["budget_allocation"] = [{"ad_group": a["ad_group"], "percent": a["percent"]} for a in alloc]
         d["budget_allocation_basis"] = {a["ad_group"]: a["basis"] for a in alloc}
         top = max([v.version for v in self.db.scalars(select(CampaignPlan).where(CampaignPlan.task_id == parent.task_id,
@@ -966,6 +976,35 @@ class Runner:
         return row.summary
 
     # ---------------------------------------------------------------- flows
+    def _money(self) -> str:
+        return task_money(self.db, self.task)
+
+    def _kw_table(self) -> list[dict]:
+        """The keyword research table with every cost in the budget's currency (research sources report USD or their own account's)."""
+        from app.services import currency
+        return currency.rows_in((self.ctx.get("keywords") or {}).get("keywords", []), self._money())
+
+    def _check_budget_currency(self):
+        """A build never researches, drafts or prepares a budget in the wrong currency: once the client's Google Ads account uses another
+        currency, the converted budget must be confirmed first (POST /businesses/{id}/budget-currency resumes this task)."""
+        if self.task.task_type not in ("BUILD_CAMPAIGN", "CHANGE_BUDGET") or not self.business:
+            return
+        from app.services import currency
+        money = self._money()
+        rv = currency.review(self.db, self.business) if self.task.task_type == "BUILD_CAMPAIGN" else None
+        f = self.task.fields or {}
+        entered = (f.get("budget_currency") or self.business.budget_currency or currency.DEFAULT).upper()
+        if rv is None and (entered == money or not (f.get("monthly_budget") or f.get("max_cpc"))):
+            if entered != money:  # no amount to convert: a budget set from here on (typed or recommended) is in the account's currency
+                self.task.fields = {**f, "budget_currency": money}
+                flag_modified(self.task, "fields")
+            return
+        have = rv["from"] if rv else entered
+        self.task.fields = {**f, "currency_stop": True}
+        flag_modified(self.task, "fields")
+        raise Stop("AWAITING_BUDGET_DECISION", f"Confirm the budget in {money} first: the linked Google Ads account uses {money}, "
+                   f"the budget is in {have}.")
+
     def run(self):
         tt = self.task.task_type
         flow = FLOWS[tt]
@@ -992,13 +1031,23 @@ class Runner:
         self._execute(flow)
 
     def _execute(self, keys: list[str], *, label: dict | None = None):
-        """Run `keys` in order with this task's live events bound to it. A failure is recorded on the task, never raised."""
+        """Run `keys` in order with this task's live events bound to it. A failure is recorded on the task, never raised. Explanation
+        text written during the run uses the budget's currency; the setting is restored afterwards (worker threads are reused)."""
+        from app.services import currency
+        token = currency.display.set(self._money())
+        try:
+            self._execute_steps(keys, label=label)
+        finally:
+            currency.display.reset(token)
+
+    def _execute_steps(self, keys: list[str], *, label: dict | None = None):
         tt = self.task.task_type
         label = label or {}
         with research_events.bind(None, client_id=self.task.client_id, business_id=self.task.business_id, run_id=self.task.id):
             research_events.emit("audit_started", label.get("start") or f"{tt.replace('_', ' ').title()} started", task_type=tt,
                                  business=self.business.name if self.business else None, steps=keys)
             try:
+                self._check_budget_currency()
                 for key in keys:
                     self.step(label.get(key) or STEP_NAMES[key], getattr(self, f"s_{key}"), key)
                 self.task.status = "COMPLETED" if tt == "AUDIT_ONLY" else "AWAITING_APPROVAL"
@@ -1653,6 +1702,8 @@ def decide_budget(db: Session, actor: User, task_id: str, body: dict) -> Task:
     if t.status != "AWAITING_BUDGET_DECISION":
         raise ValidationFailed("This task is not waiting for a budget decision")
     decision = body.get("decision")
+    if (t.fields or {}).get("currency_stop"):
+        raise ValidationFailed("Confirm the budget's currency first: this task stopped because its budget is in another currency")
     if decision not in ("ACCEPT_RECOMMENDED", "KEEP_CURRENT", "ADJUST"):
         raise ValidationFailed("decision must be ACCEPT_RECOMMENDED, KEEP_CURRENT or ADJUST")
     from app.models import FeasibilityResult
@@ -1712,8 +1763,89 @@ def on_approval_executed(db: Session, approval_id: str, op_state: str) -> None:
             ("EXECUTED" if op_state == "SUCCEEDED" else "EXECUTION_FAILED")
 
 
+def _cs() -> str:
+    from app.services.currency import cs
+    return cs()
+
+
+def task_money(db: Session, t) -> str:
+    """The currency a task's amounts must be in: its campaign's Google Ads account, else the business's linked account, else USD."""
+    from app.services import currency
+    if getattr(t, "campaign_id", None):
+        camp = db.get(Campaign, t.campaign_id)
+        acct = db.get(GoogleAdsAccount, camp.google_ads_account_id) if camp else None
+        if acct is not None and acct.currency_code:
+            return acct.currency_code.upper()
+    b = db.get(Business, t.business_id) if getattr(t, "business_id", None) else None
+    return currency.money_currency(db, b) if b is not None else currency.DEFAULT
+
+
+def _currency_review(t: Task) -> dict | None:
+    """What a task stopped for currency offers: the business's conversion when the business budget is unconfirmed (builds), else the
+    conversion of the task's own figure. None when the task is not stopped for currency."""
+    from sqlalchemy.orm import object_session
+    from app.services import currency
+    f = t.fields or {}
+    db = object_session(t)
+    if db is None or t.status != "AWAITING_BUDGET_DECISION" or not f.get("currency_stop"):
+        return None
+    money = task_money(db, t)
+    b = db.get(Business, t.business_id) if t.business_id else None
+    if t.task_type == "BUILD_CAMPAIGN" and b is not None:
+        rv = currency.review(db, b)
+        if rv:
+            return {**rv, "kind": "business", "business_id": b.id}
+    field = "monthly_budget" if f.get("monthly_budget") else "max_cpc"
+    rv = currency._review(f.get(field), f.get("budget_currency") or currency.DEFAULT, money)
+    return {**rv, "kind": "task", "field": field} if rv else None
+
+
+def confirm_task_currency(db: Session, actor: User, task_id: str, body: dict) -> Task:
+    """A person confirms a stopped task's own figure in the account's currency; any other figure on it moves by today's rate."""
+    from app.services import currency
+    auth_service.require(actor, "tasks.run")
+    t = db.get(Task, task_id)
+    if not t:
+        raise NotFound("Task not found")
+    auth_service.require_client_access(db, actor, t.client_id)
+    rv = _currency_review(t)
+    if rv is None:
+        raise ValidationFailed("This task is not waiting for a currency confirmation")
+    if rv["kind"] == "business":
+        raise ValidationFailed(f"Confirm the client's budget in {rv['to']} first")
+    amount = float(body.get("monthly_budget") or body.get("amount") or 0)
+    if amount <= 0:
+        raise ValidationFailed("Enter an amount above zero.")
+    f = dict(t.fields or {})
+    have, money = rv["from"], rv["to"]
+    f[rv["field"]] = amount
+    if rv["field"] == "monthly_budget" and f.get("max_cpc"):
+        cpc = currency.amount_in(f["max_cpc"], have, money)
+        if cpc is None:
+            raise ValidationFailed(f"No exchange rate is available to convert the maximum CPC to {money}. Edit the task's maximum CPC.")
+        f["max_cpc"] = cpc
+    f["budget_currency"] = money
+    f.pop("currency_stop", None)
+    t.fields, t.status, t.error = f, "QUEUED", ""
+    activity.log(db, "task.currency_confirmed", actor=actor, entity="task", entity_id=t.id, client_id=t.client_id,
+                 details={"from": have, "to": money, "field": rv["field"], "old_amount": rv["amount"], "new_amount": amount,
+                          "rate": rv.get("rate"), "as_of": rv.get("as_of"), "source": rv.get("source"), "note": str(body.get("note") or "")[:500]})
+    return t
+
+
+def _task_currency(t: Task) -> str:
+    from sqlalchemy.orm import object_session
+    from app.services import currency
+    f = t.fields or {}
+    if f.get("budget_currency"):
+        return str(f["budget_currency"]).upper()
+    db = object_session(t)
+    b = db.get(Business, t.business_id) if db is not None and t.business_id else None
+    return currency.money_currency(db, b) if b is not None else currency.DEFAULT
+
+
 def serialize(t: Task) -> dict:
-    return {"id": t.id, "client_id": t.client_id, "business_id": t.business_id, "task_type": t.task_type,
+    return {"id": t.id, "currency": _task_currency(t), "currency_review": _currency_review(t), "client_id": t.client_id, "business_id": t.business_id, "task_type": t.task_type,
             "campaign_id": t.campaign_id, "ad_group_id": t.ad_group_id, "ad_id": t.ad_id, "fields": t.fields,
             "human_plan": t.human_plan, "note": t.note, "status": t.status, "current_step": t.current_step, "steps": t.steps,
             "error": t.error, "intake": t.intake, "approval_id": t.approval_id, "plan_id": t.plan_id, "source_type": t.source_type,

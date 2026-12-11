@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.services.currency import cs as _cs
 from app.models import Business, Client, GoogleAdsAccount
 from app.services import clients_service, settings_service
 
@@ -109,9 +110,14 @@ def validate(db: Session, business: Business, client: Client, task_type: str, fi
             issues.append(_issue("TARGET_ABOVE_CLIENT_TARGET", "QUESTION", "weekly_target",
                                  f"This campaign's target ({target:g}/week) exceeds the client's total weekly target ({client.weekly_conversion_target:g}).",
                                  "Should the client's target be raised, or this one lowered?"))
-        if client.monthly_budget_usd and monthly and abs(monthly - client.monthly_budget_usd) / client.monthly_budget_usd > 0.25:
+        from app.services import currency
+        money = (fields.get("budget_currency") or currency.money_currency(db, business)).upper()
+        agreed = currency.amount_in(client.monthly_budget_usd, client.budget_currency, money) if client.monthly_budget_usd else None
+        if agreed and monthly and abs(monthly - agreed) / agreed > 0.25:
             issues.append(_issue("BUDGET_DIFFERS_FROM_CLIENT", "QUESTION", "monthly_budget",
-                                 f"${monthly:,.0f}/month differs by more than 25% from the client's agreed budget (${client.monthly_budget_usd:,.0f}).",
+                                 f"{_cs(money)}{monthly:,.0f}/month differs by more than 25% from the client's agreed budget "
+                                 f"({_cs(money)}{agreed:,.0f}" + (f", {_cs(client.budget_currency)}{client.monthly_budget_usd:,.0f}"
+                                                                  if (client.budget_currency or "USD").upper() != money else "") + ").",
                                  "Was a different budget agreed with the client?"))
     for i in issues:
         if i["severity"] == "QUESTION" and i["code"] in clar:

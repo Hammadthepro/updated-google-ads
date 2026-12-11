@@ -5,7 +5,8 @@ import { api } from "../api/client";
 import { useAuth } from "../lib/auth";
 import { useAction, useClients } from "../lib/hooks";
 import { IntelligencePanel } from "../components/IntelligencePanel";
-import { Badge, Button, Card, dt, EmptyState, ErrorBox, Field, Input, PageHeader, Spinner, StatusBadge, Table } from "../components/ui";
+import { CurrencyReview } from "../components/CurrencyReview";
+import { Badge, Button, Card, dt, EmptyState, ErrorBox, Field, Input, money, PageHeader, Spinner, StatusBadge, Table } from "../components/ui";
 import { SectionTabs } from "../components/SectionTabs";
 
 export function Clients() {
@@ -90,6 +91,7 @@ export function ClientDetail() {
         <Link to={`/tasks?client=${c.id}`}><Button>Run a task</Button></Link></>} />
       <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-8">
+        {c.currency_review && <CurrencyReview review={c.currency_review} businessId={c.businesses?.[0]?.id} invalidate={[["client", id!]]} />}
         <Card title="Businesses">
           <Table rows={c.businesses} columns={[
             { key: "name", label: "Business", render: (x) => <Link className="font-medium text-brand-700 hover:underline" to={`/businesses/${x.id}`}>{x.name}</Link> },
@@ -106,7 +108,7 @@ export function ClientDetail() {
               { key: "name", label: "Campaign", render: (x) => <span className="font-medium">{x.name}</span> },
               { key: "campaign_type", label: "Type", render: (x) => <>{x.campaign_type} {x.read_only && <Badge>read-only in V1</Badge>}</> },
               { key: "status", label: "Status", render: (x) => <StatusBadge value={x.status} /> },
-              { key: "daily_budget", label: "Daily budget", render: (x) => `$${x.daily_budget.toFixed(2)}` },
+              { key: "daily_budget", label: "Daily budget", render: (x) => money(x.daily_budget, x.currency ?? c.currency) },
               { key: "weekly_target", label: "Weekly target" },
               { key: "ad_groups", label: "Ad groups", render: (x) => x.ad_groups.length },
               { key: "created_by_app", label: "Created here", render: (x) => x.created_by_app ? <Badge tone="blue">yes</Badge> : "" },
@@ -119,7 +121,7 @@ export function ClientDetail() {
           <p className="mb-3 text-xs text-muted">Client-level target for all campaigns combined. Weekly reports compare against this and against each campaign's own target.</p>
           <div className="grid gap-3">
             <Field label="Weekly conversion target (leads)"><Input type="number" disabled={!can("clients.edit")} value={tg.weekly ?? String(c.weekly_conversion_target ?? 0)} onChange={(e) => setTg({ ...tg, weekly: e.target.value })} /></Field>
-            <Field label="Agreed monthly ad budget ($)" hint="Optional: leave 0 to use the recommended budget"><Input type="number" disabled={!can("clients.edit")} value={tg.budget ?? String(c.monthly_budget_usd ?? 0)} onChange={(e) => setTg({ ...tg, budget: e.target.value })} /></Field>
+            <Field label={`Agreed monthly ad budget (${c.budget_currency ?? c.currency ?? "USD"})`} hint="Optional: leave 0 to use the recommended budget"><Input type="number" disabled={!can("clients.edit")} value={tg.budget ?? String(c.monthly_budget_usd ?? 0)} onChange={(e) => setTg({ ...tg, budget: e.target.value })} /></Field>
           </div>
           {can("clients.edit") && (
             <div className="mt-3 flex items-center gap-3">

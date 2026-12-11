@@ -88,13 +88,21 @@ class BudgetCurrencyIn(BaseModel):
 
 
 @router.post("/businesses/{business_id}/budget-currency", tags=["clients"])
-def confirm_budget_currency(business_id: str, body: BudgetCurrencyIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Confirm the budget in the linked account's currency (after a proposed conversion, or typed when no rate is available)."""
+def confirm_budget_currency(business_id: str, body: BudgetCurrencyIn, sync: bool = False, user: User = Depends(current_user),
+                            db: Session = Depends(get_db)):
+    """Confirm the budget in the linked account's currency (after a proposed conversion, or typed when no rate is available). Builds
+    that stopped only for this confirmation are resumed."""
+    from app.api.routers.workflow import dispatch
+    from app.services import tasks_service
     auth_service.require(user, "clients.edit")
     b = clients_service.get_business(db, user, business_id)
     currency.confirm(db, user, b, body.monthly_budget, body.note)
+    resumed = currency.take_stopped_tasks(db, b)
     db.commit()
-    return clients_service.serialize_business(b)
+    for tid in resumed:
+        tasks_service.run_task(tid) if sync else dispatch(tid)
+    db.expire_all()
+    return {**clients_service.serialize_business(db.get(type(b), business_id)), "resumed_task_ids": resumed}
 
 
 # ------------------------------------------------------------------ Google Ads accounts
@@ -178,6 +186,7 @@ def structure(client_id: str, user: User = Depends(require("clients.view")), db:
     """Campaign → ad group → ad/keyword tree from the mirror (refreshed from the selected adapter)."""
     auth_service.require_client_access(db, user, client_id)
     out = []
+    acct_cur = {a.id: (a.currency_code or "USD").upper() for a in db.scalars(select(GoogleAdsAccount).where(GoogleAdsAccount.client_id == client_id))}
     for c in db.scalars(select(Campaign).where(Campaign.client_id == client_id).order_by(Campaign.name)):
         groups = []
         for g in db.scalars(select(AdGroup).where(AdGroup.campaign_id == c.id).order_by(AdGroup.name)):
@@ -189,7 +198,9 @@ def structure(client_id: str, user: User = Depends(require("clients.view")), db:
                                         for k in db.scalars(select(Keyword).where(Keyword.ad_group_id == g.id))]})
         negs = [{"text": n.text, "match_type": n.match_type, "level": n.level}
                 for n in db.scalars(select(NegativeKeyword).where(NegativeKeyword.campaign_id == c.id))]
+        acct = None if c.google_ads_account_id in acct_cur else db.get(GoogleAdsAccount, c.google_ads_account_id)
         out.append({"id": c.id, "name": c.name, "status": c.status, "campaign_type": c.campaign_type, "read_only": c.is_read_only,
+                    "currency": acct_cur.get(c.google_ads_account_id) or ((acct.currency_code if acct else "") or "USD").upper(),
                     "business_id": c.business_id, "daily_budget": c.daily_budget_micros / 1e6, "monthly_budget": c.monthly_budget_micros / 1e6,
                     "weekly_target": c.weekly_conversion_target, "bidding_strategy": c.bidding_strategy, "locations": c.locations,
                     "external_resource_name": c.external_resource_name, "created_by_app": c.created_by_app,

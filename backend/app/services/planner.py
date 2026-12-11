@@ -265,11 +265,34 @@ def location_ops(campaign_ref: str, business: Business, fields: dict, settings: 
                                       "address": {"street_address": business.address, "country_code": "US"}}}}]
 
 
+DEFAULT_MAX_CPC_USD = 15.0
+
+
+def max_cpc_micros(fields: dict, currency_code: str) -> int:
+    """The target-spend CPC ceiling. A typed max CPC is in the account's currency; the fallback is USD 15, converted (in a PKR account
+    PKR 15 would be about 5 US cents and the campaign would barely serve)."""
+    from app.core.errors import ValidationFailed
+    from app.services import currency
+    if fields.get("max_cpc"):
+        return to_micros(float(fields["max_cpc"]))
+    amount, _ = currency.convert(DEFAULT_MAX_CPC_USD, "USD", currency_code)
+    if amount is None:
+        raise ValidationFailed(f"No exchange rate is available to set the default maximum CPC in {currency_code}. "
+                               f"Enter a maximum CPC in {currency_code} on the task.")
+    return to_micros(amount)
+
+
 def build_campaign_payload(db: Session, task: Task, business: Business, account: GoogleAdsAccount | None, draft: dict) -> dict:
+    from app.services import currency
     t = _Temp()
     fields = task.fields or {}
     monthly = float(fields.get("monthly_budget") or 0)
-    daily_micros = daily_budget_micros(monthly, getattr(account, "currency_code", None))
+    money = (getattr(account, "currency_code", None) or currency.money_currency(db, business)).upper()
+    entered_in = (fields.get("budget_currency") or business.budget_currency or currency.DEFAULT).upper()
+    if monthly and entered_in != money:
+        from app.core.errors import ValidationFailed
+        raise ValidationFailed(f"Confirm the budget in {money} first: the linked Google Ads account uses {money}, the budget is in {entered_in}.")
+    daily_micros = daily_budget_micros(monthly, money)
     b_ref, c_ref = t.next(), t.next()
     # Preparation does not need an account. Without one, duplicate-name and shared-list checks happen when the draft is bound to one.
     existing_names = {c.get("name") for c in registry.get("google_ads").list_campaigns(account.customer_id)} if account else set()
@@ -279,7 +302,7 @@ def build_campaign_payload(db: Session, task: Task, business: Business, account:
     renamed = name != draft["campaign_name"]
     draft = {**draft, "campaign_name": name}
     bidding = ({"maximize_conversions": {}} if draft["bidding_strategy"] == "MAXIMIZE_CONVERSIONS"
-               else {"target_spend": {"cpc_bid_ceiling_micros": to_micros(float(fields.get("max_cpc") or 15))}})
+               else {"target_spend": {"cpc_bid_ceiling_micros": max_cpc_micros(fields, money)}})
     ops = [
         {"resource": "campaign_budget", "op": "create", "temp_id": b_ref,
          "fields": {"name": f"{draft['campaign_name']} budget", "amount_micros": daily_micros,
@@ -355,7 +378,7 @@ def build_campaign_payload(db: Session, task: Task, business: Business, account:
                 {"resource": "campaign_asset", "op": "create",
                  "fields": {"campaign": f"temp:{c_ref}", "asset": f"temp:{a_ref}", "field_type": "CALLOUT"}}]
     return {"kind": "BUILD_CAMPAIGN", "customer_id": account.customer_id if account else None, "operations": ops,
-            "summary": {"campaign_name": draft["campaign_name"], "daily_budget": daily_micros / 1e6, "monthly_budget": monthly,
+            "summary": {"campaign_name": draft["campaign_name"], "currency": money, "daily_budget": daily_micros / 1e6, "monthly_budget": monthly,
                         "bidding_strategy": draft["bidding_strategy"], "ad_groups": [g["name"] for g in draft["ad_groups"]],
                         "keywords": sum(len(g.get("keywords", [])) for g in draft["ad_groups"]),
                         "negatives": len(negs) + len(PATTERN_NEGATIVES), "status_on_create": "PAUSED",

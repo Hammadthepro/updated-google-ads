@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
+import { money } from "../ui";
 
 export type Col<T> = {
   key: string;
@@ -14,7 +15,7 @@ export type Filter<T> = { key: string; label: string; options: { value: string; 
 const compactFmt = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 /** 12,400 → 12.4K; null stays null (never 0). */
 export const compact = (v: unknown) => (typeof v === "number" ? (Math.abs(v) < 1000 ? v.toLocaleString("en-US") : compactFmt.format(v)) : null);
-export const usd = (v: unknown) => (typeof v === "number" ? `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null);
+export const usd = (v: unknown) => (typeof v === "number" ? money(v, "USD") : null);  // provider research data is genuinely USD
 
 /** Search, sort, filters and pagination over rows already in memory. A null value sorts last in both directions. */
 export function DataTable<T>({ rows, cols, label, filters = [], pageSize = 25, initialSort, empty = "None recorded.", search = true }: {

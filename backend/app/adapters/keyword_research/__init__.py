@@ -41,7 +41,8 @@ def _competition(m) -> str | None:
     return None if name in (None, "UNSPECIFIED", "UNKNOWN", "0", "") else name
 
 
-def idea_row(text: str, m, *, retrieved_at: str, location: list[str], language: str, network: str, seeds: list[str], page_url: str = "") -> dict:
+def idea_row(text: str, m, *, retrieved_at: str, location: list[str], language: str, network: str, seeds: list[str], page_url: str = "",
+             currency: str = "USD") -> dict:
     """One keyword idea with its provenance. Missing metrics are None and listed in ``metrics_unavailable``; nothing is zero-filled."""
     avg_cpc = _present(m, "average_cpc_micros")  # historical average CPC: requested with include_average_cpc; Google may omit it
     row = {"keyword": text, "avg_monthly_searches": _present(m, "avg_monthly_searches"), "competition": _competition(m),
@@ -50,6 +51,7 @@ def idea_row(text: str, m, *, retrieved_at: str, location: list[str], language: 
            "high_top_of_page_bid_micros": _present(m, "high_top_of_page_bid_micros"),
            "average_cpc_micros": avg_cpc, "cpc": round(avg_cpc / 1e6, 2) if avg_cpc else None,
            "cpc_kind": "historical_average_cpc" if avg_cpc else None,
+           "cpc_currency": currency,  # Keyword Planner reports costs in the researching account's currency
            "source": "LIVE", "provider": "google_keyword_planner", "retrieved_at": retrieved_at, "location": location, "language": language,
            "network": network, "seed_keywords": seeds, "seed_url": page_url}
     row["metrics_unavailable"] = [k for k in ("avg_monthly_searches", "competition", "competition_index", "low_top_of_page_bid_micros",
@@ -129,13 +131,26 @@ class GoogleKeywordPlannerAdapter(KeywordResearchAdapter):
             out = []
             retrieved = clock.now().isoformat()
             location = list(req.geo_target_constants)
+            cur = self._currency(cid)
             for idea in svc.generate_keyword_ideas(request=req):
                 row = idea_row(idea.text, idea.keyword_idea_metrics, retrieved_at=retrieved, location=location,
-                               language=req.language, network="GOOGLE_SEARCH", seeds=list(seeds), page_url=page_url)
+                               language=req.language, network="GOOGLE_SEARCH", seeds=list(seeds), page_url=page_url, currency=cur)
                 row["operation"] = "GenerateKeywordIdeas"
                 out.append(row)
             return out
         return self.ads._read(run)
+
+    def _currency(self, cid: str) -> str:
+        """The researching account's currency (Keyword Planner reports CPCs and bids in it), read once per account. "UNKNOWN" when it cannot
+        be read: those costs are then left unmeasured rather than assumed to be USD."""
+        cache = self.__dict__.setdefault("_currencies", {})
+        if cid not in cache:
+            try:
+                rows = self.ads._search(cid, "SELECT customer.currency_code FROM customer LIMIT 1")
+                cache[cid] = (rows[0].customer.currency_code if rows else "") or "UNKNOWN"
+            except Exception:  # noqa: BLE001 - not cached: the next request tries again
+                return "UNKNOWN"
+        return cache[cid]
 
     def historical_metrics(self, customer_id, keywords, *, location_ids=None, language="en"):
         """KeywordPlanIdeaService.GenerateKeywordHistoricalMetrics for the shortlisted keywords themselves (read-only), in the measurement
@@ -157,9 +172,10 @@ class GoogleKeywordPlannerAdapter(KeywordResearchAdapter):
             retrieved = clock.now().isoformat()
             location = list(req.geo_target_constants)
             out = []
+            cur = self._currency(cid)
             for res in resp.results:
                 row = idea_row(res.text, res.keyword_metrics, retrieved_at=retrieved, location=location, language=req.language,
-                               network="GOOGLE_SEARCH", seeds=[])
+                               network="GOOGLE_SEARCH", seeds=[], currency=cur)
                 row.update(close_variants=list(res.close_variants), operation="GenerateKeywordHistoricalMetrics")
                 out.append(row)
             return out

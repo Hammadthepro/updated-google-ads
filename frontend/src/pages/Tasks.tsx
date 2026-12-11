@@ -1,4 +1,5 @@
 import { BudgetBreakdown } from "../components/BudgetBreakdown";
+import { CurrencyReview } from "../components/CurrencyReview";
 import { ScheduleChoice } from "../components/campaignBuild/ScheduleChoice";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -64,17 +65,18 @@ export function BudgetDecision({ task }: { task: any }) {
   const done = { onSuccess: () => { qc.invalidateQueries({ queryKey: ["task", task.id] }); } };
   if (!f) return <Spinner />;
   const s = f.summary;
+  const cur: string = task.currency ?? "USD";
   if (s.forecast_status === "unavailable") {  // nothing measured: no recommendation exists, only the team's own budget
     const pd = s.post_draft ?? {};
     const agreed = Number(s.monthly_budget) > 0 ? String(s.monthly_budget) : "";  // the client's agreed budget, already entered on the client
     const chosen = budget ?? agreed;
     return (
       <Card title="Budget needed — forecast unavailable">
-        {task.plan_id && <div className="mb-4"><BudgetBreakdown taskId={task.id} defaultOpen /></div>}
+        {task.plan_id && <div className="mb-4"><BudgetBreakdown taskId={task.id} defaultOpen currency={cur} /></div>}
         <Notice tone="red"><b>Forecast unavailable — research incomplete.</b> No selected keyword has a measured search volume or CPC, so no budget is recommended and no results are estimated.</Notice>
         {(pd.provider_failures ?? []).length > 0 && <ul className="mt-2 list-disc pl-5 text-sm text-fg" aria-label="Why metrics are missing">{pd.provider_failures.map((x: string) => <li key={x}>{x}</li>)}</ul>}
         <div className="mt-3 flex flex-wrap items-end gap-2">
-          <div className="w-48"><Input type="number" aria-label="Client's monthly budget" placeholder="Client's monthly budget $" value={chosen} onChange={(e) => setBudget(e.target.value)} /></div>
+          <div className="w-48"><Input type="number" aria-label="Client's monthly budget" placeholder={`Client's monthly budget (${cur})`} value={chosen} onChange={(e) => setBudget(e.target.value)} /></div>
           <Button variant="primary" disabled={!(Number(chosen) > 0) || decide.isPending} onClick={() => decide.mutate({ decision: "ADJUST", monthly_budget: Number(chosen), note: note || "Client budget entered; no measured forecast" }, done)}>Use this budget and continue</Button>
         </div>
         <p className="mt-2 text-xs text-muted">Or fix the data providers (Integrations: Keyword Planner, DataForSEO) and run the research again for a measured forecast.</p>
@@ -83,19 +85,19 @@ export function BudgetDecision({ task }: { task: any }) {
   }
   return (
     <Card title="Budget decision needed (estimate)">
-      {task.plan_id && <div className="mb-4"><BudgetBreakdown taskId={task.id} defaultOpen /></div>}
-      <p className="text-sm text-muted">With ${s.monthly_budget}/month the expected result is <b>{s.expected_weekly_conversions}</b> leads/week (range {s.realistic_weekly_range.join("–")}) against a target of <b>{s.weekly_target}</b>. This is <StatusBadge value={f.status} />. Estimates are not guarantees.</p>
+      {task.plan_id && <div className="mb-4"><BudgetBreakdown taskId={task.id} defaultOpen currency={cur} /></div>}
+      <p className="text-sm text-muted">With {money(s.monthly_budget, cur)}/month the expected result is <b>{s.expected_weekly_conversions}</b> leads/week (range {s.realistic_weekly_range.join("–")}) against a target of <b>{s.weekly_target}</b>. This is <StatusBadge value={f.status} />. Estimates are not guarantees.</p>
       <div className="mt-4 grid gap-3 md:grid-cols-3">
         <div className="rounded-lg border border-rule p-3 text-sm">
           <div className="font-semibold">Accept recommended budget</div>
-          <div className="mt-1 text-2xl font-semibold">{s.recommended_monthly_budget ? `$${s.recommended_monthly_budget.toLocaleString()}` : "—"}<span className="text-sm font-normal text-muted"> /month</span></div>
+          <div className="mt-1 text-2xl font-semibold">{s.recommended_monthly_budget ? money(s.recommended_monthly_budget, cur) : "—"}<span className="text-sm font-normal text-muted"> /month</span></div>
           <div className="text-muted">Reaches {s.weekly_target} leads/week at the expected cost per lead.</div>
           <div className="mt-3"><Button variant="primary" disabled={!s.recommended_monthly_budget || decide.isPending} onClick={() => decide.mutate({ decision: "ACCEPT_RECOMMENDED", note }, done)}>Accept and continue</Button></div>
         </div>
         <div className="rounded-lg border border-rule p-3 text-sm">
           <div className="font-semibold">Adjust budget and/or target</div>
           <div className="mt-2 grid gap-2">
-            <Input type="number" aria-label="New monthly budget" placeholder={`Monthly budget (now ${s.monthly_budget})`} value={budget ?? ""} onChange={(e) => setBudget(e.target.value)} />
+            <Input type="number" aria-label="New monthly budget" placeholder={`Monthly budget in ${cur} (now ${s.monthly_budget})`} value={budget ?? ""} onChange={(e) => setBudget(e.target.value)} />
             <Input type="number" aria-label="New weekly target" placeholder={`Weekly target (now ${s.weekly_target}; ~${s.achievable_weekly_target} achievable)`} value={target} onChange={(e) => setTarget(e.target.value)} />
           </div>
           <div className="mt-3"><Button disabled={(!budget && !target) || decide.isPending} onClick={() => decide.mutate({ decision: "ADJUST", monthly_budget: budget ? Number(budget) : undefined, weekly_target: target ? Number(target) : undefined, note }, done)}>Apply and continue</Button></div>
@@ -128,6 +130,7 @@ export function TaskForm() {
   const [note, setNote] = useState("");
   const [showOpt, setShowOpt] = useState(false);
   const client = clients.data?.find((c: any) => c.id === clientId);
+  const cur: string = client?.currency ?? "USD";
   const structure = useQuery({ queryKey: ["structure", clientId], enabled: !!clientId, queryFn: () => api.get(`/clients/${clientId}/structure`) });
   // every campaign a plan can build on: synced Google Ads campaigns AND approved/pending internal plans that are not published yet
   const options = useQuery({ queryKey: ["campaign-options", clientId], enabled: !!clientId, queryFn: () => api.get(`/clients/${clientId}/campaign-options`) });
@@ -156,7 +159,7 @@ export function TaskForm() {
     const num = (k: string, label: string, hint?: string) => out.push(<Field key={k} label={label} hint={hint}><Input type="number" value={f[k] ?? ""} onChange={(e) => set(k, e.target.value)} /></Field>);
     if (type === "BUILD_CAMPAIGN") {
       out.push(<FieldGroup key="goal" label="Goal · Campaign type" hint="Fixed in V1"><div className="flex gap-2 py-2"><Badge tone="blue">Leads (conversions)</Badge><Badge tone="blue">Search</Badge></div></FieldGroup>);
-      num("monthly_budget", "Monthly budget ($)", "Any amount — feasibility warns if too low");
+      num("monthly_budget", `Monthly budget (${cur})`, "Any amount — feasibility warns if too low");
       num("weekly_target", "Weekly conversion target");
       const areas: string[] | undefined = f.service_areas;
       if (areas) {
@@ -187,14 +190,14 @@ export function TaskForm() {
     if (type === "ADD_KEYWORDS") out.push(<Field key="sw" label="Starter words (optional, comma separated)"><Input value={f.starter_words ?? ""} onChange={(e) => set("starter_words", e.target.value)} /></Field>);
     if (type === "EDIT_AD") out.push(<Field key="cr" label="What to change (optional)"><Input value={f.change_request ?? ""} placeholder="e.g. lead with speed" onChange={(e) => set("change_request", e.target.value)} /></Field>);
     if (type === "PAUSE_AD") out.push(<Field key="r" label="Reason (optional)"><Input value={f.reason ?? ""} onChange={(e) => set("reason", e.target.value)} /></Field>);
-    if (type === "CHANGE_BUDGET") num("monthly_budget", "New monthly budget ($)", campaign ? `Current: $${campaign.monthly_budget.toFixed(0)}/month` : undefined);
+    if (type === "CHANGE_BUDGET") num("monthly_budget", `New monthly budget (${campaign?.currency ?? cur})`, campaign ? `Current: ${money(campaign.monthly_budget, campaign.currency ?? cur)}/month` : undefined);
     if (type === "CHANGE_TARGET") num("weekly_target", "New weekly conversion target", campaign ? `Current: ${campaign.weekly_target}` : undefined);
     if (type === "CHANGE_LOCATIONS") {
       num("radius_miles", "Radius (miles)");
       out.push(<Field key="z" label="or ZIP codes (comma separated)"><Input value={f.zip_text ?? ""} onChange={(e) => set("zip_text", e.target.value)} /></Field>);
     }
     return out;
-  }, [type, f, business, campaign, adGroup, newArea]);
+  }, [type, f, business, campaign, adGroup, newArea, cur]);
 
   const buildBody = () => {
     const fields: any = { ...f };
@@ -297,6 +300,7 @@ export function TaskDetail() {
     refetchInterval: (query) => (TERMINAL.includes((query.state.data as any)?.status) ? false : 1500) });
   if (q.isLoading || !q.data) return <Spinner />;
   const t = q.data;
+  const review = t.currency_review;  // set only while this task is stopped for its budget's currency
   return (
     <div className="space-y-6">
       <PageHeader title={t.task_type.replace(/_/g, " ")} subtitle={<>Task {t.id.slice(0, 8)} · {dt(t.created_at)}</>}
@@ -313,7 +317,8 @@ export function TaskDetail() {
         : t.status === "FAILED" && <Notice tone="red"><AiErrorText text={t.error} className="break-words" /></Notice>}
       {TERMINAL.includes(t.status) && <AccountBinding task={t} />}
       {(t.revision?.available || t.revision?.reason || t.draft_attempts?.at(-1)?.kind === "revision") && <DraftRevision task={t} />}
-      {t.status === "AWAITING_BUDGET_DECISION" && <BudgetDecision task={t} />}
+      {review && <CurrencyReview review={review} businessId={t.business_id} taskId={t.id} invalidate={[["task", t.id], ["client", t.client_id]]} />}
+      {t.status === "AWAITING_BUDGET_DECISION" && !review && <BudgetDecision task={t} />}
       {t.status === "AWAITING_APPROVAL" && <Notice tone="amber">The workflow stopped at the approval stage. Nothing has been changed in Google Ads.</Notice>}
       {WORKSPACE_TYPES.includes(t.task_type) && <BuildWorkspace task={t} active={!TERMINAL.includes(t.status)} />}
       <Card title="Workflow steps">
@@ -331,7 +336,7 @@ export function TaskDetail() {
           {!TERMINAL.includes(t.status) && <Spinner label="Running…" />}
         </ol>
       </Card>
-      <Card title="Task input"><TaskInput fields={t.fields} humanPlan={t.human_plan} note={t.note} /></Card>
+      <Card title="Task input"><TaskInput fields={t.fields} humanPlan={t.human_plan} note={t.note} currency={t.currency} /></Card>
     </div>
   );
 }
@@ -340,11 +345,11 @@ const INPUT_LABELS: Record<string, string> = { monthly_budget: "Monthly budget",
   services: "Services", service_areas: "Target locations" };
 const HIDDEN_INPUT = new Set(["draft_attempts", "usage_reservation", "service_areas_source"]);
 
-function TaskInput({ fields, humanPlan, note }: { fields: Record<string, unknown>; humanPlan?: string; note?: string }) {
+function TaskInput({ fields, humanPlan, note, currency }: { fields: Record<string, unknown>; humanPlan?: string; note?: string; currency?: string }) {
   const show = (v: unknown) => Array.isArray(v) ? v.join(", ") : v && typeof v === "object" ? JSON.stringify(v) : String(v);
   const rows: [string, string][] = Object.entries(fields ?? {}).filter(([k, v]) => !HIDDEN_INPUT.has(k) && v !== null && v !== undefined && v !== "")
     .map(([k, v]) => [INPUT_LABELS[k] ?? k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()),
-      k === "monthly_budget" && typeof v === "number" ? money(v) : show(v)]);  // budgets are always USD
+      k === "monthly_budget" && typeof v === "number" ? money(v, currency ?? "USD") : show(v)]);
   if (humanPlan) rows.push(["Human plan", humanPlan]);
   if (note) rows.push(["Note", note]);
   return (

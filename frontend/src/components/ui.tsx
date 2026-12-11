@@ -249,7 +249,12 @@ function fmt(v: unknown): ReactNode {
   if (typeof v === "object") return <code className="font-mono text-xs">{JSON.stringify(v)}</code>;
   return String(v);
 }
-export const money = (v?: number | null) => (v === null || v === undefined ? "—" : `$${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+export const money = (v?: number | null, currency: string | null = "USD") => {
+  if (v === null || v === undefined) return "—";
+  const c = (currency || "USD").toUpperCase();
+  try { return new Intl.NumberFormat(undefined, { style: "currency", currency: c, maximumFractionDigits: 2 }).format(v); }
+  catch { return `${c} ${v.toLocaleString(undefined, { maximumFractionDigits: 2 })}`; }
+};
 export const pct = (v?: number | null) => (v === null || v === undefined ? "—" : `${(v * 100).toFixed(1)}%`);
 export const dt = (v?: string | null) => (v ? new Date(v).toLocaleString() : "—");
 /** Short relative time for lists ("4 min ago", "Yesterday"); the absolute time stays in the title attribute. */

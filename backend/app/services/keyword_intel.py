@@ -91,7 +91,8 @@ def dataforseo_values(row: dict) -> dict:
     usd = lambda v: int(round(float(v) * 1e6)) if isinstance(v, (int, float)) else None  # noqa: E731
     return {"avg_monthly_searches": row.get("search_volume"), "competition": row.get("competition_level"),
             "low_top_of_page_bid_micros": usd(row.get("low_top_of_page_bid")), "high_top_of_page_bid_micros": usd(row.get("high_top_of_page_bid")),
-            "cpc": row.get("cpc"), "competition_index": row.get("competition_index"), "monthly_searches": row.get("monthly_searches")}
+            "cpc": row.get("cpc"), "competition_index": row.get("competition_index"), "monthly_searches": row.get("monthly_searches"),
+            "cpc_currency": "USD"}  # DataForSEO reports Google Ads costs in USD
 
 
 def dataforseo_metrics(row: dict) -> dict:

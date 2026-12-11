@@ -4,9 +4,9 @@ import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import { useAuth } from "../lib/auth";
 import { useAction } from "../lib/hooks";
-import { compact, DataTable, usd } from "./report/DataTable";
+import { compact, DataTable } from "./report/DataTable";
 import type { Col } from "./report/DataTable";
-import { Badge, Button, ConfirmDialog, ErrorBox, Evidence, Field, Input, Notice, Select, Textarea } from "./ui";
+import { Badge, Button, ConfirmDialog, ErrorBox, Evidence, Field, Input, money, Notice, Select, Textarea } from "./ui";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const pct = (v: number | null | undefined, d = 1) => (typeof v === "number" ? `${(v * 100).toFixed(d)}%` : "—");
@@ -14,7 +14,7 @@ const PACING: Record<string, [string, string]> = { on_track: ["On track", "green
 const GOAL: Record<string, [string, string]> = { achieved: ["Goal achieved", "green"], under_goal: ["Below goal", "red"], no_goal: ["No weekly goal", "slate"] };
 
 /** The client's reporting preferences: report day and timezone, weekly goal, monthly cap, target cost per conversion, email. */
-export function ReportingPreferences({ clientId }: { clientId: string }) {
+export function ReportingPreferences({ clientId, currency = "USD" }: { clientId: string; currency?: string }) {
   const { can } = useAuth();
   const qc = useQueryClient();
   const q = useQuery<any>({ queryKey: ["reporting-prefs", clientId], enabled: !!clientId, queryFn: () => api.get(`/clients/${clientId}/reporting-preferences`) });
@@ -29,15 +29,15 @@ export function ReportingPreferences({ clientId }: { clientId: string }) {
   return (
     <details className="rounded-lg border border-rule bg-sheet">
       <summary className="cursor-pointer px-5 py-3 text-[13px] font-semibold text-fg">Reporting preferences
-        <span className="ml-2 font-normal text-muted">{p.report_weekday_label}s · {p.report_timezone} · goal {p.weekly_conversion_goal || "not set"}/week · cap {p.monthly_budget_cap ? `$${p.monthly_budget_cap.toLocaleString()}` : "not set"}</span></summary>
+        <span className="ml-2 font-normal text-muted">{p.report_weekday_label}s · {p.report_timezone} · goal {p.weekly_conversion_goal || "not set"}/week · cap {p.monthly_budget_cap ? money(p.monthly_budget_cap, currency) : "not set"}</span></summary>
       <div className="space-y-4 border-t border-rule px-5 py-4">
         <p className="text-xs text-muted">The report covers the last completed week ({p.current_week.start} – {p.current_week.end}) and is created once on {p.report_weekday_label} in {p.report_timezone} ({p.timezone_source}).</p>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Field label="Reporting day"><Select aria-label="Reporting day" value={String(f.report_weekday ?? 0)} onChange={(e) => setF({ ...f, report_weekday: Number(e.target.value) })} options={DAYS.map((d, i) => ({ value: String(i), label: d }))} /></Field>
           <Field label="Timezone" hint={errs.report_timezone ?? "Blank = the Google Ads account's timezone"}><Input aria-label="Timezone" value={f.report_timezone ?? ""} placeholder={p.report_timezone} onChange={(e) => setF({ ...f, report_timezone: e.target.value })} /></Field>
           <Field label="Weekly conversion goal" hint={errs.weekly_conversion_goal}><Input aria-label="Weekly conversion goal" type="number" min={0} value={f.weekly_conversion_goal ?? ""} onChange={(e) => setF({ ...f, weekly_conversion_goal: e.target.value })} /></Field>
-          <Field label="Monthly budget cap ($)" hint={errs.monthly_budget_cap}><Input aria-label="Monthly budget cap" type="number" min={0} value={f.monthly_budget_cap ?? ""} onChange={(e) => setF({ ...f, monthly_budget_cap: e.target.value })} /></Field>
-          <Field label="Target cost per conversion ($)" hint={errs.target_cost_per_conversion ?? (p.derived_target_cost_per_conversion ? `Blank = cap ÷ goal ≈ $${p.derived_target_cost_per_conversion}` : undefined)}>
+          <Field label={`Monthly budget cap (${currency})`} hint={errs.monthly_budget_cap}><Input aria-label="Monthly budget cap" type="number" min={0} value={f.monthly_budget_cap ?? ""} onChange={(e) => setF({ ...f, monthly_budget_cap: e.target.value })} /></Field>
+          <Field label={`Target cost per conversion (${currency})`} hint={errs.target_cost_per_conversion ?? (p.derived_target_cost_per_conversion ? `Blank = cap ÷ goal ≈ ${money(p.derived_target_cost_per_conversion, currency)}` : undefined)}>
             <Input aria-label="Target cost per conversion" type="number" min={0} value={f.target_cost_per_conversion ?? ""} onChange={(e) => setF({ ...f, target_cost_per_conversion: e.target.value })} /></Field>
           <Field label="Email the report" hint={p.email_note}><label className="flex items-center gap-2 py-2 text-sm"><input type="checkbox" aria-label="Email the report" checked={!!f.email_weekly_report} onChange={(e) => setF({ ...f, email_weekly_report: e.target.checked })} />Email to the client owners</label></Field>
         </div>
@@ -58,10 +58,11 @@ function Section({ n, title, children, open = false }: { n: number; title: strin
 }
 
 type Kw = { keyword: string; ad_group: string | null; match_type: string | null; clicks: number; cost: number; conversions: number; cost_per_conversion: number | null; ctr: number | null; reason?: string };
-const kwCols = (extra: Col<Kw>[] = []): Col<Kw>[] => [
+const mcOf = (cur: string) => (v: unknown) => (typeof v === "number" ? money(v, cur) : null);
+const kwCols = (cur: string, extra: Col<Kw>[] = []): Col<Kw>[] => [
   { key: "keyword", label: "Keyword" }, { key: "ad_group", label: "Ad group", render: (r) => r.ad_group ?? "—" }, { key: "match_type", label: "Match", render: (r) => r.match_type ?? "—" },
-  { key: "clicks", label: "Clicks", align: "right" }, { key: "cost", label: "Cost", align: "right", render: (r) => usd(r.cost) },
-  { key: "conversions", label: "Conv.", align: "right" }, { key: "cost_per_conversion", label: "Cost / conv.", align: "right", render: (r) => usd(r.cost_per_conversion) ?? "—" }, ...extra];
+  { key: "clicks", label: "Clicks", align: "right" }, { key: "cost", label: "Cost", align: "right", render: (r) => mcOf(cur)(r.cost) },
+  { key: "conversions", label: "Conv.", align: "right" }, { key: "cost_per_conversion", label: "Cost / conv.", align: "right", render: (r) => mcOf(cur)(r.cost_per_conversion) ?? "—" }, ...extra];
 
 /** One proposed optimisation with its explanation and the approve / reject / defer decision (approving never executes anything). */
 function Proposal({ r, onDone }: { r: any; onDone: () => void }) {
@@ -104,7 +105,9 @@ function Proposal({ r, onDone }: { r: any; onDone: () => void }) {
 }
 
 /** The ten sections of a weekly report, each collapsible, with searchable tables. */
-export function WeeklyIntelligence({ w, onChanged }: { w: any; onChanged?: () => void }) {
+export function WeeklyIntelligence({ w, onChanged, currency = "USD" }: { w: any; onChanged?: () => void; currency?: string }) {
+  const cur = currency;
+  const mc = mcOf(cur);
   if (!w) return null;
   if (w.error) return <Notice tone="red">The weekly analysis could not be built: {w.error}</Notice>;
   const g = w.goal, sp = w.spend_and_pacing, cp = w.conversion_performance, h = w.approval_status_and_history ?? {};
@@ -127,21 +130,21 @@ export function WeeklyIntelligence({ w, onChanged }: { w: any; onChanged?: () =>
       </Section>
       <Section n={3} title="Spend and budget pacing">
         <dl className="grid gap-3 sm:grid-cols-3">
-          {[["Spend this week", usd(sp.week_spend)], [`Month to date (${sp.month})`, usd(sp.month_to_date_spend)], ["Monthly cap", sp.monthly_budget_cap ? usd(sp.monthly_budget_cap) : "not set"],
-            ["Expected by now", sp.expected_to_date != null ? usd(sp.expected_to_date) : "—"], ["Projected month", usd(sp.projected_month_spend) ?? "—"], ["Pacing", sp.pacing_ratio != null ? pct(sp.pacing_ratio, 0) : "—"]]
+          {[["Spend this week", mc(sp.week_spend)], [`Month to date (${sp.month})`, mc(sp.month_to_date_spend)], ["Monthly cap", sp.monthly_budget_cap ? mc(sp.monthly_budget_cap) : "not set"],
+            ["Expected by now", sp.expected_to_date != null ? mc(sp.expected_to_date) : "—"], ["Projected month", mc(sp.projected_month_spend) ?? "—"], ["Pacing", sp.pacing_ratio != null ? pct(sp.pacing_ratio, 0) : "—"]]
             .map(([k, v]) => <div key={String(k)}><dt className="text-xs text-muted">{k}</dt><dd className="text-fg">{v}</dd></div>)}
         </dl>
       </Section>
-      <Section n={4} title={`Top performing keywords (${w.top_keywords.length})`}><DataTable label="Top keywords" rows={w.top_keywords as Kw[]} cols={kwCols()} empty="No keyword converted this week." /></Section>
-      <Section n={5} title={`Underperforming keywords (${w.underperforming_keywords.length})`}><DataTable label="Underperforming keywords" rows={w.underperforming_keywords as Kw[]} cols={kwCols([{ key: "reason", label: "Why" }])} empty="None above the spend threshold." /></Section>
+      <Section n={4} title={`Top performing keywords (${w.top_keywords.length})`}><DataTable label="Top keywords" rows={w.top_keywords as Kw[]} cols={kwCols(cur)} empty="No keyword converted this week." /></Section>
+      <Section n={5} title={`Underperforming keywords (${w.underperforming_keywords.length})`}><DataTable label="Underperforming keywords" rows={w.underperforming_keywords as Kw[]} cols={kwCols(cur, [{ key: "reason", label: "Why" }])} empty="None above the spend threshold." /></Section>
       <Section n={6} title={`Ad-group performance (${w.ad_groups.length})`}>
         <DataTable label="Ad groups" rows={w.ad_groups} cols={[{ key: "ad_group", label: "Ad group" }, { key: "status", label: "Status", render: (r: any) => r.status ?? "—" }, { key: "clicks", label: "Clicks", align: "right" },
-          { key: "cost", label: "Cost", align: "right", render: (r: any) => usd(r.cost) }, { key: "conversions", label: "Conv.", align: "right" }, { key: "cvr", label: "Conv. rate", align: "right", render: (r: any) => pct(r.cvr) },
-          { key: "cost_per_conversion", label: "Cost / conv.", align: "right", render: (r: any) => usd(r.cost_per_conversion) ?? "—" }]} />
+          { key: "cost", label: "Cost", align: "right", render: (r: any) => mc(r.cost) }, { key: "conversions", label: "Conv.", align: "right" }, { key: "cvr", label: "Conv. rate", align: "right", render: (r: any) => pct(r.cvr) },
+          { key: "cost_per_conversion", label: "Cost / conv.", align: "right", render: (r: any) => mc(r.cost_per_conversion) ?? "—" }]} />
       </Section>
       <Section n={7} title="Conversion performance">
         <dl className="grid gap-3 sm:grid-cols-3">
-          {[["Conversions", cp.conversions], ["Cost per conversion", usd(cp.cost_per_conversion) ?? "—"], ["Target", cp.target_cost_per_conversion ? `${usd(cp.target_cost_per_conversion)} (${cp.target_source})` : "not set"],
+          {[["Conversions", cp.conversions], ["Cost per conversion", mc(cp.cost_per_conversion) ?? "—"], ["Target", cp.target_cost_per_conversion ? `${mc(cp.target_cost_per_conversion)} (${cp.target_source})` : "not set"],
             ["Conversion rate", pct(cp.conversion_rate)], ["Previous 4 weeks", pct(cp.baseline_conversion_rate)], ["Tracking", cp.tracking_issues.length ? `${cp.tracking_issues.length} open issue(s)` : cp.tracking_audited ? "no open issues" : "not audited"]]
             .map(([k, v]) => <div key={String(k)}><dt className="text-xs text-muted">{k}</dt><dd className="text-fg">{v}</dd></div>)}
         </dl>

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { useAction } from "../lib/hooks";
-import { Badge, Button, Card, cx, ErrorBox, Field, Input, Notice, PageHeader, Select, Spinner } from "../components/ui";
+import { Badge, Button, Card, cx, ErrorBox, Field, Input, money as fmtMoney, Notice, PageHeader, Select, Spinner } from "../components/ui";
 
 const LIST_FIELDS = ["services", "selling_points", "service_areas"];
 const STATUS: Record<string, [string, string]> = {
@@ -50,7 +50,7 @@ function ReviewSummary({ intel }: { intel: any }) {
 function StoreDetails({ intel }: { intel: any }) {
   const prods: any[] = intel?.products ?? [], cols: any[] = intel?.collections ?? [], shop = intel?.commerce ?? {};
   if (prods.length === 0 && cols.length === 0) return null;
-  const money = (v: number | null, c: string) => (typeof v === "number" ? `${c === "USD" || !c ? "$" : c + " "}${v.toFixed(2)}` : "—");
+  const money = (v: number | null, c: string) => (typeof v === "number" ? fmtMoney(v, c || "USD") : "—");
   return (
     <Card title={`Store: ${prods.length} product(s), ${cols.length} collection(s)`}>
       <div className="space-y-3 text-sm">

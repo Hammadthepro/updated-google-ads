@@ -574,6 +574,11 @@ def _modules(c: Ctx) -> dict:
 
 @step("feasibility")
 def _feasibility(c: Ctx) -> dict:
+    from app.services import currency
+    rv = currency.review(c.db, c.business)
+    if rv:  # the budget is in another currency than the account's history and costs: nothing is calculated until it is confirmed
+        return {"summary": f"Budget not recalculated. Confirm the budget in {rv['to']} first: the linked Google Ads account uses "
+                           f"{rv['to']}, the budget is in {rv['from']}."}
     ctx = intel.Ctx(c.db, c.business, c.client)
     audits = {t.lower(): _audit_result(c.db, c.business, t) for t in ("GBP", "WEBSITE")}
     history = None
@@ -584,11 +589,18 @@ def _feasibility(c: Ctx) -> dict:
             history = feasibility.account_history(ads, acct.customer_id)
         except Exception:  # noqa: BLE001 - history is optional input; its absence is stated in the result
             history = None
-    r = feasibility.run(c.db, c.business, monthly_budget=float(c.business.monthly_budget_usd or 0), weekly_target=float(c.client.weekly_conversion_target or 0),
-                        keyword_rows=ctx.kw_rows, audits=audits, account_history=history, source_type=(ads.source if ads else "NONE"))
+    cur = currency.money_currency(c.db, c.business)  # confirmed above: the budget, history and costs are all in this currency
+    token = currency.display.set(cur)
+    try:
+        r = feasibility.run(c.db, c.business, monthly_budget=float(c.business.monthly_budget_usd or 0),
+                            weekly_target=float(c.client.weekly_conversion_target or 0), keyword_rows=ctx.kw_rows, audits=audits,
+                            account_history=history, source_type=(ads.source if ads else "NONE"), currency_code=cur)
+    finally:
+        currency.display.reset(token)
     c.db.commit()
     s = r.summary
-    return {"summary": f"Budget recalculated: ${s.get('recommended_monthly_budget') or s.get('monthly_budget'):,.0f}/month (basis: {r.inputs.get('basis')}, {r.inputs.get('budget_source')})"}
+    return {"summary": f"Budget recalculated: {currency.cs(cur)}{s.get('recommended_monthly_budget') or s.get('monthly_budget'):,.0f}/month "
+                       f"(basis: {r.inputs.get('basis')}, {r.inputs.get('budget_source')})"}
 
 
 def _audit_result(db: Session, biz: Business, t: str) -> dict:

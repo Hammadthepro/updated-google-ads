@@ -106,7 +106,19 @@ def stamp_budget(db, obj, old_amount, new_amount, *, is_client: bool = False) ->
         obj.budget_currency = client_currency(db, obj) if is_client else money_currency(db, obj)
 
 
-CLOSED_TASK_STATUSES = ("EXECUTED", "EXECUTED_PAUSED", "COMPLETED", "DONE", "FAILED", "CANCELLED", "CANCELED", "REJECTED")
+# Tasks whose figures may still be converted: not yet sent anywhere and not running. Executed, enabled, executing, queued and
+# running tasks keep the currency they were built in (their amounts are the record of what was, or is being, sent).
+CONVERTIBLE_TASK_STATUSES = ("AWAITING_BUDGET_DECISION", "AWAITING_APPROVAL", "STOPPED", "FAILED", "NEEDS_INPUT", "DRAFT")
+
+
+def amount_in(amount, have: str | None, want: str | None) -> float | None:
+    """`amount` in `want` at today's rate; the same amount when the currencies match; None when it is missing or no rate is available."""
+    if amount in (None, ""):
+        return None
+    if (have or DEFAULT).upper() == (want or DEFAULT).upper():
+        return float(amount)
+    value, _ = convert(float(amount), have, want)
+    return value
 
 
 def confirm(db, actor, business, monthly_budget: float, note: str = ""):
@@ -128,16 +140,23 @@ def confirm(db, actor, business, monthly_budget: float, note: str = ""):
     client = db.get(Client, business.client_id)
     if client is not None and (client.budget_currency or DEFAULT).upper() == old_cur:
         client.monthly_budget_usd, client.budget_currency = amount, to
-    ratio = amount / old_amount if old_amount else None
-    open_tasks = db.scalars(select(Task).where(Task.business_id == business.id, Task.status.notin_(CLOSED_TASK_STATUSES)))
+    # Open tasks: a budget in the business's old currency moves by the ratio the person accepted; any other figure (max CPC, or a task in
+    # yet another currency) by today's exchange rate. A task whose figures cannot be converted keeps them and offers its own review.
+    open_tasks = db.scalars(select(Task).where(Task.business_id == business.id, Task.status.in_(CONVERTIBLE_TASK_STATUSES)))
     for t in open_tasks:
         f = dict(t.fields or {})
-        if (f.get("budget_currency") or old_cur).upper() == to:
+        have = (f.get("budget_currency") or old_cur).upper()
+        if have == to:
             continue
-        if f.get("monthly_budget") and ratio:
-            f["monthly_budget"] = round(float(f["monthly_budget"]) * ratio, 2)
-        if f.get("max_cpc") and ratio:
-            f["max_cpc"] = round(float(f["max_cpc"]) * ratio, 2)
+        new = {}
+        if f.get("monthly_budget"):
+            new["monthly_budget"] = (round(float(f["monthly_budget"]) * amount / old_amount, 2) if have == old_cur and old_amount
+                                     else amount_in(f["monthly_budget"], have, to))
+        if f.get("max_cpc"):
+            new["max_cpc"] = amount_in(f["max_cpc"], have, to)
+        if any(v is None for v in new.values()):
+            continue
+        f.update(new)
         f["budget_currency"] = to
         t.fields = f
         flag_modified(t, "fields")
@@ -146,3 +165,62 @@ def confirm(db, actor, business, monthly_budget: float, note: str = ""):
                           "rate": round(info["rate"], 6) if info else None, "as_of": info.get("as_of") if info else None,
                           "source": info.get("source") if info else None, "note": note})
     return business
+
+
+def take_stopped_tasks(db, business) -> list[str]:
+    """Tasks that stopped only because the budget's currency was unconfirmed and can now run: queued again, ids returned to dispatch."""
+    from sqlalchemy import select
+    from app.models import Task
+    ids = []
+    for t in db.scalars(select(Task).where(Task.business_id == business.id, Task.status == "AWAITING_BUDGET_DECISION")):
+        f = dict(t.fields or {})
+        if not f.pop("currency_stop", None) or (f.get("budget_currency") or "").upper() != money_currency(db, business):
+            continue
+        t.fields, t.status, t.error = f, "QUEUED", ""
+        ids.append(t.id)
+    return ids
+
+
+_COST_MICROS = ("low_top_of_page_bid_micros", "high_top_of_page_bid_micros", "average_cpc_micros")
+
+
+def rows_in(rows: list[dict] | None, to: str) -> list[dict]:
+    """Keyword research rows with their costs in `to` (copies; the stored research table is not changed). A row records the currency its
+    costs were reported in (`cpc_currency`; rows from before currencies were recorded are USD). A row whose costs cannot be converted
+    has them removed (`cpc_unconverted` says from what), so the budget analysis treats it as unmeasured instead of mixing currencies."""
+    to = (to or DEFAULT).upper()
+    out = []
+    for r in rows or []:
+        r = dict(r)
+        have = (r.get("cpc_currency", DEFAULT) or "UNKNOWN").upper()
+        if have != to:
+            info = rate(have, to) if have != "UNKNOWN" else None
+            k = info["rate"] if info else None
+            if k is None:
+                r["cpc_unconverted"] = have
+                r["cpc"] = None
+                for f in _COST_MICROS:
+                    r[f] = None
+            else:
+                if isinstance(r.get("cpc"), (int, float)):
+                    r["cpc"] = round(r["cpc"] * k, 2)
+                for f in _COST_MICROS:
+                    if isinstance(r.get(f), (int, float)):
+                        r[f] = int(round(r[f] * k))
+            m = r.get("metrics")
+            if isinstance(m, dict) and isinstance(m.get("cpc"), dict) and isinstance(m["cpc"].get("value"), (int, float)):
+                r["metrics"] = {**m, "cpc": {**m["cpc"], "value": round(m["cpc"]["value"] * k, 2) if k else None}}
+        r["cpc_currency"] = to
+        out.append(r)
+    return out
+
+
+# The currency explanation text is written in. Set for the length of a task run (or agent step); text built elsewhere says USD.
+import contextvars as _cv  # noqa: E402
+display: _cv.ContextVar[str] = _cv.ContextVar("currency_display", default=DEFAULT)
+
+
+def cs(code: str | None = None) -> str:
+    """The prefix for an amount in text: "$" for USD, else the code and a space ("PKR 420,000")."""
+    c = (code or display.get() or DEFAULT).upper()
+    return "$" if c == "USD" else f"{c} "

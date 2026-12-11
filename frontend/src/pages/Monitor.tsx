@@ -51,6 +51,7 @@ function ClientMonitor() {
   const brake = useAction(() => api.post(`/emergency/run`), [["emergency"]]);
   const toApproval = useAction((rid) => api.post(`/recommendations/${rid}/approval`), [["recs", clientId]]);
   const data = m.data;
+  const cur: string = clients.data?.find((x: any) => x.id === clientId)?.currency ?? "USD";
   const totals = (data?.campaigns ?? []).reduce((a: any, c: any) => ({ cost: a.cost + c.cost, conv: a.conv + c.conversions, clicks: a.clicks + c.clicks }), { cost: 0, conv: 0, clicks: 0 });
   return (
     <div className="space-y-6">
@@ -70,9 +71,9 @@ function ClientMonitor() {
         <>
           <DataStatusNotice status={data.data_status} />
           <MetricStrip items={[
-            { label: "Spend (30d)", value: money(totals.cost), emphasis: true },
+            { label: "Spend (30d)", value: money(totals.cost, cur), emphasis: true },
             { label: "Conversions (30d)", value: totals.conv.toFixed(1), emphasis: true },
-            { label: "Wasted spend (30d)", value: money(data.wasted_spend.total), sub: `terms with ≥${data.wasted_spend.min_clicks} clicks, 0 conv.` },
+            { label: "Wasted spend (30d)", value: money(data.wasted_spend.total, cur), sub: `terms with ≥${data.wasted_spend.min_clicks} clicks, 0 conv.` },
             { label: "Calls (30d)", value: data.calls.calls, sub: `${data.calls.missed} missed · ${data.calls.short} under ${data.calls.min_seconds}s` },
           ]} />
           <Card title="Campaigns (30 days)">
@@ -80,8 +81,8 @@ function ClientMonitor() {
               { key: "name", label: "Campaign", render: (c) => <span className="font-medium">{c.name} {c.read_only && <Badge>read-only</Badge>}</span> },
               { key: "status", label: "Status", render: (c) => <StatusBadge value={c.status} /> },
               { key: "trend", label: "Spend trend", render: (c) => <CampaignSeries id={c.campaign_id} /> },
-              { key: "cost", label: "Cost", render: (c) => money(c.cost) }, { key: "clicks", label: "Clicks" }, { key: "conversions", label: "Conv." },
-              { key: "cost_per_conversion", label: "CPA", render: (c) => money(c.cost_per_conversion) }, { key: "ctr", label: "CTR", render: (c) => pct(c.ctr) },
+              { key: "cost", label: "Cost", render: (c) => money(c.cost, cur) }, { key: "clicks", label: "Clicks" }, { key: "conversions", label: "Conv." },
+              { key: "cost_per_conversion", label: "CPA", render: (c) => money(c.cost_per_conversion, cur) }, { key: "ctr", label: "CTR", render: (c) => pct(c.ctr) },
               { key: "search_impression_share", label: "Impr. share", render: (c) => pct(c.search_impression_share) },
               { key: "budget_lost_is", label: "Lost (budget)", render: (c) => pct(c.budget_lost_is) }, { key: "rank_lost_is", label: "Lost (rank)", render: (c) => pct(c.rank_lost_is) },
               { key: "source_type", label: "Data", render: (c) => <DataSourceBadge source={c.source_type} /> },
@@ -100,8 +101,8 @@ function ClientMonitor() {
                       ? <Button size="sm" onClick={() => toApproval.mutate(r.id)}>Create approval</Button> : null },
                 ]} />
               </Card>) },
-            { key: "waste", label: "Wasted spend", content: <Card><Table rows={data.wasted_spend.terms} columns={[{ key: "term", label: "Search term" }, { key: "campaign", label: "Campaign" }, { key: "clicks", label: "Clicks" }, { key: "cost", label: "Cost", render: (t) => money(t.cost) }, { key: "conversions_90d", label: "Conv. 90d" }]} /></Card> },
-            { key: "terms", label: "Search terms", content: <Card><Table rows={terms.data ?? []} columns={[{ key: "term", label: "Search term" }, { key: "matched_keyword", label: "Keyword" }, { key: "campaign", label: "Campaign" }, { key: "clicks", label: "Clicks" }, { key: "cost", label: "Cost", render: (t) => money(t.cost) }, { key: "conversions", label: "Conv." }]} /></Card> },
+            { key: "waste", label: "Wasted spend", content: <Card><Table rows={data.wasted_spend.terms} columns={[{ key: "term", label: "Search term" }, { key: "campaign", label: "Campaign" }, { key: "clicks", label: "Clicks" }, { key: "cost", label: "Cost", render: (t) => money(t.cost, cur) }, { key: "conversions_90d", label: "Conv. 90d" }]} /></Card> },
+            { key: "terms", label: "Search terms", content: <Card><Table rows={terms.data ?? []} columns={[{ key: "term", label: "Search term" }, { key: "matched_keyword", label: "Keyword" }, { key: "campaign", label: "Campaign" }, { key: "clicks", label: "Clicks" }, { key: "cost", label: "Cost", render: (t) => money(t.cost, cur) }, { key: "conversions", label: "Conv." }]} /></Card> },
             { key: "changes", label: "Change history", content: <Card><Table rows={data.change_events} columns={[{ key: "changed_at", label: "When", render: (c) => dt(c.changed_at) }, { key: "user", label: "User" }, { key: "client_type", label: "Via" }, { key: "change", label: "Change" }, { key: "resource", label: "Resource", className: "text-xs" }, { key: "made_outside_app", label: "", render: (c) => c.made_outside_app ? <Badge tone="amber">manual change outside app</Badge> : <Badge>this app</Badge> }]} /></Card> },
             { key: "brake", label: "Emergency brake", content: <Card><Notice tone="violet">Deterministic hourly rules, no AI. By default the brake only freezes automation inside the app; changing real campaigns requires EMERGENCY_BRAKE_WRITE_MODE=real.</Notice><div className="mt-3"><Table rows={(events.data ?? []).filter((e: any) => e.client_id === clientId)} empty="No events for this client." columns={[{ key: "created_at", label: "When", render: (e) => dt(e.created_at) }, { key: "rule", label: "Rule" }, { key: "severity", label: "Severity", render: (e) => <StatusBadge value={e.severity} /> }, { key: "action", label: "Action" }, { key: "action_mode", label: "Mode", render: (e) => <StatusBadge value={e.action_mode} /> }, { key: "message", label: "Detail", className: "max-w-md text-xs" }]} /></div></Card> },
           ]} />

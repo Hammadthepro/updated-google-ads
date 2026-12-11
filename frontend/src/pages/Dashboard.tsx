@@ -62,6 +62,7 @@ export default function Dashboard() {
     approvals: a.approvals + c.pending_approvals, fixes: a.fixes + c.open_fixes }), { cost: 0, conv: 0, target: 0, approvals: 0, fixes: 0 });
   // Numbers are shown only for clients whose Google Ads data was really retrieved (current or historical); never a fabricated 0.
   const withData = data.clients.filter(HAS);
+  const currencies = [...new Set<string>(withData.map((c: any) => c.currency ?? "USD"))];
   const states = Array.from(new Set(data.clients.filter((c: any) => !["data_available"].includes(c.data_status?.state)).map((c: any) => c.data_status?.state)));
   const first = data.clients.find((c: any) => c.data_status && c.data_status.state !== "data_available");
   const hasData = withData.length > 0;
@@ -78,7 +79,7 @@ export default function Dashboard() {
         </div>)}
 
       <MetricStrip items={[
-        { label: "Spend (7d)", value: hasData ? money(totals.cost) : "—", sub: hasData ? "clients with data" : "No Google Ads data available.", emphasis: true },
+        { label: "Spend (7d)", value: hasData ? (currencies.length > 1 ? "Mixed currencies" : money(totals.cost, currencies[0])) : "—", sub: hasData ? (currencies.length > 1 ? "see each client below" : "clients with data") : "No Google Ads data available.", emphasis: true },
         { label: "Conversions (7d)", value: hasData ? totals.conv.toFixed(1) : "—", sub: hasData ? `target ${totals.target}` : "", emphasis: true },
         { label: "Gap to target", value: hasData ? <span className={totals.conv - totals.target < 0 ? "text-hold-text" : "text-signed"}>{(totals.conv - totals.target).toFixed(1)}</span> : "—" },
         { label: "Pending approvals", value: <Link to="/approvals" className="text-brand-700 hover:underline">{totals.approvals}</Link>, sub: totals.approvals ? "waiting for a reviewer" : "nothing waiting" },
@@ -91,7 +92,7 @@ export default function Dashboard() {
           action={can("clients.create") ? <Link to="/clients/new" className="text-[13px] font-medium text-brand-700 hover:underline">Add a client</Link> : undefined} /> :
         <Table rows={data.clients} columns={[
           { key: "name", label: "Client", render: (c) => <Link className="whitespace-nowrap font-medium text-fg hover:text-brand-700 hover:underline" to={`/clients/${c.client_id}`}>{c.name}</Link> },
-          { key: "cost_7d", label: "Spend 7d", className: "text-right", render: (c) => <span className="tabular">{HAS(c) ? money(c.cost_7d) : "—"}</span> },
+          { key: "cost_7d", label: "Spend 7d", className: "text-right", render: (c) => <span className="tabular">{HAS(c) ? money(c.cost_7d, c.currency) : "—"}</span> },
           { key: "conversions_7d", label: "Conversions vs weekly target", render: (c) => <TargetBar c={c} /> },
           { key: "gap", label: "Gap", className: "text-right", render: (c) => HAS(c) ? <span className={cx("tabular font-medium", c.gap < 0 ? "text-hold-text" : "text-signed")}>{c.gap}</span> : "—" },
           { key: "pending_approvals", label: "Approvals", className: "text-right" },

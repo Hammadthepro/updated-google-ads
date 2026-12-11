@@ -310,7 +310,8 @@ def create_approval_for(db: Session, actor: User, rec_id: str):
         payload = {"kind": "CHANGE_BUDGET", "customer_id": account.customer_id,
                    "operations": [{"resource": "campaign_budget", "op": "update", "resource_name": camp["campaign_budget"],
                                    "fields": {"amount_micros": daily_budget_micros(p["new_monthly"], account.currency_code)}}],
-                   "summary": {"campaign": c.name, "new_monthly": p["new_monthly"]}, "internal": {"monthly_budget": p["new_monthly"]},
+                   "summary": {"campaign": c.name, "currency": (account.currency_code or "USD").upper(), "new_monthly": p["new_monthly"]},
+                   "internal": {"monthly_budget": p["new_monthly"]},
                    "target": {"campaign_id": c.id}}
         atype = "BUDGET"
     elif r.category == "PROMOTE_TERM":

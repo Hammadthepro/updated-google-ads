@@ -79,6 +79,29 @@ def adapter_errors(exc: AdapterError, ops: list[dict], adapter_name: str) -> lis
     return out
 
 
+def _budget_currency_errors(db: Session, payload: dict, business: Business) -> list[dict]:
+    """A budget amount must be in the account's currency. Payloads record the currency they were built in (older ones, from before
+    currencies were recorded, were all USD); a budget whose conversion nobody confirmed blocks a new build."""
+    from app.services import currency
+    budget_ops = [o for o in payload.get("operations", []) if o.get("resource") == "campaign_budget" and "amount_micros" in (o.get("fields") or {})]
+    if not budget_ops or not payload.get("customer_id"):
+        return []
+    import re as _re
+    from sqlalchemy import select as _select
+    from app.models import GoogleAdsAccount
+    cid = _re.sub(r"\D", "", str(payload.get("customer_id")))
+    own = db.scalar(_select(GoogleAdsAccount).where(GoogleAdsAccount.customer_id == cid,
+                                                    GoogleAdsAccount.workspace_id == business.workspace_id).limit(1))
+    acct = ((own.currency_code if own is not None else None) or currency.account_currency(db, business) or currency.DEFAULT).upper()
+    built_in = ((payload.get("summary") or {}).get("currency") or currency.DEFAULT).upper()
+    rv = currency.review(db, business) if any(o.get("op") == "create" for o in budget_ops) else None
+    if built_in == acct and rv is None:
+        return []
+    msg = (f"Confirm the budget in {acct} first: the linked Google Ads account uses {acct}, "
+           f"this change was prepared in {rv['from'] if rv else built_in}. Prepare it again after confirming the budget.")
+    return [_err("BUDGET_CURRENCY_UNCONFIRMED", msg, target="campaign_budget")]
+
+
 def _err(code, message, target="", phrase="", severity="error"):
     return {"code": code, "message": message, "target": target, "phrase": phrase, "fixable": code in FIXABLE, "severity": severity}
 
@@ -280,6 +303,7 @@ def validate(db: Session, payload: dict, business: Business, *, existing_keyword
         errors.append(_err("REQUIRED", "customer_id is required"))
     if not ops and not internal_only:
         errors.append(_err("REQUIRED", "No operations to validate"))
+    errors.extend(_budget_currency_errors(db, payload, business))
     verified = business.verified_claims or []
     own_caps = caps_from(verified)  # e.g. CEREC: a product name the business writes in capitals
     banned = banned_phrases(business)

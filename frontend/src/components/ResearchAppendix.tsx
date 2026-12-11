@@ -5,7 +5,7 @@ import { api } from "../api/client";
 import { compact, DataTable, usd } from "./report/DataTable";
 import type { Col, Filter } from "./report/DataTable";
 import { BudgetBreakdown } from "./BudgetBreakdown";
-import { Badge, dt, ErrorBox, Notice, Spinner } from "./ui";
+import { Badge, dt, ErrorBox, money, Notice, Spinner } from "./ui";
 
 const NA = ({ why, text = "unavailable" }: { why?: string; text?: string }) => <span className="text-muted" title={why}>{text}</span>;
 const uniq = (xs: (string | null | undefined)[]) => [...new Set(xs.filter(Boolean) as string[])].sort();
@@ -242,7 +242,8 @@ const D4S_BLOCK: Record<string, string> = { account_verification_required: "acco
 
 /** Campaign report of one plan version: ten sections built only from the evidence persisted with the version. Missing data is shown as
  *  missing, with its reason, never filled in. */
-export function ResearchAppendix({ planId, adGroups, aiReview, draft }: { planId: string; adGroups?: ReactNode; aiReview?: ReactNode; draft?: any }) {
+export function ResearchAppendix({ planId, adGroups, aiReview, draft, currency = "USD" }: { planId: string; adGroups?: ReactNode; aiReview?: ReactNode; draft?: any; currency?: string }) {
+  const mc = (v: unknown) => (typeof v === "number" ? money(v, currency) : null);
   const q = useQuery({ queryKey: ["plan-appendix", planId], queryFn: () => api.get(`/plans/${planId}/appendix`) });
   if (q.isLoading) return <Spinner />;
   if (q.error) return <ErrorBox error={q.error} />;
@@ -294,8 +295,8 @@ export function ResearchAppendix({ planId, adGroups, aiReview, draft }: { planId
             ["Competitors verified", cv.counts ? `${cv.counts.verified} of ${cv.counts.discovered}` : "not recorded"],
             a.evidence_summary ? ["Research questions answered", `${a.evidence_summary.answered} of ${a.evidence_summary.total_questions}`]
               : ["Sources evidence-verified", ledgerC ? `${ledgerC.verified} of ${ledgerC.discovered}` : `${(a.sources ?? []).length} recorded`],
-            ["Expected leads / week (estimate)", f.forecast_status === "unavailable" ? "Forecast unavailable" : f.expected_weekly_leads ?? "—"], ["Estimated cost per lead", f.forecast_status === "unavailable" ? "Forecast unavailable" : usd(f.estimated_cpl) ?? "—"],
-            ["Daily budget", usd(f.daily_budget) ?? "—"]].map(([k, v]) => <div key={k as string}><dt className="text-muted">{k}</dt><dd className="font-medium text-fg">{v as any}</dd></div>)}
+            ["Expected leads / week (estimate)", f.forecast_status === "unavailable" ? "Forecast unavailable" : f.expected_weekly_leads ?? "—"], ["Estimated cost per lead", f.forecast_status === "unavailable" ? "Forecast unavailable" : mc(f.estimated_cpl) ?? "—"],
+            ["Daily budget", mc(f.daily_budget) ?? "—"]].map(([k, v]) => <div key={k as string}><dt className="text-muted">{k}</dt><dd className="font-medium text-fg">{v as any}</dd></div>)}
         </dl>
         {blockers.length > 0 && <ul aria-label="Blockers and warnings" className="mt-3 space-y-1 text-xs">{blockers.map((b, i) => (
           <li key={i} className="flex gap-2"><Badge tone={b.level === "blocking" ? "red" : "amber"}>{b.level}</Badge><span className="text-fg">{b.text}</span></li>))}</ul>}
@@ -332,8 +333,8 @@ export function ResearchAppendix({ planId, adGroups, aiReview, draft }: { planId
         {!(f.forecast_status === "unavailable") && <dl className="grid gap-x-6 gap-y-2 text-xs sm:grid-cols-3">
           {[["Verdict", f.verdict ?? "—"], ["Expected leads / week (estimate)", f.expected_weekly_leads ?? "—"],
             ["Realistic range / week", Array.isArray(f.realistic_weekly_range) ? f.realistic_weekly_range.join("–") : "—"],
-            ["Estimated cost per lead", usd(f.estimated_cpl) ?? "—"], ["Allowed cost per lead", usd(f.allowed_cpl) ?? "—"],
-            ["Suggested monthly budget", usd(f.suggested_monthly_budget) ?? "—"], ["CPC assumption", usd(f.cpc_assumption) ?? "not recorded"],
+            ["Estimated cost per lead", mc(f.estimated_cpl) ?? "—"], ["Allowed cost per lead", mc(f.allowed_cpl) ?? "—"],
+            ["Suggested monthly budget", mc(f.suggested_monthly_budget) ?? "—"], ["CPC assumption", mc(f.cpc_assumption) ?? "not recorded"],
             ["Conversion-rate assumption", typeof f.conversion_rate_assumption === "number" ? `${(f.conversion_rate_assumption * (f.conversion_rate_assumption < 1 ? 100 : 1)).toFixed(1)}%` : "not recorded"],
             ["Competitor density", f.competitor_density ? `${f.competitor_density.client_provided} client-provided · ${f.competitor_density.discovered} discovered · ${f.competitor_density.local_businesses_found} local businesses` : "—"],
           ].map(([k, v]) => <div key={k as string}><dt className="text-muted">{k}</dt><dd className="text-fg">{v as any}</dd></div>)}

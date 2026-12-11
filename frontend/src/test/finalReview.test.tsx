@@ -81,7 +81,7 @@ describe("Final campaign review", () => {
       <MemoryRouter initialEntries={["/approvals/a1"]}><Routes><Route path="/approvals/:id" element={<ApprovalDetail />} /></Routes></MemoryRouter></QueryClientProvider>);
     const ready = await screen.findByLabelText("Approval readiness");
     expect(ready).toHaveTextContent("Ready for your review");
-    expect(ready).toHaveTextContent("$1,500/month (only the team changes it)");
+    expect(ready).toHaveTextContent("$1,500.00/month (only the team changes it)");
     const titles = screen.getAllByText(/^(Final campaign and approval readiness|Final ad groups, keywords, ads and landing pages|Budget and forecast calculation|Targeting, schedule and conversion tracking|Remaining blockers|Approval)$/).map((e) => (e.textContent ?? "").replace(/^\d+/, ""));
     expect(titles).toEqual(["Final campaign and approval readiness", "Final ad groups, keywords, ads and landing pages", "Budget and forecast calculation",
       "Targeting, schedule and conversion tracking", "Remaining blockers", "Approval"]);

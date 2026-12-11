@@ -88,6 +88,24 @@ def budget_decision(task_id: str, body: BudgetDecisionIn, sync: bool = False, us
     return {**tasks_service.serialize(t), "runner": runner}
 
 
+class TaskCurrencyIn(BaseModel):
+    monthly_budget: float
+    note: str = ""
+
+
+@router.post("/tasks/{task_id}/budget-currency", tags=["tasks"])
+def task_budget_currency(task_id: str, body: TaskCurrencyIn, sync: bool = False, user: User = Depends(current_user),
+                         db: Session = Depends(get_db)):
+    """Confirm a stopped task's own budget (or max CPC) in its Google Ads account's currency; the task resumes."""
+    t = tasks_service.confirm_task_currency(db, user, task_id, body.model_dump())
+    db.commit()
+    if sync:
+        tasks_service.run_task(t.id)
+        db.expire_all()
+        return tasks_service.serialize(db.get(Task, t.id))
+    return {**tasks_service.serialize(t), "runner": dispatch(t.id)}
+
+
 class ScheduleIn(BaseModel):
     mode: str  # all_hours | business_hours
 

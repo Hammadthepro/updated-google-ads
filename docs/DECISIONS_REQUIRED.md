@@ -34,6 +34,7 @@ Previous status: Open. Each decision has a recommended default. Phases that depe
 | D-24 | Default location radius | 20 miles (from PDF) | Phase 4 |
 | D-25 | Data retention for logs and AI runs | Keep 24 months; raw AI outputs 12 months | Phase 14 |
 | D-26 | Ad schedule from business hours, or 24/7 with call assets scheduled? | Ads 24/7 (forms work anytime); call assets limited to business hours | Phase 9 |
+| D-27 | Which currency are budgets and costs in? | **Decided by the owner (2026-12-11):** the linked Google Ads account's currency; USD until an account is linked. When they differ, the app proposes a conversion at today's rate (open.er-api.com, cached 12 h) and a person confirms or edits it (`POST /businesses/{id}/budget-currency`, or `POST /tasks/{id}/budget-currency` for a task's own figure). Builds and budget changes stop until then; validation refuses a budget payload built in another currency (`BUDGET_CURRENCY_UNCONFIRMED`). Research costs are converted before the budget analysis. | Decided |
 
 ## 2. Risks
 

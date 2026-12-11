@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { clientOptions, useClients } from "../lib/hooks";
 import AccountManager from "../components/AccountManager";
-import { Badge, Card, DataSourceBadge, Notice, PageHeader, Select, Spinner, StatusBadge, Table } from "../components/ui";
+import { Badge, Card, DataSourceBadge, money, Notice, PageHeader, Select, Spinner, StatusBadge, Table } from "../components/ui";
 import { SectionTabs } from "../components/SectionTabs";
 
 export default function Accounts() {
@@ -26,7 +26,7 @@ export default function Accounts() {
                 <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-4 py-2.5 text-sm">
                   <span className="font-medium">{c.name}</span><StatusBadge value={c.status} /><Badge>{c.campaign_type}</Badge>
                   {c.read_only && <Badge tone="amber">read-only in V1</Badge>}
-                  <span className="text-xs text-muted">${c.daily_budget.toFixed(2)}/day · {c.bidding_strategy}</span>
+                  <span className="text-xs text-muted">{money(c.daily_budget, clients.data?.find((x: any) => x.id === clientId)?.currency)}/day · {c.bidding_strategy}</span>
                 </summary>
                 <div className="space-y-3 border-t border-rule p-4">
                   {c.ad_groups.length === 0 && <div className="text-sm text-muted">No ad groups (or not readable for this campaign type).</div>}

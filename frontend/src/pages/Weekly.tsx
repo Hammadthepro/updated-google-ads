@@ -20,6 +20,7 @@ export default function Weekly() {
   const gen = useAction(() => api.post(`/reports/generate/${clientId}`), [["reports", clientId]]);
   const qc = useQueryClient();
   const r = rep.data;
+  const cur: string = clients.data?.find((x: any) => x.id === clientId)?.currency ?? "USD";
   const t = r?.metrics?.totals;
   const s = r?.sections;
   return (
@@ -30,7 +31,7 @@ export default function Weekly() {
           {list.data?.length > 0 && <div className="w-56"><Select value={reportId} onChange={(e) => setReportId(e.target.value)} options={list.data.map((x: any) => ({ value: x.id, label: `Week ending ${x.week_end}${x.scheduled ? "" : " (on demand)"}` }))} /></div>}
           {can("monitor.run") && <Button variant="primary" onClick={() => gen.mutate({}, { onSuccess: (x: any) => setReportId(x.id) })} disabled={gen.isPending}>{gen.isPending ? "Generating…" : "Generate now"}</Button>}</>} />
       <ErrorBox error={gen.error} />
-      {clientId && <ReportingPreferences clientId={clientId} />}
+      {clientId && <ReportingPreferences clientId={clientId} currency={cur} />}
       {!r ? (list.isLoading || rep.isLoading ? <Spinner /> : <Notice>No report yet — generate one.</Notice>) : (
         <>
           <div className="flex items-center gap-2 text-sm text-muted">Week {r.week_start} → {r.week_end} <DataSourceBadge source={r.source_type} /></div>
@@ -38,16 +39,16 @@ export default function Weekly() {
             { label: "Campaign targets (sum)", value: t.target, sub: t.client_target ? `Client target ${t.client_target}${t.client_gap !== null && t.client_gap !== undefined ? ` · ${t.client_gap < 0 ? Math.abs(t.client_gap) + " short" : "on target"}` : ""}` : "No client-level target set" },
             { label: "Actual conversions", value: t.conversions, emphasis: true },
             { label: "Gap", value: <span className={t.gap < 0 ? "text-brake" : "text-signed"}>{t.gap < 0 ? `${Math.abs(t.gap)} short` : `+${t.gap}`}</span>, emphasis: true },
-            { label: "Forms / calls", value: `${t.forms} / ${t.calls}` }, { label: "Spend", value: money(t.cost) }, { label: "Wasted spend (30d)", value: money(t.wasted_spend) },
+            { label: "Forms / calls", value: `${t.forms} / ${t.calls}` }, { label: "Spend", value: money(t.cost, cur) }, { label: "Wasted spend (30d)", value: money(t.wasted_spend, cur) },
           ]} />
-          {s.weekly_intelligence && <WeeklyIntelligence w={s.weekly_intelligence} onChanged={() => qc.invalidateQueries({ queryKey: ["report", reportId] })} />}
+          {s.weekly_intelligence && <WeeklyIntelligence w={s.weekly_intelligence} currency={cur} onChanged={() => qc.invalidateQueries({ queryKey: ["report", reportId] })} />}
           <Card title="Summary (AI-written, figures from the app)"><p className="max-w-read whitespace-pre-wrap text-sm leading-6 text-fg">{r.ai_summary}</p></Card>
           {(s.warnings ?? []).length > 0 && <Notice tone="amber"><b>Warnings:</b> {s.warnings.join(" · ")}</Notice>}
           {r.metrics.campaigns.map((c: any) => (
             <Card key={c.campaign_id} title={<span className="flex items-center gap-2">{c.name}</span>}
               actions={<span className="text-sm">{c.actual} / {c.target} {c.gap !== null && <span className={c.gap < 0 ? "text-brake" : "text-signed"}>({c.gap < 0 ? `${Math.abs(c.gap)} short` : "on target"})</span>}</span>}>
               <div className="mb-3 flex flex-wrap items-center gap-4 text-sm text-muted">
-                <span>4-week trend: {c.trend.join(" → ")}</span><span>Forms {c.forms} · Calls {c.calls}</span><span>CPC {money(c.metrics.cpc)} · CPL {money(c.metrics.cpl)}</span>
+                <span>4-week trend: {c.trend.join(" → ")}</span><span>Forms {c.forms} · Calls {c.calls}</span><span>CPC {money(c.metrics.cpc, cur)} · CPL {money(c.metrics.cpl, cur)}</span>
               </div>
               <Table rows={c.diagnosis} columns={[{ key: "step", label: "#" }, { key: "question", label: "Diagnosis" },
                 { key: "rules", label: "Rules", render: (d) => d.rules ? <Badge tone="amber">yes</Badge> : "—" }, { key: "ai", label: "AI", render: (d) => d.ai ? <Badge tone="amber">yes</Badge> : "—" },
@@ -73,7 +74,7 @@ export default function Weekly() {
             <Card title="Experiments"><Table rows={s.experiments} empty="None active." columns={[{ key: "name", label: "Experiment" }, { key: "status", label: "Status", render: (x) => <StatusBadge value={x.status} /> }]} /></Card>
           </div>
           <Card title="Business breakdown"><Table rows={Object.entries(s.business_breakdown).map(([k, v]: any) => ({ id: k, business: k, ...v }))}
-            columns={[{ key: "business", label: "Business" }, { key: "target", label: "Target" }, { key: "conversions", label: "Conversions" }, { key: "cost", label: "Spend", render: (x) => money(x.cost) }]} /></Card>
+            columns={[{ key: "business", label: "Business" }, { key: "target", label: "Target" }, { key: "conversions", label: "Conversions" }, { key: "cost", label: "Spend", render: (x) => money(x.cost, cur) }]} /></Card>
         </>
       )}
     </div>

@@ -18,7 +18,7 @@ function Results({ id }: { id: string }) {
     <div className="space-y-3">
       {r.reason && <Notice>{r.reason}</Notice>}
       <Table rows={arms} empty="No results yet." columns={[{ key: "arm", label: "Arm" }, { key: "clicks", label: "Clicks" }, { key: "conversions", label: "Conversions" },
-        { key: "cost", label: "Cost", render: (a) => money(a.cost) }, { key: "cost_per_lead", label: "Cost per lead", render: (a) => money(a.cost_per_lead) }]} />
+        { key: "cost", label: "Cost", render: (a) => money(a.cost, r.currency ?? q.data?.currency) }, { key: "cost_per_lead", label: "Cost per lead", render: (a) => money(a.cost_per_lead, r.currency ?? q.data?.currency) }]} />
       {arms.length > 0 && <div className="text-sm">Enough data in both arms: {r.enough_data ? <Badge tone="green">yes</Badge> : <Badge>not yet</Badge>}</div>}
       <Notice tone="amber">{q.data?.results?.note ?? "A person must choose the winner. The system never picks automatically."}</Notice>
       {can("experiments.pick_winner") && r.enough_data && ["RUNNING", "AWAITING_WINNER"].includes(q.data.experiment.status) && (

@@ -1,27 +1,32 @@
 import { useState } from "react";
-import { compact, DataTable, usd } from "./report/DataTable";
+import { compact, DataTable } from "./report/DataTable";
 import type { Col } from "./report/DataTable";
 import { Badge, Button, Input, Notice } from "./ui";
 
 type Row = { keyword: string; ad_group: string; match_types: string[]; avg_monthly_searches: number | null; cpc: number | null; cpc_basis: string;
   competition: string | null; metric_source: string; retrieved_at: string | null; measured: boolean };
 
-const money = (v: number | null | undefined, digits = 0) => (typeof v === "number" ? `$${v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}` : "not measured");
+const fmtMoney = (cur: string) => (v: number | null | undefined, digits = 0) => {
+  if (typeof v !== "number") return "not measured";
+  try { return new Intl.NumberFormat("en-US", { style: "currency", currency: cur, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v); }
+  catch { return `${cur} ${v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`; }
+};
 const range = (r: any, fmt: (v: number) => string) => (r ? `${fmt(r.low)} – ${fmt(r.high)} (expected ${fmt(r.expected)})` : "—");
 
 /** The budget recommendation produced AFTER drafting, from the drafted keywords and their measured metrics. Accepting = keeping this
  *  version's budget (it is approved with the version); changing it creates a new version through the plan editor. */
-export function BudgetRecommendation({ rec, currentMonthly, canEdit, onSetBudget, busy }: {
-  rec: any; currentMonthly?: number | null; canEdit?: boolean; onSetBudget?: (monthly: number) => void; busy?: boolean;
+export function BudgetRecommendation({ rec, currentMonthly, canEdit, onSetBudget, busy, currency = "USD" }: {
+  rec: any; currency?: string; currentMonthly?: number | null; canEdit?: boolean; onSetBudget?: (monthly: number) => void; busy?: boolean;
 }) {
   const [value, setValue] = useState("");
+  const money = fmtMoney(currency);
   if (!rec) return <p className="text-sm text-muted">No post-draft budget analysis for this version (it was prepared before budgets were analysed after drafting).</p>;
   const cols: Col<Row>[] = [
     { key: "keyword", label: "Keyword" },
     { key: "ad_group", label: "Ad group" },
     { key: "match_types", label: "Match", value: (r) => r.match_types.join(", ") },
     { key: "avg_monthly_searches", label: "Searches/mo", align: "right", render: (r) => compact(r.avg_monthly_searches) ?? <span className="text-muted">not measured</span> },
-    { key: "cpc", label: "Avg CPC", align: "right", render: (r) => usd(r.cpc) ?? <span className="text-muted">not measured</span> },
+    { key: "cpc", label: "Avg CPC", align: "right", render: (r) => money(r.cpc, 2) },
     { key: "competition", label: "Competition", render: (r) => r.competition ?? "—" },
     { key: "metric_source", label: "Source", render: (r) => <span className="text-xs">{r.metric_source}{r.retrieved_at ? ` · ${String(r.retrieved_at).slice(0, 10)}` : ""}</span> },
   ];
@@ -35,7 +40,7 @@ export function BudgetRecommendation({ rec, currentMonthly, canEdit, onSetBudget
         <p className="text-sm text-muted">No budget, clicks, conversions or cost per lead are estimated from assumptions alone.{typeof currentMonthly === "number" && currentMonthly > 0 ? ` This version uses the budget the team entered (${money(currentMonthly)}/month), without a forecast.` : ""}</p>
         {canEdit && onSetBudget && (
           <div className="flex flex-wrap items-end gap-2">
-            <div className="w-40"><Input aria-label="Monthly budget" inputMode="decimal" placeholder="Monthly budget $" value={value} onChange={(ev) => setValue(ev.target.value)} /></div>
+            <div className="w-40"><Input aria-label="Monthly budget" inputMode="decimal" placeholder={`Monthly budget (${currency})`} value={value} onChange={(ev) => setValue(ev.target.value)} /></div>
             <Button disabled={busy || !(Number(value) > 0)} onClick={() => onSetBudget(Number(value))}>Use this budget (new version)</Button>
           </div>)}
       </div>);

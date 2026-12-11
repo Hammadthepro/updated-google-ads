@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import math
 
+from app.services.currency import cs as _cs
 from app.core.util import normalize_term
 
 WEEKS_PER_MONTH = 4.345
@@ -83,7 +84,7 @@ def selected_keywords(draft: dict, table: list[dict]) -> list[dict]:
                           ("historical average CPC reported by Google Keyword Planner (average_cpc_micros)" if (r or {}).get("cpc_kind") == "historical_average_cpc" else
                            "average CPC estimate from Google Ads keyword data via DataForSEO" if "dataforseo" in src else
                            "average CPC estimate reported by the keyword source") if cpc_basis == "measured_cpc" else
-                          f"midpoint of the Keyword Planner top-of-page bid range (${lo_b or hi_b:,.2f}–${hi_b:,.2f}); an estimate of what a "
+                          f"midpoint of the Keyword Planner top-of-page bid range ({_cs()}{lo_b or hi_b:,.2f}–{_cs()}{hi_b:,.2f}); an estimate of what a "
                           "top-of-page click may cost, NOT an observed average CPC" if cpc_basis == "top_of_page_bid_range" else
                           "no CPC or bid estimate returned: not used in the budget"),
                       "historical_avg_cpc": cpc if (r or {}).get("cpc_kind") == "historical_average_cpc" else None,
@@ -200,7 +201,7 @@ def _breakdown(rows: list[dict], *, ctr: tuple, cvr: tuple, monthly: float | Non
         f"range {lo_ctr:.0%}–{hi_ctr:.0%})",
         "Spend the demand can absorb = Σ forecast clicks × planning CPC",
         f"Budget for the target = (weekly target × {WEEKS_PER_MONTH} weeks) ÷ conversion rate × average planning CPC",
-        "Recommended monthly budget = the smaller of the two, rounded up to $50, capped at the client's limit",
+        "Recommended monthly budget = the smaller of the two, rounded up to the next 50, capped at the client's limit",
         f"Daily budget = monthly ÷ {DAYS_PER_MONTH}",
         "Clicks bought = monthly budget ÷ average planning CPC",
         "Leads = clicks bought × conversion rate (low / base / high assumption)",
@@ -213,11 +214,11 @@ def _breakdown(rows: list[dict], *, ctr: tuple, cvr: tuple, monthly: float | Non
         vs = {"current_budget": supplied, "current_clicks": round(cur_clicks), "current_leads_per_week": round(cur_clicks * cvr_e / WEEKS_PER_MONTH, 1),
               "target_leads_per_week": weekly_target or None, "clicks_needed_for_target": round(need_clicks) if need_clicks else None,
               "recommended_budget": monthly,
-              "explanation": (f"At ${supplied:,.0f}/month and an average planning CPC of ${avg_cpc:,.2f}, about {cur_clicks:,.0f} clicks/month are "
+              "explanation": (f"At {_cs()}{supplied:,.0f}/month and an average planning CPC of {_cs()}{avg_cpc:,.2f}, about {cur_clicks:,.0f} clicks/month are "
                               f"bought; at the {cvr_e:.0%} base conversion-rate assumption that is about {cur_clicks * cvr_e / WEEKS_PER_MONTH:,.1f} leads/week"
                               + (f" against a target of {weekly_target:g}/week, which needs about {need_clicks:,.0f} clicks/month "
-                                 f"(${need_clicks * avg_cpc:,.0f}/month at that CPC)" if need_clicks else "")
-                              + (f". The recommendation of ${monthly:,.0f}/month is the smaller of that and what the measured demand can absorb."
+                                 f"({_cs()}{need_clicks * avg_cpc:,.0f}/month at that CPC)" if need_clicks else "")
+                              + (f". The recommendation of {_cs()}{monthly:,.0f}/month is the smaller of that and what the measured demand can absorb."
                                  if monthly else ". No recommendation could be computed."))}
     within = _within_budget(groups, supplied, avg_cpc, cvr, weekly_target, leads_month) if supplied else None
     higher = None
@@ -227,8 +228,8 @@ def _breakdown(rows: list[dict], *, ctr: tuple, cvr: tuple, monthly: float | Non
                   "leads_per_week": alt["leads_per_week"] if alt else None, "groups": alt["groups"] if alt else [],
                   "difference_leads_per_week": ({k: round((alt["leads_per_week"][k] or 0) - (within["leads_per_week"][k] or 0), 1)
                                                 for k in ("low", "base", "high")} if alt and within else None),
-                  "why": (f"${monthly:,.0f}/month buys about {monthly / avg_cpc:,.0f} clicks/month instead of {supplied / avg_cpc:,.0f} at the same "
-                          f"${avg_cpc:,.2f} average planning CPC; the extra clicks come from the same keywords' measured demand. It is an option: "
+                  "why": (f"{_cs()}{monthly:,.0f}/month buys about {monthly / avg_cpc:,.0f} clicks/month instead of {supplied / avg_cpc:,.0f} at the same "
+                          f"{_cs()}{avg_cpc:,.2f} average planning CPC; the extra clicks come from the same keywords' measured demand. It is an option: "
                           "the team's budget is not changed unless the team approves it."),
                   "note": "Optional scenario. The campaign keeps the team's budget unless an authorized person changes it."}
     return {"keywords": kws, "ad_groups": groups, "formulas": formulas, "scenarios": scenarios, "vs_current": vs,
@@ -276,12 +277,12 @@ def _within_budget(groups: list[dict], budget: float | None, avg_cpc: float | No
     diagnosis = []
     if weekly_target:
         diagnosis.append(f"The target of {weekly_target:g} leads/week needs about {clicks_needed:,.0f} clicks/month at the {cvr_e:.0%} base conversion "
-                         f"rate; ${budget:,.0f}/month buys about {budget / avg_cpc:,.0f} at the ${avg_cpc:,.2f} average planning CPC.")
+                         f"rate; {_cs()}{budget:,.0f}/month buys about {budget / avg_cpc:,.0f} at the {_cs()}{avg_cpc:,.2f} average planning CPC.")
     if not demand_spend:
         diagnosis.append("No selected keyword has a measured search volume (for the targeted area) together with a CPC, so no demand can be "
                          "established and no leads are counted: Insufficient evidence for a lead forecast.")
     elif demand_spend < budget:
-        diagnosis.append(f"Demand is the limit: the selected keywords' measured searches can absorb only about ${demand_spend:,.0f}/month of clicks.")
+        diagnosis.append(f"Demand is the limit: the selected keywords' measured searches can absorb only about {_cs()}{demand_spend:,.0f}/month of clicks.")
     elif clicks_needed and budget / avg_cpc < clicks_needed:
         diagnosis.append("The budget is the limit: the measured demand could absorb more clicks than this budget buys.")
     diagnosis.append(f"Conversion rate is an assumption ({lo_cvr:.0%} / {cvr_e:.0%} / {hi_cvr:.0%}); a higher real rate raises every lead figure in proportion.")
@@ -368,7 +369,7 @@ def analyse(*, draft: dict, table: list[dict], cvr_range: tuple[float, float, fl
     capped = False
     if budget_limit and recommended > budget_limit:
         recommended, capped = float(budget_limit), True
-        reasons.append(f"Capped at the client's monthly budget limit of ${budget_limit:,.0f}.")
+        reasons.append(f"Capped at the client's monthly budget limit of {_cs()}{budget_limit:,.0f}.")
     provisional_reasons = []
     if not total:
         provisional_reasons.append("The draft has no keywords.")
@@ -415,10 +416,10 @@ def analyse(*, draft: dict, table: list[dict], cvr_range: tuple[float, float, fl
     retrieved = sorted({str(r["retrieved_at"])[:10] for r in rows if r.get("retrieved_at")})
     explanation = (f"These are the {total} keywords selected for this campaign; {len(measured)} have measured search volume "
                    f"({searches:,} searches/month) and {len(with_cpc)} a measured CPC"
-                   + (f" (average ${avg_cpc:,.2f})" if avg_cpc else "") + ". "
+                   + (f" (average {_cs()}{avg_cpc:,.2f})" if avg_cpc else "") + ". "
                    + (f"At an expected click-through rate of {ctr_range[1]:.0%} that is about {clicks['expected']:,} clicks/month of opportunity. "
                       if searches else "")
-                   + (f"Based on these inputs, the recommended budget is ${monthly:,.0f}/month (${monthly / DAYS_PER_MONTH:,.2f}/day)."
+                   + (f"Based on these inputs, the recommended budget is {_cs()}{monthly:,.0f}/month ({_cs()}{monthly / DAYS_PER_MONTH:,.2f}/day)."
                       if monthly else "A budget cannot be recommended from these measurements yet.")
                    + (" PROVISIONAL: " + " ".join(provisional_reasons) if provisional else ""))
     if unavailable:

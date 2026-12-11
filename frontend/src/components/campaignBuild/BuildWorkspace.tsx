@@ -9,7 +9,12 @@ import { DraftScene } from "./DraftScene";
 import { aiRoleActivity, buildStages, draftActivity, metric, providerName, waitLeft, type BuildStage, type RoleActivity } from "./buildModel";
 
 const RESEARCH = new Set(["research", "keywords"]);
-const fmt$ = (v: any) => (typeof v === "number" ? `$${v.toLocaleString(undefined, { maximumFractionDigits: v < 100 ? 2 : 0 })}` : "—");
+const fmtIn = (cur: string) => (v: any) => {
+  if (typeof v !== "number") return "—";
+  const d = v < 100 ? 2 : 0;
+  try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur, minimumFractionDigits: d, maximumFractionDigits: d }).format(v); }
+  catch { return `${cur} ${v.toLocaleString(undefined, { maximumFractionDigits: d })}`; }
+};
 const num = (v: any) => (typeof v === "number" ? v.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "—");
 
 function useNow(on: boolean) {
@@ -148,8 +153,9 @@ export function AIRoleStrip({ events, live }: { events: ResearchEvent[]; live: b
   return <div className="grid gap-2">{card("Main AI", a)}</div>;
 }
 
-function StagePanel({ k, events, stage, live, stages, model, subject }: { k: string; events: ResearchEvent[]; stage?: BuildStage; live: boolean; stages: StageState;
+function StagePanel({ k, events, stage, live, stages, model, subject, currency = "USD" }: { currency?: string; k: string; events: ResearchEvent[]; stage?: BuildStage; live: boolean; stages: StageState;
   model: ReturnType<typeof buildModel>; subject?: { website?: string; business?: string } }) {
+  const fmt$ = fmtIn(currency);
   const pending = !stage || stage.status === "waiting";
   if (RESEARCH.has(k)) {
     const kw = metric(events, "keywords");
@@ -258,7 +264,7 @@ export function BuildWorkspace({ task, active, subject }: { task: any; active: b
         <div className="mb-4"><AIRoleStrip events={events} live={live} /></div>
         {(() => { const s = stages.find((x) => x.key === view); return s && (s.status === "failed" || s.status === "stopped") && s.summary ? (
           <p className={cx("mb-4 break-words rounded-md px-3 py-2 text-[13px]", s.status === "failed" ? "bg-brake-soft text-brake" : "bg-hold-soft text-hold-text")}>{s.summary}</p>) : null; })()}
-        <StagePanel k={view} events={events} stage={stages.find((s) => s.key === view)} live={live} stages={sceneStages} model={model} subject={subject} />
+        <StagePanel k={view} events={events} stage={stages.find((s) => s.key === view)} live={live} stages={sceneStages} model={model} subject={subject} currency={task.currency ?? "USD"} />
       </div>
     </section>
   );

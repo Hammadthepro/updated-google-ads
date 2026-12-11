@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import { useAction } from "../lib/hooks";
 import { ResearchAppendix } from "./ResearchAppendix";
-import { Badge, Button, Card, dt, EmptyState, ErrorBox, Field, Input, Select, Spinner, StatusBadge, Textarea } from "./ui";
+import { Badge, Button, Card, dt, EmptyState, ErrorBox, Field, Input, money, Select, Spinner, StatusBadge, Textarea } from "./ui";
 
 export function DiffView({ diff, empty = "No difference from the AI-consolidated original." }: { diff: any; empty?: string }) {
   if (!diff) return null;
@@ -30,14 +30,14 @@ export function DiffView({ diff, empty = "No difference from the AI-consolidated
 }
 
 type Edit = Record<string, any>;
-const describe = (e: Edit) => ({
-  rename_campaign: `Rename campaign to “${e.value}”`, set_bidding: `Bidding → ${e.value}`, set_budget: `Monthly budget → $${e.monthly_budget}`,
+const describe = (e: Edit, cur: string) => ({
+  rename_campaign: `Rename campaign to “${e.value}”`, set_bidding: `Bidding → ${e.value}`, set_budget: `Monthly budget → ${money(Number(e.monthly_budget), cur)}`,
   add_keyword: `Add [${e.match_type}] “${e.text}” to ${e.ad_group}`, remove_keyword: `Remove [${e.match_type}] “${e.text}” from ${e.ad_group}`,
   add_negative: `Add negative “${e.text}”`, remove_negative: `Remove negative “${e.text}”`, set_landing_page: `Landing page of ${e.ad_group} → ${e.url}`,
   remove_ad_group: `Remove ad group ${e.ad_group}`, edit_ad: `Rewrite ad in ${e.ad_group}`,
 } as Record<string, string>)[e.op] ?? e.op;
 
-export function PlanEditor({ approvalId, draft, scope }: { approvalId: string; draft: any; scope: string }) {
+export function PlanEditor({ approvalId, draft, scope, cur = "USD" }: { approvalId: string; draft: any; scope: string; cur?: string }) {
   const nav = useNavigate();
   const groups: any[] = ((scope === "CAMPAIGN" ? draft?.ad_groups : [draft]) ?? []).filter(Boolean);
   const [queue, setQueue] = useState<Edit[]>([]);
@@ -77,7 +77,7 @@ export function PlanEditor({ approvalId, draft, scope }: { approvalId: string; d
         {["add_keyword", "remove_keyword"].includes(kind) && <Field label="Match type" hint="Broad match is not allowed in main ad groups"><Select value={f.match_type} onChange={(e) => set("match_type", e.target.value)} options={[{ value: "PHRASE", label: "Phrase" }, { value: "EXACT", label: "Exact" }]} /></Field>}
         {kind === "rename_campaign" && <Field label="New name"><Input value={f.value ?? ""} onChange={(e) => set("value", e.target.value)} /></Field>}
         {kind === "set_bidding" && <Field label="Bidding"><Select value={f.value ?? "MAXIMIZE_CONVERSIONS"} onChange={(e) => set("value", e.target.value)} options={[{ value: "MAXIMIZE_CONVERSIONS", label: "Maximize conversions" }, { value: "MAXIMIZE_CLICKS", label: "Maximize clicks (RED override only)" }]} /></Field>}
-        {kind === "set_budget" && <Field label="Monthly budget ($)"><Input type="number" value={f.monthly_budget ?? ""} onChange={(e) => set("monthly_budget", e.target.value)} /></Field>}
+        {kind === "set_budget" && <Field label={`Monthly budget (${cur})`}><Input type="number" value={f.monthly_budget ?? ""} onChange={(e) => set("monthly_budget", e.target.value)} /></Field>}
         {kind === "set_landing_page" && <Field label="URL"><Input value={f.url ?? group?.landing_page ?? ""} onChange={(e) => set("url", e.target.value)} /></Field>}
       </div>
       {kind === "edit_ad" && (
@@ -90,7 +90,7 @@ export function PlanEditor({ approvalId, draft, scope }: { approvalId: string; d
       {queue.length > 0 && (
         <div className="rounded-lg border border-rule p-3">
           <div className="mb-1 text-sm font-semibold">Pending edits ({queue.length})</div>
-          <ul className="space-y-1 text-sm">{queue.map((e, i) => <li key={i} className="flex justify-between gap-3"><span>{describe(e)}</span><button className="text-xs text-brake" onClick={() => setQueue(queue.filter((_, j) => j !== i))}>remove</button></li>)}</ul>
+          <ul className="space-y-1 text-sm">{queue.map((e, i) => <li key={i} className="flex justify-between gap-3"><span>{describe(e, cur)}</span><button className="text-xs text-brake" onClick={() => setQueue(queue.filter((_, j) => j !== i))}>remove</button></li>)}</ul>
           <div className="mt-3"><Field label="Why (saved with the version)"><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field></div>
           <div className="mt-3 flex items-center gap-3">
             <Button variant="primary" disabled={submit.isPending} onClick={() => submit.mutate({}, { onSuccess: (r: any) => nav(`/approvals/${r.approval_id}`) })}>{submit.isPending ? "Saving…" : "Save as new version"}</Button>
@@ -134,7 +134,7 @@ function Versions({ planId, approvalId, versions, canRestore }: { planId: string
   );
 }
 
-export function PlanReview({ planId, approvalId, canEdit, editable }: { planId: string; approvalId: string; canEdit: boolean; editable: boolean }) {
+export function PlanReview({ planId, approvalId, canEdit, editable, currency = "USD" }: { planId: string; approvalId: string; canEdit: boolean; editable: boolean; currency?: string }) {
   const plan = useQuery({ queryKey: ["plan", planId], queryFn: () => api.get(`/plans/${planId}`) });
   const diff = useQuery({ queryKey: ["plan-diff", planId], queryFn: () => api.get(`/plans/${planId}/diff`) });
   const versions = useQuery({ queryKey: ["plan-versions", planId], queryFn: () => api.get(`/plans/${planId}/versions`) });
@@ -144,9 +144,9 @@ export function PlanReview({ planId, approvalId, canEdit, editable }: { planId: 
     <div className="space-y-5">
       <Card title={<span>Original AI plan → current version {p.version}</span>}><DiffView diff={diff.data} /></Card>
       {(versions.data?.length ?? 0) > 1 && <Versions planId={planId} approvalId={approvalId} versions={versions.data} canRestore={canEdit && editable} />}
-      {canEdit && editable ? <Card title={<span id="edit">Edit this plan</span>}><PlanEditor approvalId={approvalId} draft={p.draft} scope={p.scope} /></Card>
+      {canEdit && editable ? <Card title={<span id="edit">Edit this plan</span>}><PlanEditor approvalId={approvalId} draft={p.draft} scope={p.scope} cur={currency} /></Card>
         : <p className="text-xs text-muted">Only open approvals can be edited. <Link className="text-fg" to="/approvals">Back to approvals</Link></p>}
-      <ResearchAppendix planId={planId} draft={p.draft} adGroups={<p className="text-xs text-muted">The ad groups and ads of this version are shown with the approval above.</p>} />
+      <ResearchAppendix planId={planId} draft={p.draft} currency={currency} adGroups={<p className="text-xs text-muted">The ad groups and ads of this version are shown with the approval above.</p>} />
     </div>
   );
 }

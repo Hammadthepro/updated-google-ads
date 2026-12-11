@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/client";
 import { useAuth } from "../lib/auth";
 import { useAction } from "../lib/hooks";
-import { Badge, Button, Card, ConfirmDialog, cx, dt, ErrorBox, JsonBlock, KV, Notice, PageHeader, Spinner, Stamp, StatusBadge, Table, Textarea } from "../components/ui";
+import { Badge, Button, Card, ConfirmDialog, cx, dt, ErrorBox, JsonBlock, KV, money, Notice, PageHeader, Spinner, Stamp, StatusBadge, Table, Textarea } from "../components/ui";
 import { ApprovalCard } from "../components/ApprovalCard";
 import { DraftView, HumanComparison } from "./Planner";
 import { PlanReview } from "../components/PlanReview";
@@ -117,7 +117,7 @@ export function ApprovalDetail() {
         {a.task_id && ctx.plan_id ? <BudgetBreakdown taskId={a.task_id} defaultOpen accepting={setBudget.isPending}
           onAcceptHigher={can("approvals.submit") && ["PENDING_APPROVAL", "VALIDATION_FAILED", "CHANGES_REQUESTED"].includes(a.status)
             ? (m) => setBudget.mutate(m, { onSuccess: (r: any) => r?.approval_id && nav(`/approvals/${r.approval_id}`) }) : undefined} />
-          : <BudgetRecommendation rec={ctx.budget_recommendation} currentMonthly={a.payload?.internal?.monthly_budget ?? null} busy={setBudget.isPending} canEdit={false} onSetBudget={() => {}} />}
+          : <BudgetRecommendation rec={ctx.budget_recommendation} currentMonthly={a.payload?.internal?.monthly_budget ?? null} currency={a.currency ?? "USD"} busy={setBudget.isPending} canEdit={false} onSetBudget={() => {}} />}
       </Section>
       <Section n={4} title="Targeting, schedule and conversion tracking">
         <Targeting planId={ctx.plan_id} />
@@ -137,7 +137,7 @@ export function ApprovalDetail() {
       {ctx.plan_id && (
         <Section n={6} title={`Human review and optional manual edits (plan v${ctx.plan_version ?? 1})`}>
           <PlanReview planId={ctx.plan_id} approvalId={a.id} canEdit={can("approvals.submit")}
-            editable={["PENDING_APPROVAL", "VALIDATION_FAILED", "CHANGES_REQUESTED"].includes(a.status)} />
+            editable={["PENDING_APPROVAL", "VALIDATION_FAILED", "CHANGES_REQUESTED"].includes(a.status)} currency={a.currency ?? "USD"} />
         </Section>)}
       <Section n={7} title="Approval">
         <p className="text-sm text-fg">{pending ? "Decide with the action bar at the top of this page." : `Status: ${a.status.replace(/_/g, " ").toLowerCase()}.`}</p>
@@ -210,7 +210,7 @@ function Readiness({ a, ctx, v }: { a: any; ctx: any; v: any }) {
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={blockers ? "red" : "green"}>{blockers ? `${blockers} technical blocker(s)` : "Ready for your review"}</Badge>
       </div>
-      <p className="text-fg">Plan v{ctx.plan_version ?? 1}. Budget: {a.payload?.internal?.monthly_budget ? `$${Number(a.payload.internal.monthly_budget).toLocaleString()}/month` : "see section 3"} (only the team changes it).</p>
+      <p className="text-fg">Plan v{ctx.plan_version ?? 1}. Budget: {a.payload?.internal?.monthly_budget ? `${money(Number(a.payload.internal.monthly_budget), a.currency ?? "USD")}/month` : "see section 3"} (only the team changes it).</p>
     </div>);
 }
 

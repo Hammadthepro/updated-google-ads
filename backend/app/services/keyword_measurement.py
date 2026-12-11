@@ -102,7 +102,7 @@ def label_rows(rows, geo: dict | None) -> None:
 
 def _values(res: dict) -> dict:
     return {k: res.get(k) for k in ("avg_monthly_searches", "competition", "competition_index", "low_top_of_page_bid_micros",
-                                    "high_top_of_page_bid_micros", "average_cpc_micros", "cpc", "cpc_kind", "monthly_searches")}
+                                    "high_top_of_page_bid_micros", "average_cpc_micros", "cpc", "cpc_kind", "monthly_searches", "cpc_currency")}
 
 
 def _apply(r: dict, res: dict, geo: dict, *, table: bool, measured_as: str | None) -> None:

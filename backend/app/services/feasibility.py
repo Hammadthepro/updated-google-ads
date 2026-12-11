@@ -7,6 +7,7 @@ from datetime import timedelta
 
 from sqlalchemy.orm import Session
 
+from app.services.currency import cs as _cs
 from app.core import clock
 from app.models import Business, FeasibilityResult
 from app.services import fixes_service, settings_service
@@ -87,11 +88,11 @@ def adjustment_options(status: str, monthly: float, target: float, needed: float
     rec = recommended_budget(needed)
     if rec and rec > monthly:
         opts.append({"option": "RAISE_BUDGET", "monthly_budget": rec, "weekly_target": target,
-                     "explanation": f"Raise the monthly budget to about ${rec:,.0f} to reach {target:g} leads/week at the expected cost per lead."})
+                     "explanation": f"Raise the monthly budget to about {_cs()}{rec:,.0f} to reach {target:g} leads/week at the expected cost per lead."})
     achievable = max(round(expected_weekly, 1), 0)
     if achievable < target:
         opts.append({"option": "LOWER_TARGET", "monthly_budget": monthly, "weekly_target": achievable,
-                     "explanation": f"Keep ${monthly:,.0f}/month and set the weekly target to about {achievable:g} leads."})
+                     "explanation": f"Keep {_cs()}{monthly:,.0f}/month and set the weekly target to about {achievable:g} leads."})
     opts.append({"option": "NARROW_SCOPE", "monthly_budget": monthly, "weekly_target": target,
                  "explanation": "Keep budget and target but focus on fewer, higher-intent services or a smaller area."})
     return opts
@@ -118,12 +119,18 @@ def review_adjustment(client_place: dict | None, competitor_places: list[dict], 
 
 def run(db: Session, business: Business, *, monthly_budget: float, weekly_target: float, keyword_rows: list[dict],
         audits: dict, account_history: dict | None, task_id: str | None = None, campaign_id: str | None = None,
-        source_type: str = "NONE", planning_cpc: tuple[float, str] | None = None, allow_default_cpc: bool = True) -> FeasibilityResult:
+        source_type: str = "NONE", planning_cpc: tuple[float, str] | None = None, allow_default_cpc: bool = True,
+        currency_code: str = "USD") -> FeasibilityResult:
     """Build inputs from keyword bids + history + audits, compute, record bottlenecks into the fix tracker.
 
     `planning_cpc` = (CPC, basis) from the post-draft budget analysis of the SAME selected keywords, so the workflow's forecast and the
     report's keyword-level breakdown use one CPC. With `allow_default_cpc=False` and no CPC evidence (no history, no bid, no planning
     CPC) nothing is forecast: status INSUFFICIENT_DATA, no leads, cost per lead or recommended budget (never the $8/$6/$4.50 defaults)."""
+    from app.services import currency
+    keyword_rows = currency.rows_in(keyword_rows, currency_code)  # every cost below is in the budget's (the account's) currency
+    fx = currency.rate("USD", currency_code)  # for the USD 8 / 6 / 4.50 defaults; None: no default can be stated in this currency
+    default_rate = fx["rate"] if fx else None
+    allow_default_cpc = allow_default_cpc and default_rate is not None
     bids = [((r.get("low_top_of_page_bid_micros") or 0) + (r.get("high_top_of_page_bid_micros") or 0)) / 2 / 1e6
             for r in keyword_rows if r.get("label") == "SERVICE" and r.get("high_top_of_page_bid_micros")]
     cvr_table = settings_service.get_value("feasibility.cvr_by_business_type", {}, db)
@@ -160,7 +167,7 @@ def run(db: Session, business: Business, *, monthly_budget: float, weekly_target
         med = statistics.median(bids)
         cpc = (med * 1.3, med, med * 0.8)
     else:
-        cpc = (8.0, 6.0, 4.5)
+        cpc = tuple(round(x * default_rate, 2) for x in (8.0, 6.0, 4.5))
         basis = "default_assumptions"
     gbp = audits.get("gbp") or {}
     adj, review_info = review_adjustment(gbp.get("client"), gbp.get("competitors", []),

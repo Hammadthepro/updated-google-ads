@@ -190,8 +190,18 @@ def expiry_sweep(db: Session) -> dict:
     return {"reminded": reminded, "expired": expired}
 
 
+def _approval_currency(a: Approval, db: Session | None) -> str:
+    """The currency of the amounts in this approval: what its payload was built in, else the client's account, else USD."""
+    from app.services import currency
+    cur = ((a.payload or {}).get("summary") or {}).get("currency")
+    if cur:
+        return str(cur).upper()
+    b = db.get(Business, a.business_id) if db is not None and a.business_id else None
+    return currency.money_currency(db, b) if b is not None else currency.DEFAULT
+
+
 def serialize(a: Approval, db: Session | None = None, with_events: bool = False) -> dict:
-    data = {"id": a.id, "client_id": a.client_id, "business_id": a.business_id, "task_id": a.task_id,
+    data = {"id": a.id, "currency": _approval_currency(a, db), "client_id": a.client_id, "business_id": a.business_id, "task_id": a.task_id,
             "approval_type": a.approval_type, "title": a.title, "payload": a.payload, "payload_version": a.payload_version,
             "payload_hash": a.payload_hash, "current_state": a.current_state, "proposed_state": a.proposed_state,
             "reason": a.reason, "expected_effect": a.expected_effect, "risks": a.risks, "validation": a.validation_summary,
