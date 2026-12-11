@@ -359,7 +359,13 @@ def to_form(client: Client, b: Business) -> dict:
             "monthly_budget": b.monthly_budget_usd or client.monthly_budget_usd or "",
             "competitors": [{"name": c.name, "website": c.website_url, "maps_url": c.maps_url} for c in b.competitors],
             "notes": b.notes, "updated_at": b.updated_at.isoformat(), "created_at": client.created_at.isoformat(),
-            "provenance": b.field_provenance or {}}
+            "provenance": b.field_provenance or {}, **_currency_fields(b)}
+
+
+def _currency_fields(b: Business) -> dict:
+    from sqlalchemy.orm import object_session
+    from app.services import currency
+    return currency.fields(object_session(b), b)
 
 
 def update(db: Session, user: User, client_id: str, business_id: str | None, payload: dict) -> tuple[Client, Business, list[str]]:
@@ -372,14 +378,18 @@ def update(db: Session, user: User, client_id: str, business_id: str | None, pay
     if errors:
         _fail(errors)
     before = to_form(client, b)
+    old_biz_budget, old_client_budget = b.monthly_budget_usd, client.monthly_budget_usd
     _apply(db, b, clean)
     client.monthly_budget_usd = clean["monthly_budget"]
+    from app.services import currency  # an edited budget is in the currency the form showed; an unchanged one keeps its own
+    currency.stamp_budget(db, b, old_biz_budget, clean["monthly_budget"])
+    currency.stamp_budget(db, client, old_client_budget, clean["monthly_budget"], is_client=True)
     client.weekly_conversion_target = clean["weekly_conversion_target"] or 0
     if len(client.businesses) == 1:
         client.name = clean["name"]
     db.flush()
     after = to_form(client, b)
-    changed = sorted(k for k in after if k not in ("updated_at",) and after[k] != before[k])
+    changed = sorted(k for k in after if k not in ("updated_at", "currency", "budget_currency", "currency_review") and after[k] != before[k])
     prov = dict(b.field_provenance or {})
     if prov:  # an onboarded profile: a field changed here is now the team's own value
         from app.core import clock

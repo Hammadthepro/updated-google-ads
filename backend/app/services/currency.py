@@ -64,3 +64,43 @@ def account_currency(db, business) -> str | None:
 
 def money_currency(db, business) -> str:
     return account_currency(db, business) or DEFAULT
+
+
+def client_currency(db, client) -> str:
+    """A client's money currency: its (first) business's linked account currency, else USD."""
+    biz = client.businesses[0] if getattr(client, "businesses", None) else None
+    return money_currency(db, biz) if biz is not None else DEFAULT
+
+
+def _review(amount: float | None, have: str | None, want: str) -> dict | None:
+    have = (have or DEFAULT).upper()
+    if not amount or have == want:
+        return None
+    proposed, info = convert(amount, have, want)
+    return {"from": have, "to": want, "amount": float(amount), "proposed": proposed,
+            "rate": round(info["rate"], 6) if info else None, "as_of": info.get("as_of") if info else None,
+            "source": info.get("source") if info else None}
+
+
+def review(db, business) -> dict | None:
+    """None when the business's budget is already in its money currency (or is 0). Otherwise the conversion a person must confirm
+    before the budget is used: {from, to, amount, proposed, rate, as_of, source}; proposed/rate are None when no rate is available."""
+    return _review(business.monthly_budget_usd, business.budget_currency, money_currency(db, business))
+
+
+def client_review(db, client) -> dict | None:
+    return _review(client.monthly_budget_usd, client.budget_currency, client_currency(db, client))
+
+
+def fields(db, obj, *, is_client: bool = False) -> dict:
+    """The currency fields every client/business response carries."""
+    cur = client_currency(db, obj) if is_client else money_currency(db, obj)
+    return {"currency": cur, "budget_currency": (obj.budget_currency or DEFAULT).upper(),
+            "currency_review": client_review(db, obj) if is_client else review(db, obj)}
+
+
+def stamp_budget(db, obj, old_amount, new_amount, *, is_client: bool = False) -> None:
+    """After a save: an EDITED budget is in the money currency the form showed; an unchanged one keeps its currency, so re-saving a
+    form never relabels USD 1,500 as PKR 1,500."""
+    if new_amount is not None and float(new_amount or 0) != float(old_amount or 0):
+        obj.budget_currency = client_currency(db, obj) if is_client else money_currency(db, obj)

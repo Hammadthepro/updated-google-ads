@@ -29,7 +29,7 @@ def serialize_client(c: Client, with_businesses: bool = True) -> dict:
             "owner_contact": c.owner_contact, "backup_contact": c.backup_contact, "tag_access_contact": c.tag_access_contact,
             "weekly_conversion_target": c.weekly_conversion_target, "monthly_budget_usd": c.monthly_budget_usd,
             "automation_frozen": c.automation_frozen, "flagged": c.flagged, "flag_reason": c.flag_reason,
-            "created_at": c.created_at.isoformat()}
+            "created_at": c.created_at.isoformat(), **_currency_fields(c, is_client=True)}
     if with_businesses:
         data["businesses"] = [serialize_business(b) for b in c.businesses]
     return data
@@ -43,7 +43,13 @@ def serialize_business(b: Business) -> dict:
             # read-only here (edited through the client profile): the verified targeting areas and where each profile field came from
             "service_areas": [x.get("label") for x in (b.service_areas or []) if isinstance(x, dict) and x.get("label")],
             "targeting_mode": b.targeting_mode or "AREAS", "field_provenance": b.field_provenance or {},
-            "created_at": b.created_at.isoformat()}
+            "monthly_budget_usd": b.monthly_budget_usd, "created_at": b.created_at.isoformat(), **_currency_fields(b)}
+
+
+def _currency_fields(obj, *, is_client: bool = False) -> dict:
+    from sqlalchemy.orm import object_session
+    from app.services import currency
+    return currency.fields(object_session(obj), obj, is_client=is_client)
 
 
 def list_clients(db: Session, user: User) -> list[Client]:
@@ -94,9 +100,12 @@ def update_client(db: Session, user: User, client_id: str, data: dict) -> Client
     auth_service.require(user, "clients.edit")
     c = get_client(db, user, client_id)
     _coerce_numbers(data)
+    old_budget = c.monthly_budget_usd
     for k in CLIENT_FIELDS:
         if k in data:
             setattr(c, k, data[k])
+    from app.services import currency
+    currency.stamp_budget(db, c, old_budget, data.get("monthly_budget_usd"), is_client=True)
     activity.log(db, "client.updated", actor=user, entity="client", entity_id=c.id, client_id=c.id, details=data)
     return c
 

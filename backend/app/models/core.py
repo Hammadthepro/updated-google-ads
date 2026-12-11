@@ -52,7 +52,9 @@ class Client(TenantMixin, TimestampMixin, Base):
     client_code: Mapped[str] = mapped_column(String(16), unique=True, index=True, default="")  # human-readable unique ID, e.g. CL-000007
     # client-level weekly lead target (all campaigns combined) and agreed monthly ad budget
     weekly_conversion_target: Mapped[float] = mapped_column(Float, default=0)
+    # the agreed monthly budget, in `budget_currency` (the column keeps its historical name; it is NOT always USD)
     monthly_budget_usd: Mapped[float] = mapped_column(Float, default=0)
+    budget_currency: Mapped[str] = mapped_column(String(3), default="USD")
     # weekly reporting preferences (0 = Monday; empty timezone = the linked account's timezone, else America/New_York)
     report_weekday: Mapped[int] = mapped_column(Integer, default=0)
     report_timezone: Mapped[str] = mapped_column(String(64), default="")
@@ -89,7 +91,10 @@ class Business(TenantMixin, TimestampMixin, Base):
     # per profile field: {"value", "source", "source_url", "verification", "retrieved_at", "confirmed_by_id", ...} (website onboarding)
     field_provenance: Mapped[dict] = mapped_column(JSONType, default=dict)
     research_customer_id: Mapped[str] = mapped_column(String(20), default="")  # Keyword Planner advertiser for this business ("" = automatic)
+    # monthly budget in `budget_currency` (historical column name). It follows the linked account's currency; a mismatch is
+    # converted only when a person confirms it (services/currency.py).
     monthly_budget_usd: Mapped[float] = mapped_column(Float, default=0)
+    budget_currency: Mapped[str] = mapped_column(String(3), default="USD")
     notes: Mapped[str] = mapped_column(Text, default="")
     google_ads_account_id: Mapped[str | None] = mapped_column(ForeignKey("google_ads_accounts.id"), nullable=True)
     client: Mapped[Client] = relationship(back_populates="businesses")
