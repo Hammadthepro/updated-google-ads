@@ -52,7 +52,8 @@ describe("Simple menu", () => {
     expect(sw).toHaveAttribute("aria-checked", "false");
     fireEvent.click(sw);
     expect(screen.getByRole("switch", { name: "Show advanced menu" })).toHaveAttribute("aria-checked", "true");
-    for (const l of ["Agent", "Overview", "Google Ads accounts", "Campaign plans", "Work queue", "Research & audits", "Monitoring", "Reports", "Experiments", "Playbook", "Activity log"]) expect(main().getByText(l)).toBeInTheDocument();
+    for (const l of ["Overview", "Google Ads accounts", "Campaign plans", "Work queue", "Research & audits", "Monitoring", "Reports", "Experiments", "Playbook", "Activity log"]) expect(main().getByText(l)).toBeInTheDocument();
+    expect(main().queryByText("Agent")).not.toBeInTheDocument();  // the agent chat was removed
     expect(window.localStorage.getItem("gaa.nav.advanced.u1")).toBe("1");
     first.unmount();
     mount("/");

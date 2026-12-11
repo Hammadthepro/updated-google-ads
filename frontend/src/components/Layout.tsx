@@ -10,9 +10,9 @@ import { SECTIONS } from "./SectionTabs";
 import { cx } from "./ui";
 
 type Item = { to: string; label: string; icon: string; perm?: string; platform?: boolean; admin?: boolean };
-/** Product areas, not workflow steps. The agent is the home; everything else is a view onto the same shared record. */
+/** Product areas, not workflow steps. Overview is the home; everything else is a view onto the same shared record. */
 const NAV: { group: string; items: Item[] }[] = [
-  { group: "Workspace", items: [{ to: "/", label: "Agent", icon: "agent" }, { to: "/overview", label: "Overview", icon: "overview" }] },
+  { group: "Workspace", items: [{ to: "/", label: "Overview", icon: "overview" }] },
   { group: "Clients", items: [{ to: "/clients", label: "Clients", icon: "clients" }, { to: "/accounts", label: "Google Ads accounts", icon: "accounts" }] },
   { group: "Campaigns", items: [{ to: "/planner", label: "Campaign plans", icon: "campaigns" }, { to: "/tasks", label: "Work queue", icon: "work" },
     { to: "/approvals", label: "Approvals", icon: "approvals" }] },
@@ -28,7 +28,7 @@ const NAV: { group: string; items: Item[] }[] = [
 type Simple = { to: string; label: string; icon: string; match: string[]; badge?: boolean; admin?: boolean };
 const prefixes = (k: keyof typeof SECTIONS) => SECTIONS[k].tabs.map((t) => t.to);
 const SIMPLE: Simple[] = [
-  { to: "/", label: "Home", icon: "agent", match: ["/", "/overview"] },
+  { to: "/", label: "Home", icon: "overview", match: ["/", "/overview"] },
   { to: "/clients", label: "Clients", icon: "clients", match: [...prefixes("clients"), "/audit-reports", "/businesses"] },
   { to: "/planner", label: "Campaigns", icon: "campaigns", match: prefixes("campaigns") },
   { to: "/approvals", label: "Approvals", icon: "approvals", match: ["/approvals"], badge: true },
@@ -246,7 +246,6 @@ export default function Layout() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const wide = loc.pathname === "/";  // the agent workspace uses the full width
   return (
     <div className="flex min-h-screen bg-paper">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-sheet focus:px-3 focus:py-2 focus:text-sm">Skip to content</a>
@@ -272,7 +271,7 @@ export default function Layout() {
           <div className="min-w-0 flex-1"><Trail /></div>
           <div className="shrink-0"><SafetyBanner /></div>
         </header>
-        <main id="main" className={cx("w-full flex-1", wide ? "" : "mx-auto max-w-content px-4 pb-16 pt-7 sm:px-6")}><ErrorBoundary label="This page" resetKey={loc.pathname}><Outlet /></ErrorBoundary></main>
+        <main id="main" className="mx-auto w-full max-w-content flex-1 px-4 pb-16 pt-7 sm:px-6"><ErrorBoundary label="This page" resetKey={loc.pathname}><Outlet /></ErrorBoundary></main>
       </div>
     </div>
   );

@@ -4,7 +4,6 @@ import Layout from "./components/Layout";
 import { Spinner } from "./components/ui";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { lazyWithRetry } from "./lib/lazyImport";
-import { Agent } from "./pages/Agent";
 
 /** A route-level chunk: pages load on first visit, and a stale chunk after a deploy is retried once. */
 function page<M>(load: () => Promise<M>, pick: (m: M) => ComponentType<any>, name: string) {
@@ -66,11 +65,6 @@ const WorkspaceHub = page(() => import("./pages/WorkspaceHub"), (m) => m.default
 
 const Loading = () => <div className="p-10"><Spinner /></div>;
 
-function AgentRedirect() {
-  const loc = useLocation();
-  return <Navigate to={{ pathname: "/", search: loc.search }} replace />;
-}
-
 /** Signed-in only. Customer workspaces that have not finished (or skipped) setup are taken to it first. */
 function Protected({ children }: { children: JSX.Element }) {
   const { me, loading } = useAuth();
@@ -116,9 +110,10 @@ export default function App() {
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/get-started" element={<Protected><GetStarted /></Protected>} />
           <Route element={<Protected><Layout /></Protected>}>
-            <Route index element={<Agent />} />
-            <Route path="agent" element={<AgentRedirect />} />
-            <Route path="overview" element={<Dashboard />} />
+            <Route index element={<Dashboard />} />
+            {/* the agent chat was removed; Overview is the home. Old links land there. */}
+            <Route path="agent" element={<Navigate to="/" replace />} />
+            <Route path="overview" element={<Navigate to="/" replace />} />
             <Route path="clients" element={<Clients />} />
             <Route path="clients/new" element={<Onboarding />} />
             <Route path="clients/new/manual" element={<NewClient />} />
