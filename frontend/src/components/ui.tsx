@@ -389,8 +389,10 @@ export function useDialogKeys(open: boolean, onClose: () => void) {
   return ref;
 }
 
-export function ConfirmDialog({ open, title, body, confirmLabel = "Confirm", tone = "primary", onConfirm, onCancel, children }: {
+export function ConfirmDialog({ open, title, body, confirmLabel = "Confirm", tone = "primary", onConfirm, onCancel, children, busy = false, busyLabel = "Working…" }: {
   open: boolean; title: string; body?: ReactNode; confirmLabel?: string; tone?: "primary" | "danger" | "sign"; onConfirm: () => void; onCancel: () => void; children?: ReactNode;
+  /** While the action runs the confirm button is disabled, so a slow request can't be sent twice. */
+  busy?: boolean; busyLabel?: string;
 }) {
   const id = useId();
   const ref = useDialogKeys(open, onCancel);
@@ -406,7 +408,7 @@ export function ConfirmDialog({ open, title, body, confirmLabel = "Confirm", ton
         </div>
         <div className="mt-5 flex justify-end gap-2 rounded-b-panel border-t border-rule bg-subtle/60 px-5 py-3">
           <Button variant="ghost" onClick={onCancel}>Cancel</Button>
-          <Button variant={tone} onClick={onConfirm}>{confirmLabel}</Button>
+          <Button variant={tone} onClick={busy ? undefined : onConfirm} disabled={busy}>{busy ? busyLabel : confirmLabel}</Button>
         </div>
       </div>
     </div>

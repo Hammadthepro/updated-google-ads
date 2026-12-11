@@ -185,16 +185,16 @@ export function ApprovalDetail() {
 
       <ConfirmDialog open={dialog === "approve"} title="Approve this exact version?" tone="sign" confirmLabel="Countersign & queue"
         body={<>You approve payload version {a.payload_version} (hash <code>{a.payload_hash.slice(0, 12)}…</code>) only. Any later change invalidates this approval. Approving does not execute it.</>}
-        onCancel={close} onConfirm={() => approve.mutate(a.payload_hash, { onSettled: close })} />
+        onCancel={close} busy={approve.isPending} onConfirm={() => approve.mutate(a.payload_hash, { onSettled: close })} />
       <ConfirmDialog open={dialog === "reject" || dialog === "changes"} title={dialog === "reject" ? "Reject this change" : "Request changes"} tone={dialog === "reject" ? "danger" : "primary"}
         confirmLabel={dialog === "reject" ? "Reject" : "Request changes"} body="A reason is required and is saved for the learning loop."
-        onCancel={close} onConfirm={() => (dialog === "reject" ? reject : changes).mutate(reason, { onSettled: close })}>
+        onCancel={close} busy={reject.isPending || changes.isPending} onConfirm={() => (dialog === "reject" ? reject : changes).mutate(reason, { onSettled: close })}>
         <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason" />
       </ConfirmDialog>
       <ConfirmDialog open={dialog === "execute"} title="Execute the approved change?" confirmLabel="Execute"
         body={<>The backend re-validates, re-checks the approval hash, kill switches and manual changes, then {a.payload?.kind === "ENABLE" ? "turns the verified resources on" : "creates resources PAUSED and verifies them by reading them back"}. {a.integration_mode === "MOCK" && <b>MOCK: only the simulated environment changes.</b>}</>}
-        onCancel={close} onConfirm={() => execute.mutate({}, { onSettled: close })} />
-      <ConfirmDialog open={dialog === "edit"} title="Edit payload → new version" confirmLabel="Create new version"
+        onCancel={close} busy={execute.isPending} busyLabel="Executing… this can take a minute" onConfirm={() => execute.mutate({}, { onSettled: close })} />
+      <ConfirmDialog open={dialog === "edit"} title="Edit payload → new version" confirmLabel="Create new version" busy={edit.isPending}
         body="Saving creates version +1, re-runs validation and invalidates this version. The new version needs its own approval."
         onCancel={close} onConfirm={() => { try { edit.mutate(JSON.parse(payloadText), { onSuccess: (n: any) => nav(`/approvals/${n.id}`), onSettled: () => setDialog("") }); } catch { alert("Invalid JSON"); } }}>
         <Textarea rows={14} className="font-mono text-xs" value={payloadText} onChange={(e) => setPayloadText(e.target.value)} />

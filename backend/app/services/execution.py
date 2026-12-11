@@ -11,6 +11,7 @@ import hashlib
 from datetime import timedelta
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.adapters import registry
@@ -347,7 +348,16 @@ def execute(db: Session, actor: User, approval_id: str) -> Operation:
                        approved_by_id=a.decided_by_id)
     db.add(op_row)
     a.status = "EXECUTING"
-    db.commit()  # the operation record exists BEFORE any external call
+    try:
+        db.commit()  # the operation record exists BEFORE any external call
+    except IntegrityError:
+        # Another request for this approval (a second click) passed the "already running?" check while this one was checking
+        # with Google, and recorded the same attempt first. The unique key stops a second send; report that request's change.
+        db.rollback()
+        other = db.scalar(select(Operation).where(Operation.idempotency_key == key))
+        if other is None:
+            raise
+        return other
     if payload.get("operations"):
         try:
             op_row.state = "SENT"

@@ -421,3 +421,36 @@ def test_a_publish_flagged_for_review_is_checked_against_the_account_again_never
     assert _count_campaigns(db, name) == 1
     db.expire_all()
     assert db.get(Approval, appr["id"]).status == "EXECUTED"
+
+
+def test_a_second_execute_while_the_first_is_still_checking_gets_the_same_change_not_a_crash(db, monkeypatch):
+    """Live: the Enable dialog stayed clickable for ~40s; five extra clicks raced the first request past the "already running?" check
+    (it spends seconds on Google checks before recording the change) and each got a 500 from the duplicate-key refusal."""
+    from app.db.session import SessionLocal
+    from app.models import Operation, User
+    from app.services import execution
+    admin, mgr = Api(ADMIN), Api(MANAGER)
+    appr = _approved_build(admin, mgr, "Drain Cleaning", 990)
+    ads = registry.get("google_ads")
+    sent: list[bool] = []
+    orig_mutate, orig_check = ads.mutate, execution.manual_change_conflicts
+    monkeypatch.setattr(ads, "mutate", lambda *x, **kw: sent.append(True) or orig_mutate(*x, **kw))
+    raced: list[str] = []
+
+    def other_click_finishes_first(sess, account, payload, since):  # runs while the first request is between its check and its record
+        if not raced:
+            raced.append("x")
+            other = SessionLocal()
+            try:
+                actor = other.scalar(select(User).where(User.email == ADMIN))
+                raced.append(execution.execute(other, actor, appr["id"]).id)
+            finally:
+                other.close()
+        return orig_check(sess, account, payload, since)
+    monkeypatch.setattr(execution, "manual_change_conflicts", other_click_finishes_first)
+    r = admin.post(f"/approvals/{appr['id']}/execute")
+    assert r.status_code == 200, r.text
+    assert r.json()["id"] == raced[1]  # the change the other click recorded, not a second one
+    assert len(sent) == 1
+    db.expire_all()
+    assert len(db.scalars(select(Operation).where(Operation.approval_id == appr["id"])).all()) == 1
