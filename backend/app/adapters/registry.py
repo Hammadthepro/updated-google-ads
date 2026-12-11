@@ -124,7 +124,13 @@ def geoapify():
     return GeoapifyAdapter(vals["api_key"])
 
 
-ALL = {"google_ads": google_ads, "keyword_research": keyword_research, "places": places, "pagespeed": pagespeed,
+@lru_cache
+def fx():
+    from app.adapters.fx import OpenErApiFx  # free, keyless: no integration settings
+    return OpenErApiFx()
+
+
+ALL = {"fx": fx, "google_ads": google_ads, "keyword_research": keyword_research, "places": places, "pagespeed": pagespeed,
        "crawler": crawler, "ai": ai, "ai_light": ai_light, "notifier": notifier,
        "tavily": tavily, "serpapi": serpapi, "dataforseo": dataforseo, "brave_search": brave_search, "search_suggestions": search_suggestions, "openstreetmap": openstreetmap, "geoapify": geoapify}
 

@@ -87,6 +87,8 @@ def install_fakes() -> None:
     from tests.fakes.research import FakeOSM, FakeSuggestions
     registry.override("search_suggestions", FakeSuggestions())
     registry.override("openstreetmap", FakeOSM())
+    from tests.fakes.fx import FakeFx
+    registry.override("fx", FakeFx())
 
 
 @pytest.fixture(scope="session", autouse=True)
