@@ -48,7 +48,7 @@ _OP_TYPES = {
 _GAQL = {
     "shared_set": ("SELECT shared_set.resource_name, shared_set.id, shared_set.name, shared_set.type, shared_set.status, "
                    "shared_set.member_count FROM shared_set WHERE shared_set.status != 'REMOVED'"),
-    "campaign_budget": ("SELECT campaign_budget.resource_name, campaign_budget.id, campaign_budget.amount_micros, "
+    "campaign_budget": ("SELECT campaign_budget.resource_name, campaign_budget.id, campaign_budget.name, campaign_budget.amount_micros, "
                         "campaign_budget.delivery_method, campaign_budget.explicitly_shared FROM campaign_budget "
                         "WHERE campaign_budget.status != 'REMOVED'"),
     "campaign": ("SELECT campaign.resource_name, campaign.id, campaign.name, campaign.status, "

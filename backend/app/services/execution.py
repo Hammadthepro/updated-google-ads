@@ -79,6 +79,11 @@ def _existing_identity(res: dict) -> tuple:
     return (rt, "")
 
 
+def _own_budget(o: dict) -> bool:
+    """A budget created for one campaign (not shared). Google replaces its name with the campaign's, so it is never matched by name."""
+    return o.get("resource") == "campaign_budget" and not (o.get("fields") or {}).get("explicitly_shared")
+
+
 def _asset_key(d: dict) -> str:
     """The asset's own content in a fixed key order (the plan and Google's row list the same fields in different orders)."""
     import json
@@ -104,7 +109,7 @@ def reconcile(db: Session, op_row: Operation) -> Operation:
         return cache[rt]
     temp_map: dict[str, str] = {}
     found: dict[int, str] = {}
-    anchors = [i for i, o in enumerate(creates) if o["resource"] not in ("asset", "campaign_asset")]
+    anchors = [i for i, o in enumerate(creates) if o["resource"] not in ("asset", "campaign_asset") and not _own_budget(o)]
     for i in anchors:
         o = creates[i]
         ident = _identity(o, temp_map)
@@ -113,6 +118,16 @@ def reconcile(db: Session, op_row: Operation) -> Operation:
             found[i] = match["resource_name"]
             if o.get("temp_id"):
                 temp_map[str(o["temp_id"])] = match["resource_name"]
+    for i, o in enumerate(creates):  # a campaign's own budget: Google renames it after the campaign, so find it through the campaign
+        if not _own_budget(o):
+            continue
+        ref = f"temp:{o.get('temp_id')}"
+        users = [creates.index(c) for c in creates if c["resource"] == "campaign" and (c.get("fields") or {}).get("campaign_budget") == ref]
+        camp = next((r for r in listing("campaign") if users and r["resource_name"] == found.get(users[0])), None)
+        budget = next((r for r in listing("campaign_budget") if camp and r["resource_name"] == camp.get("campaign_budget")), None)
+        if budget and budget.get("amount_micros") == (o.get("fields") or {}).get("amount_micros"):
+            found[i] = budget["resource_name"]
+            temp_map[str(o["temp_id"])] = budget["resource_name"]
     for i, o in enumerate(creates):  # assets: only via the reconciled campaign's links
         if o["resource"] != "asset":
             continue
@@ -135,6 +150,7 @@ def reconcile(db: Session, op_row: Operation) -> Operation:
     anchors_found = sum(1 for i in anchors if i in found)
     if creates and len(found) == len(creates):
         op_row.state = "SUCCEEDED"
+        op_row.error = ""  # an earlier partial match's message no longer applies
         results = [{"op": "create", "resource": o["resource"], "resource_name": found[i], "temp_id": o.get("temp_id")}
                    for i, o in enumerate(creates)]
         op_row.external_resource_names = [r["resource_name"] for r in results]
@@ -170,6 +186,8 @@ def verify_read_back(op_row: Operation) -> tuple[bool, list]:
             if o["resource"] in STATUS_RESOURCES and not f.get("negative") and actual.get("status") != "PAUSED":
                 diffs.append({"resource": res["resource_name"], "problem": f"status {actual.get('status')} (expected PAUSED)"})
             for key in ("name", "amount_micros", "keyword", "advertising_channel_type"):
+                if key == "name" and _own_budget(o):
+                    continue  # Google names a campaign's own budget after the campaign
                 if key in f and actual.get(key) != f[key] and not (isinstance(f[key], str) and f[key].startswith("temp:")):
                     diffs.append({"resource": res["resource_name"], "problem": f"{key} mismatch", "expected": f[key], "actual": actual.get(key)})
             if o["resource"] == "ad_group_ad":

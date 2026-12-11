@@ -33,7 +33,7 @@ def _row(rt: str, rn: str, f: dict, names: dict):
         m.status = 3  # PAUSED has the same value in the campaign, ad group, ad and criterion status enums
     if rt == "shared_set":
         m.type_ = ENUMS[f["type"]]
-    for parent in ("campaign", "ad_group", "shared_set", "asset"):
+    for parent in ("campaign_budget", "campaign", "ad_group", "shared_set", "asset"):
         if parent in f and parent != rt:
             setattr(m, parent, ref(f[parent]))
     if rt in ("ad_group_criterion", "campaign_criterion", "shared_criterion"):
@@ -61,7 +61,8 @@ def _row(rt: str, rn: str, f: dict, names: dict):
 
 
 BUILD = [
-    {"op": "create", "resource": "campaign_budget", "temp_id": "-1", "fields": {"name": "P budget", "amount_micros": 49000000}},
+    {"op": "create", "resource": "campaign_budget", "temp_id": "-1", "fields": {"name": "P budget", "amount_micros": 49000000,
+                                                                               "explicitly_shared": False}},
     {"op": "create", "resource": "campaign", "temp_id": "-2", "fields": {"name": "P - Search", "campaign_budget": "temp:-1", "status": "PAUSED"}},
     {"op": "create", "resource": "campaign_criterion", "fields": {"type": "LOCATION", "campaign": "temp:-2", "place": "Scottsdale, AZ",
                                                                  "location": {"geo_target_constant": "geoTargetConstants/1013482"}}},
@@ -90,6 +91,28 @@ COLL = {"campaign_budget": "campaignBudgets", "campaign": "campaigns", "campaign
         "ad_group_criterion": "adGroupCriteria", "ad_group_ad": "adGroupAds", "asset": "assets", "campaign_asset": "campaignAssets"}
 
 
+def _only_selected(row, query: str):
+    """Google returns only the fields a query SELECTs; copy just those (a budget listed without its name can't be matched)."""
+    out = type(row)()
+    for path in re.search(r"SELECT (.+?) FROM", query).group(1).replace(" ", "").split(","):
+        src, dst, parts = row, out, path.split(".")
+        for i, part in enumerate(parts):
+            name = part if part in src.DESCRIPTOR.fields_by_name else part + "_"  # GAQL `type` is protobuf `type_`
+            field = src.DESCRIPTOR.fields_by_name[name]
+            if i < len(parts) - 1:
+                if not src.HasField(name):  # e.g. a language criterion has no location: Google leaves it out entirely
+                    break
+                src, dst = getattr(src, name), getattr(dst, name)
+            elif field.is_repeated:
+                getattr(dst, name).extend(getattr(src, name))
+            elif field.message_type is not None:
+                if src.HasField(name):
+                    getattr(dst, name).CopyFrom(getattr(src, name))
+            else:
+                setattr(dst, name, getattr(src, name))
+    return out
+
+
 def _account_with(build):
     """A real adapter whose searches return the build's items as Google's rows, plus one unrelated item per type."""
     names: dict[str, str] = {}
@@ -99,13 +122,17 @@ def _account_with(build):
         if o.get("temp_id"):
             names[o["temp_id"]] = rn
         rows.setdefault(o["resource"], []).append(_row(o["resource"], rn, o["fields"], names))
+    for c in rows.get("campaign", []):  # Google renames a budget used by one campaign (not shared) to that campaign's name
+        for b in rows.get("campaign_budget", []):
+            if b.campaign_budget.resource_name == c.campaign.campaign_budget and not b.campaign_budget.explicitly_shared:
+                b.campaign_budget.name = c.campaign.name
     ads = object.__new__(RealGoogleAdsAdapter)
     queried: list[str] = []
 
     def search(customer_id, query, *a, **kw):
         rt = re.search(r"FROM (\w+)", query).group(1)
         queried.append(rt)
-        return rows.get(rt, [])
+        return [_only_selected(r, query) for r in rows.get(rt, [])]
     ads._search = search
     return ads, queried
 

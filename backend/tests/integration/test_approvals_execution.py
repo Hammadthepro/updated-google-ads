@@ -408,6 +408,7 @@ def test_a_publish_flagged_for_review_is_checked_against_the_account_again_never
     db.expire_all()
     op, a = db.get(Operation, first["id"]), db.get(Approval, appr["id"])
     op.state, op.external_resource_names, op.verification_passed = "RECONCILE_CONFLICT", [], None
+    op.error = "Reconciliation found 62/1284 resources — human review required."
     a.status = "EXECUTING"
     db.commit()
     ads = registry.get("google_ads")
@@ -416,6 +417,7 @@ def test_a_publish_flagged_for_review_is_checked_against_the_account_again_never
     monkeypatch.setattr(ads, "mutate", lambda *x, **kw: sent.append(True) or orig(*x, **kw))
     again = admin.post(f"/approvals/{appr['id']}/execute").json()
     assert again["state"] == "SUCCEEDED" and again["verification_passed"] is True and sent == []
+    assert not again["error"]  # the earlier "found 62/1284" message is cleared once everything is found
     assert _count_campaigns(db, name) == 1
     db.expire_all()
     assert db.get(Approval, appr["id"]).status == "EXECUTED"
