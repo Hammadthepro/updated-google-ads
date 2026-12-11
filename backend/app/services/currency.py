@@ -104,3 +104,45 @@ def stamp_budget(db, obj, old_amount, new_amount, *, is_client: bool = False) ->
     form never relabels USD 1,500 as PKR 1,500."""
     if new_amount is not None and float(new_amount or 0) != float(old_amount or 0):
         obj.budget_currency = client_currency(db, obj) if is_client else money_currency(db, obj)
+
+
+CLOSED_TASK_STATUSES = ("EXECUTED", "EXECUTED_PAUSED", "COMPLETED", "DONE", "FAILED", "CANCELLED", "CANCELED", "REJECTED")
+
+
+def confirm(db, actor, business, monthly_budget: float, note: str = ""):
+    """A person accepts the budget in the business's money currency. Stores it, moves the client's budget along when it was in the
+    same old currency, rescales open tasks' budget and max CPC by the same ratio, and logs the rate the proposal used."""
+    from sqlalchemy import select
+    from sqlalchemy.orm.attributes import flag_modified
+
+    from app.core.errors import ValidationFailed
+    from app.models import Client, Task
+    from app.services import activity
+    amount = float(monthly_budget or 0)
+    if amount <= 0:
+        raise ValidationFailed("Enter a monthly budget above zero.")
+    to = money_currency(db, business)
+    old_cur, old_amount = (business.budget_currency or DEFAULT).upper(), float(business.monthly_budget_usd or 0)
+    info = rate(old_cur, to) if old_cur != to else None
+    business.monthly_budget_usd, business.budget_currency = amount, to
+    client = db.get(Client, business.client_id)
+    if client is not None and (client.budget_currency or DEFAULT).upper() == old_cur:
+        client.monthly_budget_usd, client.budget_currency = amount, to
+    ratio = amount / old_amount if old_amount else None
+    open_tasks = db.scalars(select(Task).where(Task.business_id == business.id, Task.status.notin_(CLOSED_TASK_STATUSES)))
+    for t in open_tasks:
+        f = dict(t.fields or {})
+        if (f.get("budget_currency") or old_cur).upper() == to:
+            continue
+        if f.get("monthly_budget") and ratio:
+            f["monthly_budget"] = round(float(f["monthly_budget"]) * ratio, 2)
+        if f.get("max_cpc") and ratio:
+            f["max_cpc"] = round(float(f["max_cpc"]) * ratio, 2)
+        f["budget_currency"] = to
+        t.fields = f
+        flag_modified(t, "fields")
+    activity.log(db, "budget.currency_confirmed", actor=actor, entity="business", entity_id=business.id, client_id=business.client_id,
+                 details={"from": old_cur, "to": to, "old_amount": old_amount, "new_amount": amount,
+                          "rate": round(info["rate"], 6) if info else None, "as_of": info.get("as_of") if info else None,
+                          "source": info.get("source") if info else None, "note": note})
+    return business

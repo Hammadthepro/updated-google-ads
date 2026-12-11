@@ -95,3 +95,78 @@ def test_resaving_an_unchanged_budget_keeps_its_currency():
     admin.patch(f"/clients/{cid}", {"monthly_budget_usd": 1500, "owner_contact": "new@cur.example"})
     c = admin.get(f"/clients/{cid}").json()
     assert c["budget_currency"] == "USD"  # not silently relabelled PKR 1,500
+
+
+# ---------------------------------------------------------------- Task 3: review and confirmation
+
+def _open_task(cid: str, bid: str, fields: dict) -> str:
+    from app.models import Task
+    with session_scope() as db:
+        b = db.get(Business, bid)
+        t = Task(workspace_id=b.workspace_id, client_id=cid, business_id=bid, task_type="BUILD_CAMPAIGN", fields=fields,
+                 status="AWAITING_BUDGET_DECISION")
+        db.add(t)
+        db.flush()
+        return t.id
+
+
+def test_linking_pkr_account_opens_review():
+    admin = Api(ADMIN)
+    cid, _ = _client(admin, f"Cur review {uuid.uuid4().hex[:6]}")
+    _link_account(admin, cid, "PKR")
+    rv = _business_json(admin, cid)["currency_review"]
+    assert rv["from"] == "USD" and rv["to"] == "PKR" and rv["amount"] == 1500.0
+    assert rv["proposed"] == 420000.0 and rv["rate"] == 280.0 and rv["source"] == "fake-fx" and rv["as_of"]
+
+
+def test_confirm_sets_amount_currency_and_logs():
+    from sqlalchemy import select
+    from app.models import ActivityLog
+    admin = Api(ADMIN)
+    cid, bid = _client(admin, f"Cur confirm {uuid.uuid4().hex[:6]}")
+    _link_account(admin, cid, "PKR")
+    r = admin.post(f"/businesses/{bid}/budget-currency", {"monthly_budget": 450000, "note": "agreed with the client"})
+    assert r.status_code == 200, r.text
+    b = r.json()
+    assert b["monthly_budget_usd"] == 450000 and b["budget_currency"] == "PKR" and b["currency_review"] is None
+    c = admin.get(f"/clients/{cid}").json()
+    assert c["monthly_budget_usd"] == 450000 and c["budget_currency"] == "PKR" and c["currency_review"] is None
+    with session_scope() as db:
+        rows = list(db.scalars(select(ActivityLog).where(ActivityLog.entity_id == bid, ActivityLog.action == "budget.currency_confirmed")))
+    assert len(rows) == 1
+    d = rows[0].details
+    assert d["from"] == "USD" and d["to"] == "PKR" and d["old_amount"] == 1500 and d["new_amount"] == 450000
+    assert d["rate"] == 280.0 and d["source"] == "fake-fx" and d["note"] == "agreed with the client"
+
+
+def test_confirm_rescales_open_task_budget():
+    from app.models import Task
+    admin = Api(ADMIN)
+    cid, bid = _client(admin, f"Cur task {uuid.uuid4().hex[:6]}")
+    tid = _open_task(cid, bid, {"monthly_budget": 1500, "max_cpc": 10, "weekly_target": 2})
+    _link_account(admin, cid, "PKR")
+    assert admin.post(f"/businesses/{bid}/budget-currency", {"monthly_budget": 420000}).status_code == 200
+    with session_scope() as db:
+        f = db.get(Task, tid).fields
+    assert f["monthly_budget"] == 420000 and f["max_cpc"] == 2800 and f["budget_currency"] == "PKR" and f["weekly_target"] == 2
+
+
+def test_confirm_without_rate_needs_typed_amount(fx):
+    admin = Api(ADMIN)
+    cid, bid = _client(admin, f"Cur norate {uuid.uuid4().hex[:6]}")
+    _link_account(admin, cid, "PKR")
+    fx.fail = True
+    currency.clear_cache()
+    rv = _business_json(admin, cid)["currency_review"]
+    assert rv["proposed"] is None and rv["rate"] is None and rv["to"] == "PKR"
+    r = admin.post(f"/businesses/{bid}/budget-currency", {"monthly_budget": 400000})
+    assert r.status_code == 200, r.text
+    assert r.json()["budget_currency"] == "PKR" and r.json()["monthly_budget_usd"] == 400000
+
+
+def test_confirm_rejects_zero_or_negative():
+    admin = Api(ADMIN)
+    cid, bid = _client(admin, f"Cur zero {uuid.uuid4().hex[:6]}")
+    _link_account(admin, cid, "PKR")
+    assert admin.post(f"/businesses/{bid}/budget-currency", {"monthly_budget": 0}).status_code == 422
+    assert admin.post(f"/businesses/{bid}/budget-currency", {"monthly_budget": -5}).status_code == 422

@@ -13,7 +13,7 @@ from app.core.errors import NotFound, ValidationFailed
 from app.db.session import get_db
 from app.models import (Ad, AdGroup, Audit, Campaign, ConversionAction, FeasibilityResult, FixTrackerItem, GoogleAdsAccount,
                         Keyword, NegativeKeyword, User)
-from app.services import (accounts_service, activity, audits, auth_service, clients_service, feasibility, fixes_service,
+from app.services import (accounts_service, activity, audits, auth_service, clients_service, currency, feasibility, fixes_service,
                           measurement)
 
 router = APIRouter()
@@ -78,6 +78,21 @@ def get_business(business_id: str, user: User = Depends(require("clients.view"))
 @router.patch("/businesses/{business_id}", tags=["clients"])
 def update_business(business_id: str, body: dict, user: User = Depends(current_user), db: Session = Depends(get_db)):
     b = clients_service.update_business(db, user, business_id, body)
+    db.commit()
+    return clients_service.serialize_business(b)
+
+
+class BudgetCurrencyIn(BaseModel):
+    monthly_budget: float
+    note: str = ""
+
+
+@router.post("/businesses/{business_id}/budget-currency", tags=["clients"])
+def confirm_budget_currency(business_id: str, body: BudgetCurrencyIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Confirm the budget in the linked account's currency (after a proposed conversion, or typed when no rate is available)."""
+    auth_service.require(user, "clients.edit")
+    b = clients_service.get_business(db, user, business_id)
+    currency.confirm(db, user, b, body.monthly_budget, body.note)
     db.commit()
     return clients_service.serialize_business(b)
 
