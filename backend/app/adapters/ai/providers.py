@@ -205,7 +205,7 @@ class OpenRouterProvider(AIProvider):
         return f"<OpenRouterProvider model={self.model}>"
 
     def _headers(self) -> dict:
-        return {"Authorization": f"Bearer {self._key}", "Content-Type": "application/json", "X-Title": "Countersign"}
+        return {"Authorization": f"Bearer {self._key}", "Content-Type": "application/json", "X-Title": "Auto Ads Pilot"}
 
     def _url(self, path: str) -> str:
         return SPECS[PROVIDER].base_url.rstrip("/") + path

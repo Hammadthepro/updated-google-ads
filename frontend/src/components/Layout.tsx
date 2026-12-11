@@ -195,7 +195,7 @@ function Nav({ onNavigate, rail, advanced, onAdvanced }: { onNavigate?: () => vo
 function Brand({ rail, onToggle }: { rail?: boolean; onToggle?: () => void }) {
   return (
     <div className={cx("flex h-[52px] shrink-0 items-center border-b border-ink-line", rail ? "justify-center px-2" : "gap-2.5 px-4")}>
-      {rail ? <Mark tone="onInk" className="h-7 w-7" title="Countersign" /> : <Link to="/" aria-label="Countersign home" className="min-w-0 flex-1 text-ink-fg"><Lockup tone="onInk" size="sm" /></Link>}
+      {rail ? <Mark tone="onInk" className="h-7 w-7" title="Auto Ads Pilot" /> : <Link to="/" aria-label="Auto Ads Pilot home" className="min-w-0 flex-1 text-ink-fg"><Lockup tone="onInk" size="sm" /></Link>}
       {onToggle && !rail && (
         <button type="button" onClick={onToggle} className="rounded p-1 text-ink-muted hover:bg-ink-3 hover:text-ink-fg" aria-label="Collapse sidebar" title="Collapse sidebar">
           <Icon name="collapse" className="h-4 w-4" />

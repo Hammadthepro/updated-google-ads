@@ -11,7 +11,7 @@ from pathlib import Path
 from app.core.config import REPO_ROOT
 from app.core.env_audit import EXTERNAL, REGISTRY, RETIRED
 
-HEAD = """# Countersign (Google Ads agent · every change countersigned) — example configuration.
+HEAD = """# Auto Ads Pilot (Google Ads agent · every change countersigned) — example configuration.
 # Copy to .env, or run: bash scripts/create-env.sh (creates or repairs .env: fills missing variables, generates APP_SECRET_KEY and a
 # valid TOKEN_ENCRYPTION_KEY, never changes valid values, backs up the old file first). NEVER commit .env.
 # The app starts with every credential below left blank; features that need an integration say so until you configure it.

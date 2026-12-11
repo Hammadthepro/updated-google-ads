@@ -4,14 +4,14 @@ const sections: LegalSection[] = [
   {
     title: "Acceptance of terms",
     content: [
-      "By accessing or using Countersign (the \"Service\"), you agree to these Terms of Service (\"Terms\"). If you do not agree, do not use the Service.",
+      "By accessing or using Auto Ads Pilot (the \"Service\"), you agree to these Terms of Service (\"Terms\"). If you do not agree, do not use the Service.",
       "You represent that you have the legal authority to accept these Terms for yourself or for the business or organization you represent."
     ]
   },
   {
     title: "Description of the Service",
     content: [
-      "Countersign is an AI-assisted platform for Google Ads research, campaign planning, keyword research, advertising content drafting, monitoring, and reporting. Its core rule is that nothing goes live unsigned: the Service drafts changes, and a person approves them before they are made in a Google Ads account.",
+      "Auto Ads Pilot is an AI-assisted platform for Google Ads research, campaign planning, keyword research, advertising content drafting, monitoring, and reporting. Its core rule is that nothing goes live unsigned: the Service drafts changes, and a person approves them before they are made in a Google Ads account.",
       "Features and integrations may change, be added, suspended, or discontinued as the Service develops.",
       "The Service does not guarantee advertising approval, campaign performance, leads, sales, conversions, revenue, or any return on advertising spend."
     ]
@@ -138,7 +138,7 @@ export default function TermsOfService() {
   return (
     <LegalDoc
       title="Terms of Service"
-      intro={'These Terms of Service ("Terms") govern your access to and use of Countersign, including its website, application, and related services (the "Service").'}
+      intro={'These Terms of Service ("Terms") govern your access to and use of Auto Ads Pilot, including its website, application, and related services (the "Service").'}
       sections={sections}
       contactTitle="Contact"
       contactIntro="If you have questions about these Terms, contact:"

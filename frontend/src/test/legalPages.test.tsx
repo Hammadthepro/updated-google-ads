@@ -18,12 +18,12 @@ beforeEach(() => {
 });
 
 describe("legal pages", () => {
-  it.each([["/privacy", "Privacy Policy"], ["/terms", "Terms of Service"]])("serves %s publicly with a date, a way home and the Countersign name", async (path, title) => {
+  it.each([["/privacy", "Privacy Policy"], ["/terms", "Terms of Service"]])("serves %s publicly with a date, a way home and the Auto Ads Pilot name", async (path, title) => {
     at(path);
     expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
     expect(screen.getByText(/Last updated: /)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Back to home/ })).toHaveAttribute("href", "/welcome");
-    expect(screen.getAllByText("Countersign").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Auto Ads Pilot").length).toBeGreaterThan(0);
     expect(document.body.textContent).not.toMatch(/Google Ads AI Agent/);
   });
 

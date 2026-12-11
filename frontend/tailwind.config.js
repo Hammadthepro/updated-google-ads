@@ -1,5 +1,5 @@
 /** @type {import('tailwindcss').Config} */
-// Countersign design system v1.0 (docs/brand/tokens/tailwind.countersign.js). Existing names (slate, brand, ink, canvas) are
+// Auto Ads Pilot design system v1.0 (docs/brand/tokens/tailwind.countersign.js). Existing names (slate, brand, ink, canvas) are
 // re-pointed at the new tokens: `brand` now means INK (primary actions); `sign` is signal lime and is ONLY for the
 // countersign/approve action, the countersigned stamp, the highlighter phrase and the logo tick. Status colours are the five stamps.
 const c = (l, ch, h) => `oklch(${l} ${ch} ${h} / <alpha-value>)`;
@@ -44,7 +44,7 @@ export default {
         run: { DEFAULT: c(0.53, 0.14, 262), soft: c(0.95, 0.03, 262) },
         paused: { DEFAULT: c(0.54, 0.03, 262), soft: c(0.945, 0.008, 262) },
         series: { 1: c(0.3, 0.05, 262), 2: c(0.8, 0.19, 124), 3: c(0.58, 0.13, 240), 4: c(0.74, 0.14, 70), 5: c(0.62, 0.12, 330) },
-        // legacy "Ink & Petrol" names, re-pointed at Countersign roles until every page uses the new names
+        // legacy "Ink & Petrol" names, re-pointed at Auto Ads Pilot roles until every page uses the new names
         saffron: { 50: c(0.96, 0.05, 85), 500: c(0.74, 0.14, 70), 700: c(0.52, 0.11, 65) },
         plum: { 50: c(0.945, 0.008, 262), 500: c(0.62, 0.12, 330), 700: c(0.54, 0.03, 262) },
         paper: c(0.975, 0.004, 255),

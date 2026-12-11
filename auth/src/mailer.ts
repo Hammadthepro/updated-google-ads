@@ -13,7 +13,7 @@ const markUrl = (actionUrl: string) => `${new URL(actionUrl).origin}/brand/count
 /** One layout for every email: a heading, a sentence, a button and the plain link. */
 export function render(opts: { heading: string; body: string; action: string; url: string; footer: string }): Pick<Mail, "text" | "html"> {
   const text = `${opts.heading}\n\n${opts.body}\n\n${opts.action}: ${opts.url}\n\n${opts.footer}\n`;
-  // Countersign email: docket paper, a sheet, notary-ink text and an ink primary button (docs/brand). Web fonts are not
+  // Auto Ads Pilot email: docket paper, a sheet, notary-ink text and an ink primary button (docs/brand). Web fonts are not
   // reliable in mail clients, so the brand faces fall back to system sans / mono.
   const html = `<!doctype html><html><body style="margin:0;font-family:'IBM Plex Sans',Arial,sans-serif;background:#f5f7f9;padding:32px 16px;color:#131b28">
 <div style="max-width:520px;margin:auto">
@@ -25,19 +25,19 @@ export function render(opts: { heading: string; body: string; action: string; ur
 <p style="margin:0 0 20px"><a href="${escape(opts.url)}" style="display:inline-block;background:#0e1624;color:#f5f7f9;padding:12px 18px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:500">${escape(opts.action)}</a></p>
 <p style="font-family:'IBM Plex Mono',Menlo,monospace;font-size:11.5px;color:#5c6470;word-break:break-all;margin:0 0 12px">${escape(opts.url)}</p>
 <p style="font-size:12px;color:#5c6470;margin:0">${escape(opts.footer)}</p></div>
-<p style="font-family:'IBM Plex Mono',Menlo,monospace;font-size:11px;letter-spacing:0.06em;text-transform:uppercase;color:#5c6470;margin:16px 0 0">Countersign · Nothing goes live unsigned.</p>
+<p style="font-family:'IBM Plex Mono',Menlo,monospace;font-size:11px;letter-spacing:0.06em;text-transform:uppercase;color:#5c6470;margin:16px 0 0">Auto Ads Pilot · Nothing goes live unsigned.</p>
 </div></body></html>`;
   return { text, html };
 }
 
 export function verificationMail(to: string, url: string): Mail {
-  return { to, subject: "Verify your email address · Countersign", ...render({
-    heading: "Confirm your email", body: "Confirm this address to finish creating your Countersign account.",
+  return { to, subject: "Verify your email address · Auto Ads Pilot", ...render({
+    heading: "Confirm your email", body: "Confirm this address to finish creating your Auto Ads Pilot account.",
     action: "Verify email", url, footer: "If you did not sign up, ignore this email. The link expires in 24 hours." }) };
 }
 
 export function resetMail(to: string, url: string): Mail {
-  return { to, subject: "Reset your password · Countersign", ...render({
+  return { to, subject: "Reset your password · Auto Ads Pilot", ...render({
     heading: "Reset your password", body: "Someone asked to reset the password for this account. Use the button to choose a new one.",
     action: "Choose a new password", url, footer: "If this was not you, ignore this email: your password stays the same. The link expires in 1 hour." }) };
 }

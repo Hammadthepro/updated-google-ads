@@ -10,7 +10,7 @@ const POINTS: [string, string][] = [
   ["Writes off by default", "Real Google Ads writes need two separate keys to be turned on."],
 ];
 
-/** The Countersign split layout: ink brand side, paper form side. Used by every sign-in / sign-up / recovery page. */
+/** The Auto Ads Pilot split layout: ink brand side, paper form side. Used by every sign-in / sign-up / recovery page. */
 export function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode }) {
   return (
     <div className="grid min-h-screen bg-paper lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">

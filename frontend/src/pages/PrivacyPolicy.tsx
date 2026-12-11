@@ -32,7 +32,7 @@ const sections: LegalSection[] = [
   {
     title: "Google API data and Limited Use",
     content: [
-      "Countersign's use and transfer of information received from Google APIs adheres to the Google API Services User Data Policy, including its Limited Use requirements.",
+      "Auto Ads Pilot's use and transfer of information received from Google APIs adheres to the Google API Services User Data Policy, including its Limited Use requirements.",
       "Google user data is used only to provide or improve user-facing features that you request.",
       "We do not sell Google user data, use it for advertising or retargeting, or use it to train generalized artificial intelligence or machine-learning models.",
       "We do not transfer Google user data to third parties except as needed to provide a feature you requested, to comply with law, or to protect the Service and its users, and as Google's policies permit. The next section explains how data reaches our AI provider."
@@ -110,7 +110,7 @@ export default function PrivacyPolicy() {
   return (
     <LegalDoc
       title="Privacy Policy"
-      intro={'This Privacy Policy explains how Countersign ("we", "us", or "our") collects, uses, stores, and shares information when you use our website, application, and related services (the "Service").'}
+      intro={'This Privacy Policy explains how Auto Ads Pilot ("we", "us", or "our") collects, uses, stores, and shares information when you use our website, application, and related services (the "Service").'}
       sections={sections}
       contactTitle="Contact us"
       contactIntro="For questions or requests about this Privacy Policy or your personal information, contact:"

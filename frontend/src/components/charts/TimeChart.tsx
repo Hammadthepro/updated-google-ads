@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 import { cx } from "../ui";
 
-/** Categorical series colours: the Countersign series hues re-stepped to pass the dataviz palette checks
+/** Categorical series colours: the Auto Ads Pilot series hues re-stepped to pass the dataviz palette checks
  *  (lightness band, chroma floor, colour-blind separation; validated on the sheet surface #fcfdff). Assigned in this fixed order,
  *  never cycled: a fifth series and beyond fold into "Other" (OTHER). Lime is never used: it means "signed". */
 export const SERIES_COLORS = ["#305eb7", "#00a6c7", "#d27908", "#a34f9e"] as const;

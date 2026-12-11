@@ -55,7 +55,7 @@ export function Card({ title, actions, children, className, flush, description }
 export const Panel = Card;
 
 /* ------------------------------------------------------------------------------------------------------------- stamps */
-/** Countersign status stamps: a fixed set, each with a fixed colour and glyph (docs/brand design-system §03). Don't add a sixth colour.
+/** Auto Ads Pilot status stamps: a fixed set, each with a fixed colour and glyph (docs/brand design-system §03). Don't add a sixth colour.
  *  Legacy tone names are kept as aliases so callers keep working: green→signed, amber→hold, red→brake, blue→run, slate/violet→paused. */
 export type StampKind = "signed" | "countersigned" | "hold" | "brake" | "run" | "paused" | "draft";
 const STAMP: Record<StampKind, string> = {

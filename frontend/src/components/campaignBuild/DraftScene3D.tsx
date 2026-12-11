@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { DraftSceneModel, PhaseState } from "./draftScene";
 
-// Countersign palette on ink: series-3 blue for the Main AI, status colours for state; no lime (lime means signed).
+// Auto Ads Pilot palette on ink: series-3 blue for the Main AI, status colours for state; no lime (lime means signed).
 const COL = { bg: "#0e1624", grid: "#1b2638", main: "#4a9bd0", done: "#4fae7e", run: "#4a9bd0", fail: "#e0574a", wait: "#2b3649",
   tower: "#a9bdd1", towerWriting: "#4a9bd0", towerPlanned: "#34435a", ad: "#f5f7f9" };
 const stateCol = (s: PhaseState) => (s === "done" ? COL.done : s === "running" ? COL.run : s === "failed" ? COL.fail : COL.wait);

@@ -27,8 +27,8 @@ Request → Inspect → Implement → Test → Commit → Push to `main`. Change
   committing.
 
 ## Brand (set by the repository owner — mandatory)
-- The product is **Countersign** — "Google Ads agent · every change countersigned" — tagline **"Nothing goes live unsigned."**
-- The Countersign Brand Kit v1.0 (tokens, typography, logos, components, prototypes; kept in `docs/brand/`) is the source of
+- The product is **Auto Ads Pilot** (renamed from Countersign on 2026-12-11; the logo, colours, fonts and tagline are unchanged) — "Google Ads agent · every change countersigned" — tagline **"Nothing goes live unsigned."** "Countersign" remains the name of the approval action, not the product.
+- The brand kit v1.0 (made under the old name Countersign) (tokens, typography, logos, components, prototypes; kept in `docs/brand/`) is the source of
   truth for all UI. Do not invent a different visual identity or deviate from its design system.
 
 ## AI testing (set by the repository owner — permanent default)

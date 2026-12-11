@@ -1,8 +1,8 @@
-/** Countersign identity: names and the logo, drawn exactly as in docs/brand/assets/logo (pause bar that turns into a tick). */
+/** Auto Ads Pilot identity: names and the logo, drawn exactly as in docs/brand/assets/logo (pause bar that turns into a tick). */
 import { cx } from "../ui";
 
 export const BRAND = {
-  name: "Countersign",
+  name: "Auto Ads Pilot",
   descriptor: "Google Ads agent · every change countersigned",
   tagline: "Nothing goes live unsigned.",
 } as const;
@@ -33,7 +33,7 @@ export function Lockup({ tone = "ink", size = "md", className }: { tone?: Tone; 
   return (
     <span className={cx("inline-flex items-center gap-2.5 font-display font-[720] leading-none tracking-[-0.03em]", s[1], className)}>
       <Mark tone={tone} className={s[0]} />
-      countersign
+      Auto Ads Pilot
     </span>
   );
 }
