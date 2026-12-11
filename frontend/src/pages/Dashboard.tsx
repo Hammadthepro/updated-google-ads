@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { LivePerformance } from "../components/charts/LivePerformance";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import { useAuth } from "../lib/auth";
@@ -85,6 +86,8 @@ export default function Dashboard() {
         { label: "Pending approvals", value: <Link to="/approvals" className="text-brand-700 hover:underline">{totals.approvals}</Link>, sub: totals.approvals ? "waiting for a reviewer" : "nothing waiting" },
         { label: "Open client fixes", value: totals.fixes },
       ]} />
+
+      {data.clients.length > 0 && <LivePerformance />}
 
       <Card title="Clients" description={data.clients.length ? `${data.clients.length} client${data.clients.length === 1 ? "" : "s"} · ${withData.length} with Google Ads data` : undefined}
         actions={<Link to="/clients" className="font-medium text-brand-700 hover:underline">All clients</Link>}>

@@ -433,3 +433,53 @@ def data_status(db: Session, client_id: str) -> dict:
     if not newest:
         return {"state": "no_data", "message": "Google Ads is connected but no data has been retrieved yet.", "retrieved_at": None, "last_attempt": attempt}
     return {"state": "data_available", "message": "", "retrieved_at": newest.isoformat(), "last_attempt": attempt}
+
+
+# ------------------------------------------------------------------ live charts (Overview and Monitoring)
+def performance_series(db: Session, client_ids: list[str], days: int = 30) -> dict:
+    """Daily campaign-level totals over the last `days` days (today included, partial until the day ends), from the stored Google Ads
+    snapshots. Every day of the window is present (no activity = 0). Spend is kept per account currency and never summed across
+    currencies; clicks, impressions and conversions are. `campaigns`: each campaign's own daily points, largest spend first."""
+    from app.services import currency
+    days = max(1, min(int(days or 30), 90))
+    today = clock.today()
+    start = today - timedelta(days=days - 1)
+    dates = [(start + timedelta(days=i)).isoformat() for i in range(days)]
+    accts = {a.id: a for a in db.scalars(select(GoogleAdsAccount).where(GoogleAdsAccount.client_id.in_(client_ids or ["-"])))}
+    cur_of = {aid: (a.currency_code or currency.DEFAULT).upper() for aid, a in accts.items()}
+    camps = {(c.google_ads_account_id, c.external_id): c for c in db.scalars(select(Campaign).where(Campaign.google_ads_account_id.in_(list(accts) or ["-"])))}
+    rows = db.execute(select(PerformanceSnapshot.date, PerformanceSnapshot.google_ads_account_id, PerformanceSnapshot.entity_external_id,
+                             func.sum(PerformanceSnapshot.impressions), func.sum(PerformanceSnapshot.clicks),
+                             func.sum(PerformanceSnapshot.cost_micros), func.sum(PerformanceSnapshot.conversions))
+                      .where(PerformanceSnapshot.level == "CAMPAIGN", PerformanceSnapshot.google_ads_account_id.in_(list(accts) or ["-"]),
+                             PerformanceSnapshot.date >= start, PerformanceSnapshot.date <= today)
+                      .group_by(PerformanceSnapshot.date, PerformanceSnapshot.google_ads_account_id, PerformanceSnapshot.entity_external_id)).all()
+    totals = {d: {"date": d, "impressions": 0, "clicks": 0, "conversions": 0.0} for d in dates}
+    spend: dict[str, dict[str, float]] = {}
+    per_camp: dict[tuple, dict] = {}
+    for day, aid, ext, imp, clicks, cost, conv in rows:
+        d, cur, cost = day.isoformat(), cur_of.get(aid, currency.DEFAULT), float(cost or 0) / 1e6
+        t = totals[d]
+        t["impressions"] += int(imp or 0)
+        t["clicks"] += int(clicks or 0)
+        t["conversions"] += float(conv or 0)
+        spend.setdefault(cur, {x: 0.0 for x in dates})[d] += cost
+        c = camps.get((aid, ext))
+        key = (aid, ext)
+        pc = per_camp.setdefault(key, {"campaign_id": c.id if c else None, "name": c.name if c else ext, "currency": cur,
+                                       "points": {x: {"date": x, "cost": 0.0, "clicks": 0, "conversions": 0.0} for x in dates}})
+        p = pc["points"][d]
+        p["cost"] += cost
+        p["clicks"] += int(clicks or 0)
+        p["conversions"] += float(conv or 0)
+    for t in totals.values():
+        t["conversions"] = round(t["conversions"], 1)
+    campaigns = []
+    for pc in per_camp.values():
+        pts = [{**p, "cost": round(p["cost"], 2), "conversions": round(p["conversions"], 1)} for p in pc["points"].values()]
+        campaigns.append({**pc, "points": pts, "total_cost": round(sum(p["cost"] for p in pts), 2)})
+    campaigns.sort(key=lambda c: (-c["total_cost"], c["name"]))
+    synced = db.scalar(select(func.max(PerformanceSnapshot.fetched_at)).where(PerformanceSnapshot.google_ads_account_id.in_(list(accts) or ["-"])))
+    return {"days": days, "dates": dates, "totals": list(totals.values()),
+            "spend": [{"currency": cur, "points": [{"date": d, "cost": round(v, 2)} for d, v in pts.items()]} for cur, pts in sorted(spend.items())],
+            "campaigns": campaigns, "last_synced": synced.isoformat() if synced else None, "as_of": clock.now().isoformat()}

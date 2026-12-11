@@ -16,7 +16,7 @@ from app.db.session import get_db
 from app.models import (ActivityLog, Alert, Approval, Campaign, Client, EmergencyEvent, Experiment, FixTrackerItem, GoogleAdsAccount,
                         KillSwitch, PlaybookRule, Prediction, Recommendation, RegressionCase,
                         Task, User, WeeklyReport)
-from app.services import (accounts_service, activity, auth_service, emergency, experiments, learning, monitoring, optimization, reporting,
+from app.services import (accounts_service, activity, auth_service, currency, emergency, experiments, learning, monitoring, optimization, reporting,
                           settings_service)
 
 router = APIRouter()
@@ -37,7 +37,8 @@ def dashboard(user: User = Depends(require("reports.view")), db: Session = Depen
         cost = sum(x["cost"] for x in camps)
         conv = sum(x["conversions"] for x in camps)
         target = sum(x["weekly_target"] or 0 for x in camps if x["type"] == "SEARCH")
-        cards.append({"client_id": c.id, "name": c.name, "cost_7d": round(cost, 2), "conversions_7d": round(conv, 1),
+        cards.append({"client_id": c.id, "name": c.name, "currency": currency.client_currency(db, c),
+                      "cost_7d": round(cost, 2), "conversions_7d": round(conv, 1),
                       "weekly_target": target, "gap": round(conv - target, 1),
                       "automation_frozen": c.automation_frozen, "flagged": c.flagged,
                       "open_fixes": db.scalar(select(func.count(FixTrackerItem.id)).where(FixTrackerItem.client_id == c.id, FixTrackerItem.status != "RESOLVED")),
@@ -52,6 +53,16 @@ def dashboard(user: User = Depends(require("reports.view")), db: Session = Depen
                                                                             .order_by(EmergencyEvent.created_at.desc()).limit(6))],
             "recent_tasks": [{"id": t.id, "task_type": t.task_type, "status": t.status, "created_at": t.created_at.isoformat(), "client_id": t.client_id}
                              for t in db.scalars(select(Task).where(Task.client_id.in_(cid_set or ["-"])).order_by(Task.created_at.desc()).limit(8))]}
+
+
+@router.get("/dashboard/series", tags=["dashboard"])
+def dashboard_series(days: int = 30, user: User = Depends(require("reports.view")), db: Session = Depends(get_db)):
+    """Daily totals across every client this user can see, for the Overview charts (spend kept per currency)."""
+    ids = auth_service.accessible_client_ids(db, user)
+    clients = [c.id for c in db.scalars(select(Client)) if ids is None or c.id in ids]
+    out = monitoring.performance_series(db, clients, days)
+    out.pop("campaigns", None)  # the Overview shows totals only
+    return out
 
 
 # ------------------------------------------------------------------ monitoring
@@ -131,6 +142,20 @@ def series(campaign_id: str, days: int = 30, user: User = Depends(require("repor
         raise NotFound("Campaign not found")
     _client_ok(db, user, c.client_id)
     return monitoring.daily_series(db, c, days)
+
+
+@router.get("/monitor/{client_id}/series", tags=["monitoring"])
+def client_series(client_id: str, days: int = 30, user: User = Depends(require("reports.view")), db: Session = Depends(get_db)):
+    """One client's daily totals and each campaign's daily points, for the Monitoring charts. Declared after
+    /monitor/campaign/{id}/series so "campaign" is never read as a client id."""
+    _client_ok(db, user, client_id)
+    out = monitoring.performance_series(db, [client_id], days)
+    if len(out["spend"]) == 1:  # one currency: spend can be totalled with the rest
+        by_day = {p["date"]: p["cost"] for p in out["spend"][0]["points"]}
+        out["totals"] = [{**t, "cost": by_day.get(t["date"], 0.0)} for t in out["totals"]]
+    c = db.get(Client, client_id)
+    out["currency"] = currency.client_currency(db, c) if c else "USD"
+    return out
 
 
 @router.post("/monitor/{client_id}/sync", tags=["monitoring"])

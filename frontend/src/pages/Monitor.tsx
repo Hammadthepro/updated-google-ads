@@ -7,6 +7,7 @@ import { clientOptions, useAction, useClients } from "../lib/hooks";
 import { MccMonitor } from "../components/MccMonitor";
 import { Badge, Button, Card, DataSourceBadge, DataStatusNotice, dt, ErrorBox, money, Notice, PageHeader, pct, Select, Spinner, MetricStrip, StatusBadge, Table, Tabs } from "../components/ui";
 import { SectionTabs } from "../components/SectionTabs";
+import { LivePerformance } from "../components/charts/LivePerformance";
 
 function Spark({ points }: { points: number[] }) {
   if (points.length < 2) return null;
@@ -76,6 +77,7 @@ function ClientMonitor() {
             { label: "Wasted spend (30d)", value: money(data.wasted_spend.total, cur), sub: `terms with ≥${data.wasted_spend.min_clicks} clicks, 0 conv.` },
             { label: "Calls (30d)", value: data.calls.calls, sub: `${data.calls.missed} missed · ${data.calls.short} under ${data.calls.min_seconds}s` },
           ]} />
+          <LivePerformance clientId={clientId} />
           <Card title="Campaigns (30 days)">
             <Table rows={data.campaigns} columns={[
               { key: "name", label: "Campaign", render: (c) => <span className="font-medium">{c.name} {c.read_only && <Badge>read-only</Badge>}</span> },

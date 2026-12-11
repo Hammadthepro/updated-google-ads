@@ -69,7 +69,8 @@ function SyncDiagnostics({ t }: { t: any }) {
 
 /** One advertiser: KPIs vs the previous period, daily graphs, campaigns, budget pacing, conversion tracking and alerts. */
 function AccountDetail({ customerId, days, onClose }: { customerId: string; days: number; onClose: () => void }) {
-  const q = useQuery<any>({ queryKey: ["mcc-account", customerId, days], queryFn: () => api.get(`/monitor/accounts/${customerId}?days=${days}`) });
+  const q = useQuery<any>({ queryKey: ["mcc-account", customerId, days], queryFn: () => api.get(`/monitor/accounts/${customerId}?days=${days}`),
+    refetchInterval: 60_000, refetchIntervalInBackground: false });  // live: re-read the stored Google Ads data every minute
   if (q.isLoading) return <Spinner />;
   if (q.error) return <ErrorBox error={q.error} />;
   const d = q.data;
@@ -176,7 +177,8 @@ export function MccMonitor() {
   const [open, setOpen] = useState("");
   const [days, setDays] = useState(30);
   const per = 25;
-  const ov = useQuery<any>({ queryKey: ["mcc-overview", q, state, page, days], queryFn: () => api.get(`/monitor/accounts?per_page=${per}&page=${page}&q=${encodeURIComponent(q)}&state=${state}&days=${days}`),
+  const ov = useQuery<any>({ queryKey: ["mcc-overview", q, state, page, days], refetchInterval: 60_000, refetchIntervalInBackground: false,  // live: re-read the stored Google Ads data every minute
+    queryFn: () => api.get(`/monitor/accounts?per_page=${per}&page=${page}&q=${encodeURIComponent(q)}&state=${state}&days=${days}`),
     placeholderData: keepPreviousData });  // searching keeps the list (and the search box) on screen while the next page loads
   const sync = useAction(() => api.post("/monitor/accounts/sync", {}), []);
   if (ov.isLoading) return <Spinner label="Loading the Google Ads accounts…" />;
